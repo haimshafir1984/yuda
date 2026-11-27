@@ -47,6 +47,19 @@ const ageOf = (birth: Date | null, now = new Date()) => {
   return a;
 };
 
+/** 08:00 ביום העבודה הבא (ראשון עד חמישי; חגים לא מחושבים) */
+export const nextWorkdayMorning = (from: Date = new Date()) => {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1, 8, 0);
+  while (d.getDay() === 5 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  return d;
+};
+
+registerJobHandler('intake.ageRejection', async (p: { candidateId: number; young: boolean; minAge: number }) => {
+  const c = await prisma.candidate.findUnique({ where: { id: p.candidateId } });
+  if (!c || c.status !== 'REJECTED') return;
+  await trySend(c.id, p.young ? 'intake.rejected.young' : 'intake.rejected.age', { גיל: p.minAge });
+});
+
 // ======================= טופס ההצטרפות (ציבורי) =======================
 
 const emptyToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
@@ -163,7 +176,8 @@ export async function submitJoin(input: JoinInput) {
       extra: { rejectionReason: young ? 'AGE_YOUNG' : 'AGE_OLD' },
       system: true,
     });
-    await trySend(c.id, 'intake.rejected.age');
+    // ההודעה לא נשלחת מיד, אלא בבוקר יום העבודה הבא
+    await scheduleJob('intake.ageRejection', nextWorkdayMorning(), { candidateId: c.id, young, minAge: numSetting(settings, 'intake.minAge') }, `intake:age:${c.id}`);
   }
   return { id: c.id, autoRejected: young || old };
 }
@@ -660,6 +674,7 @@ export async function acceptCandidate(id: number, sendMessage = true) {
       nationalId: c.nationalId,
       birthYear: c.birthDate ? c.birthDate.getUTCFullYear() : null,
       maritalStatus: (c.maritalStatus as 'SINGLE' | null) ?? null,
+      childrenCount: c.childrenCount,
       preferredChannel: c.preferredChannel === 'EMAIL' ? 'EMAIL' : 'SMS',
       joinDate: todayDateOnly(),
       allowDuplicatePhone: true,
@@ -739,29 +754,6 @@ registerJobHandler('intake.reminder', async (p: { kind: string; signupId?: numbe
   const when = `${fmtDate(s.session.date)} ב-${s.session.startTime ?? ''}`;
   await trySend(s.candidateId, p.kind === 'group3d' ? 'intake.reminder.group3d' : 'intake.reminder.groupMorning', { מועד: when, שעה: s.session.startTime ?? '' });
 });
-
-/** מעקב פעילות חברים חדשים (הצטרפו בחודשיים האחרונים): מי השתתף ומי כמעט לא */
-export async function newMembersReport() {
-  const since = parseDateOnly(addDays(todayDateOnly(), -61));
-  const members = await prisma.member.findMany({
-    where: { joinDate: { gte: since } },
-    include: { registrations: { include: { attendance: true } } },
-    orderBy: { joinDate: 'desc' },
-  });
-  return members.map((m) => {
-    const registered = m.registrations.filter((r) => r.status === 'ACTIVE').length;
-    const present = m.registrations.reduce((n, r) => n + r.attendance.filter((a) => a.status === 'PRESENT').length, 0);
-    return {
-      id: m.id,
-      name: `${m.firstName} ${m.lastName}`,
-      phone: m.phone,
-      joinDate: toDateOnly(m.joinDate)!,
-      registered,
-      present,
-      level: present === 0 ? 'NONE' : present === 1 ? 'LOW' : 'OK',
-    };
-  });
-}
 
 /** כרטיס הקבלה של חבר (לטאב "פרטי קבלה" בכרטיס החבר) */
 export async function memberIntake(memberId: number) {

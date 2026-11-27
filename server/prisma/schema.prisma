@@ -24,6 +24,7 @@ model Member {
   preferredChannel  String   @default("SMS") // SMS | EMAIL
   status            String   @default("ACTIVE") // ACTIVE | INACTIVE | REMOVED_TEMP | REMOVED_CONDITIONAL | REMOVED_PERMANENT
   joinDate          DateTime
+  childrenCount     Int?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -38,6 +39,8 @@ model Member {
   complaintsBy    Complaint[]              @relation("ComplaintComplainant")
   mediations      MediationCase[]
   candidates      Candidate[]
+  plans           PersonalPlan[]
+  consultations   Consultation[]
 
   @@index([phoneNormalized])
 }
@@ -68,6 +71,14 @@ model Workshop {
   priceType                       String   @default("FIXED") // FIXED | MONTHLY (סדנה מרובת מפגשים בתשלום)
   excludeParticipantsOfWorkshopId Int? // הגבלה: רק מי שלא השתתף בסדנה זו
   eventType                       String? // לאירועים בלבד: REGULAR | YODIT | STUDENT_DAY | SCHOLARSHIP_FAIR | BUREAUCRACY | OTHER
+  activityType                    String   @default("REGULAR") // REGULAR | FIXED | SERIES | SOCIAL
+  fixedType                       String? // לאירוע קבוע, למשל חמישי בחצר
+  seriesName                      String? // לתכנית סדרה, למשל החצר של יודית
+  socialType                      String? // GENERAL | STUDENT_DAY | SCHOLARSHIP_FAIR | BUREAUCRACY_HAPPENING | BUREAUCRACY_SMALL | OTHER
+  isHoliday                       Boolean  @default(false)
+  isAnniversary                   Boolean  @default(false)
+  dayBeforeReminder               Boolean  @default(false) // תזכורת בבוקר המפגש נשלחת תמיד
+  coordinatorId                   Int? // משתמש "רכז תכנית / סדנה / אירוע ספציפי" שאחראי על הפעילות
   rejectMessage                   String?
   closedMessage                   String?
   completionMessage               String?
@@ -714,6 +725,8 @@ model MediationContact {
   summary   String?
   place     String? // למפגש הורים חיצוני
   effect    String? // איך השפיעה ההשתתפות (המגשר כותב)
+  externalMeetingId Int? // מפגש ההורים החיצוני שנבחר
+  whoAttended       String? // FATHER,MOTHER,OTHER
   createdAt DateTime @default(now())
 
   mediation MediationCase @relation(fields: [caseId], references: [id])
@@ -871,4 +884,115 @@ model PersonalMeeting {
   candidate Candidate @relation(fields: [candidateId], references: [id])
 
   @@index([candidateId])
+}
+
+// ======================= האפיון הסופי (26.11): תכנית אישית וייעוץ קצר =======================
+
+/// תכנית אישית לחבר. התנעת תכנית מסובסדת היא הדרך היחידה לשייך חבר לביטוח לאומי
+model PersonalPlan {
+  id               Int       @id @default(autoincrement())
+  memberId         Int
+  requestId        Int?
+  socialWorker     String
+  status           String    @default("DRAFT") // DRAFT | ACTIVE | FINISHED | DISCARDED (סל מחזור של טיוטות)
+  subsidized       Boolean   @default(true) // false = חריגה מתנאי ביטוח לאומי, ללא סבסוד
+  exceptionApproved Boolean  @default(false) // אישור יהודה לתכנית לא מסובסדת
+  startedAt        DateTime? // מועד התנעת התכנית
+  plannedEndDate   DateTime?
+  endedAt          DateTime?
+  background       String?
+  needs            String? // JSON: [{code, detail}]
+  externalCurrent  String? // JSON: [{type, provider, detail}]
+  responses        String? // JSON: [{code, detail}]
+  endReason        String?
+  successRating    Int?
+  difficulties     String?
+  whatHelped       String?
+  followUpNeeded   String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  member    Member         @relation(fields: [memberId], references: [id])
+  entries   CareEntry[]
+  referrals CareReferral[]
+
+  @@index([memberId])
+  @@index([status])
+}
+
+/// ייעוץ קצר (פגישה אחת עד ארבע), למי שאין לו תכנית אישית מסובסדת פעילה
+model Consultation {
+  id           Int       @id @default(autoincrement())
+  memberId     Int
+  requestId    Int?
+  socialWorker String
+  natures      String // SUPPORT,RIGHTS
+  status       String    @default("ACTIVE") // ACTIVE | FINISHED
+  startDate    DateTime
+  endDate      DateTime?
+  endNotes     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  member    Member         @relation(fields: [memberId], references: [id])
+  entries   CareEntry[]
+  referrals CareReferral[]
+
+  @@index([memberId])
+}
+
+/// תיעוד בתכנית או בייעוץ: פגישה, שיחה, התכתבות, אינטראקציה עם גורם חיצוני, ביטול, או פעילות לא מתועדת
+model CareEntry {
+  id             Int      @id @default(autoincrement())
+  planId         Int?
+  consultationId Int?
+  kind           String // MEETING | CALL | CORRESPONDENCE | EXTERNAL | CANCELLED | ACTIVITY
+  date           DateTime
+  topics         String?
+  interventions  String?
+  claimTypes     String?
+  needCodes      String? // צרכים שעלו (לספירה מול הצורך)
+  partnerName    String?
+  format         String? // FRONTAL | ZOOM
+  duration       String? // UP_TO_30 | 30_TO_60 | HOUR | OVER_HOUR
+  summary        String?
+  contactName    String?
+  contactRole    String?
+  responseCode   String? // לפעילות לא מתועדת: המענה שאליו היא משתבצת
+  author         String?
+  createdAt      DateTime @default(now())
+
+  plan         PersonalPlan? @relation(fields: [planId], references: [id])
+  consultation Consultation? @relation(fields: [consultationId], references: [id])
+
+  @@index([planId])
+  @@index([consultationId])
+}
+
+/// הפניה לגורם חיצוני, עם מעקב סטטוס עד סגירה
+model CareReferral {
+  id              Int      @id @default(autoincrement())
+  planId          Int?
+  consultationId  Int?
+  orgName         String
+  referredAt      DateTime
+  status          String   @default("REFERRED")
+  statusUpdatedAt DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  plan         PersonalPlan? @relation(fields: [planId], references: [id])
+  consultation Consultation? @relation(fields: [consultationId], references: [id])
+
+  @@index([planId])
+  @@index([consultationId])
+}
+
+/// מפגש הורים חיצוני (לא מתקיים אצלנו). מתועד כדי לשייך אליו הורים שמשתתפים בגישורים
+model ExternalParentsMeeting {
+  id           Int      @id @default(autoincrement())
+  date         DateTime
+  place        String?
+  facilitator  String?
+  participants String?
+  createdAt    DateTime @default(now())
 }

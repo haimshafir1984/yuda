@@ -1,17 +1,17 @@
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
-import { ReadOnlyScope, useEditState, useIsForeign } from '../../lib/auth';
+import { useCan, useEditState } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Pencil } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import KindsField from '../../components/KindsField';
+import { MemberCare } from '../care/careShared';
 import { useAction } from '../../components/toast';
 import {
   Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea,
 } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import {
-  decisionLabel, fmtDate, fmtDateTime, modeLabel, priorityLabel, priorityTone, processTypeLabel, requestEventLabel, requestSourceLabel, requestStatusLabel,
+  decisionLabel, fmtDate, fmtDateTime, modeLabel, priorityLabel, priorityTone, requestEventLabel, requestSourceLabel, requestStatusLabel,
   requestStatusTone, requestTypeLabel, socialStatusLabel, socialStatusTone, todayStr, trackLabel, treatmentStatusLabel, treatmentStatusTone, kindLabel2,
 } from '../../lib/format';
 import type { RequestEvent, RequestRelated, ServiceRequest, Treatment } from '../../lib/types';
@@ -82,19 +82,16 @@ function DetailsTab({ r, editing, setEditing }: { r: ServiceRequest; editing: bo
 }
 
 // ----- טאב 2: טיפול בפנייה -----
-type Action = 'assign' | 'status' | 'note' | 'contact' | 'decision' | 'social' | 'link' | null;
+type Action = 'assign' | 'status' | 'note' | 'contact' | 'decision' | 'link' | null;
 
 function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Action; onClose: () => void }) {
   const staff = useStaff();
   const treatments = useQuery({ queryKey: ['member-treatments', r.memberId], queryFn: () => api.get<Treatment[]>(`/members/${r.memberId}/treatments`), enabled: action === 'link' });
   const [v, setV] = useState({
     assignee: r.assignee ?? '', status: r.status as string, reason: '', text: '', mode: 'PHONE', date: todayStr(), decision: 'SOCIAL_WORK_NEEDED', note: '',
-    worker: r.assignee ?? '', type: 'AUTO', goal: r.subject, startDate: todayStr(), treatmentId: '', allowAnother: false,
+    treatmentId: '',
   });
-  const [kinds, setKinds] = useState<string[]>(r.type === 'RIGHTS' ? ['RIGHTS'] : r.type === 'BUREAUCRATIC' ? ['BUREAUCRATIC'] : ['SUPPORT']);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [already, setAlready] = useState<number | null>(null);
-  const nav = useNavigate();
   const set = (k: keyof typeof v, val: string | boolean) => { setV((p) => ({ ...p, [k]: val })); setErrors((p) => ({ ...p, [k]: '' })); };
 
   const run = useAction(
@@ -106,18 +103,14 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
         case 'note': return api.post(`${base}/notes`, { text: v.text });
         case 'contact': return api.post(`${base}/contacts`, { text: v.text, mode: v.mode, date: v.date });
         case 'decision': return api.post(`${base}/decision`, { decision: v.decision, note: v.note });
-        case 'social': return api.post<{ id: number }>(`${base}/open-social-work`, { socialWorker: v.worker, kinds, type: v.type, goal: v.goal, startDate: v.startDate, allowAnother: v.allowAnother });
         default: return api.post(`${base}/link-treatment`, { treatmentId: Number(v.treatmentId) });
       }
     },
     {
-      success: action === 'social' ? 'נפתח תהליך ליווי עו״ס' : 'הפעולה נשמרה ותועדה',
-      silentCodes: ['VALIDATION', 'REASON_REQUIRED', 'NO_CHANGE', 'REQUEST_ALREADY_LINKED', 'ALREADY_LINKED', 'CROSS_MEMBER'],
-      onSuccess: (res) => { onClose(); if (action === 'social') nav(`/social-work/${(res as { id: number }).id}`); },
-      onError: (e: ApiError) => {
-        if (e.code === 'REQUEST_ALREADY_LINKED') setAlready(e.details?.processId ?? null);
-        setErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message });
-      },
+      success: 'הפעולה נשמרה ותועדה',
+      silentCodes: ['VALIDATION', 'REASON_REQUIRED', 'NO_CHANGE', 'ALREADY_LINKED', 'CROSS_MEMBER'],
+      onSuccess: () => onClose(),
+      onError: (e: ApiError) => setErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message }),
     },
   );
 
@@ -126,14 +119,13 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
     if (action === 'assign' && !v.assignee) e.assignee = 'יש לבחור גורם אחראי';
     if (action === 'status' && v.status === 'CLOSED' && !v.reason.trim()) e.reason = 'בסגירת פנייה יש להזין סיבת סגירה או סיכום טיפול';
     if ((action === 'note' || action === 'contact') && !v.text.trim()) e.text = 'יש להזין טקסט';
-    if (action === 'social' && !kinds.length) e.kinds = 'יש לבחור לפחות מהות ליווי אחת';
     if (action === 'link' && !v.treatmentId) e.treatmentId = 'יש לבחור תהליך שפ"ח';
     setErrors(e);
     if (!Object.keys(e).length) run.mutate(undefined);
   };
 
   const titles: Record<Exclude<Action, null>, string> = {
-    assign: 'שיוך גורם אחראי', status: 'עדכון סטטוס', note: 'הוספת הערת טיפול', contact: 'תיעוד שיחה או פגישה', decision: 'קביעת החלטה', social: 'פתיחת תהליך ליווי עו״ס', link: 'קישור לתהליך שפ״ח קיים',
+    assign: 'שיוך גורם אחראי', status: 'עדכון סטטוס', note: 'הוספת הערת טיפול', contact: 'תיעוד שיחה או פגישה', decision: 'קביעת החלטה', link: 'קישור לתהליך שפ״ח קיים',
   };
   return (
     <Dialog open={!!action} onOpenChange={(o) => !o && !run.isPending && onClose()} title={action ? titles[action] : ''} wide
@@ -165,24 +157,6 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
               <InlineAlert tone="blue">קביעת החלטה אינה סוגרת את הפנייה. את הסטטוס מעדכנים בנפרד.</InlineAlert>
             </>
           )}
-          {action === 'social' && (
-            <>
-              <InlineAlert tone="blue">החבר ({r.memberName}) והפנייה #{r.id} ישויכו לתהליך אוטומטית.</InlineAlert>
-              <KindsField value={kinds} onChange={(k) => { setKinds(k); setErrors((p) => ({ ...p, kinds: '' })); }} error={errors.kinds} />
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="עו״סית אחראית"><Select value={v.worker} onChange={(e) => set('worker', e.target.value)}><option value="">לא שויכה</option>{(staff.data?.staff ?? []).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
-                <Field label="סוג התהליך"><Select value={v.type} onChange={(e) => set('type', e.target.value)}><option value="AUTO">אוטומטי לפי מספר הפגישות</option><option value="ONE_TIME">{processTypeLabel.ONE_TIME} (עד 2 פגישות)</option><option value="ONGOING">{processTypeLabel.ONGOING} (3 פגישות ומעלה)</option></Select></Field>
-                <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
-              </div>
-              <Field label="מטרת הליווי"><Textarea className="min-h-16" value={v.goal} onChange={(e) => set('goal', e.target.value)} /></Field>
-              {already && (
-                <InlineAlert tone="amber">
-                  <p>מהפנייה הזו כבר נפתח תהליך ליווי <Link className="font-medium underline" to={`/social-work/${already}`}>#{already}</Link>. כדי לפתוח תהליך נוסף בכל זאת, סמנו את האפשרות ושמרו שוב.</p>
-                  <label className="mt-2 inline-flex items-center gap-2"><input type="checkbox" className="size-4 accent-teal-600" checked={v.allowAnother} onChange={(e) => set('allowAnother', e.target.checked)} /> פתח תהליך נוסף</label>
-                </InlineAlert>
-              )}
-            </>
-          )}
           {action === 'link' && (
             <Field label="תהליך שפ״ח של החבר" required error={errors.treatmentId} hint="קישור בלבד. פתיחת שפ״ח חדש מתבצעת במסך שפ״ח, בכפוף לאישור יהודה">
               <Select value={v.treatmentId} onChange={(e) => set('treatmentId', e.target.value)}>
@@ -199,6 +173,7 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
 }
 
 function HandlingTab({ r }: { r: ServiceRequest }) {
+  const canSocial = useCan('socialWork');
   const nav = useNavigate();
   const [action, setAction] = useState<Action>(null);
   return (
@@ -217,7 +192,8 @@ function HandlingTab({ r }: { r: ServiceRequest }) {
       <Card className="p-4">
         <h2 className="mb-3 font-semibold text-slate-900">פתיחת תהליך המשך</h2>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => setAction('social')}>פתח תהליך ליווי עו״ס</Button>
+          {canSocial && <Button variant="primary" onClick={() => nav(`/plans?new=consultation&member=${r.memberId}&request=${r.id}`)}>פתח ייעוץ קצר</Button>}
+          {canSocial && <Button onClick={() => nav(`/plans?new=plan&member=${r.memberId}&request=${r.id}`)}>פתח תכנית אישית</Button>}
           <Button onClick={() => nav(`/treatments/new?memberId=${r.memberId}&requestId=${r.id}`)}>פתח תהליך שפ״ח</Button>
           <Button onClick={() => setAction('link')}>קשר שפ״ח קיים</Button>
         </div>
@@ -244,30 +220,32 @@ function HistoryTab({ id }: { id: number }) {
 }
 
 // ----- טאב 4: תהליכים קשורים -----
-function RelatedTab({ id }: { id: number }) {
+function RelatedTab({ id, memberId }: { id: number; memberId: number }) {
   const nav = useNavigate();
+  const canS = useCan('socialWork', 1);
   const q = useQuery({ queryKey: ['request-related', id], queryFn: () => api.get<RequestRelated>(`/service-requests/${id}/related`) });
+  const care = useQuery({ queryKey: ['member-care', memberId], queryFn: () => api.get<MemberCare>(`/members/${memberId}/care`), enabled: canS });
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   const { socialProcesses, treatments } = q.data!;
-  type Row = { key: string; kind: 'social' | 'psych'; id: number; title: string; status: ReactNode; start: string };
+  type Row = { key: string; kind: string; to: string; id: number; title: string; status: ReactNode; start: string };
   const rows: Row[] = [
-    ...socialProcesses.map((p) => ({ key: `s${p.id}`, kind: 'social' as const, id: p.id, title: p.kinds.map((k) => kindLabel2[k]).join(', '), status: <Badge tone={socialStatusTone(p.status)}>{socialStatusLabel[p.status]}</Badge>, start: p.startDate })),
-    ...treatments.map((t) => ({ key: `t${t.id}`, kind: 'psych' as const, id: t.id, title: `${trackLabel[t.track]}${t.therapist ? `, ${t.therapist.fullName}` : ''}`, status: <Badge tone={treatmentStatusTone(t.status)}>{treatmentStatusLabel[t.status]}</Badge>, start: t.startDate })),
+    ...(care.data?.plans ?? []).filter((p) => p.requestId === id).map((p) => ({ key: `p${p.id}`, kind: 'תכנית אישית', to: `/plans/${p.id}`, id: p.id, title: p.socialWorker, status: <Badge>{p.status === 'ACTIVE' ? 'פעילה' : p.status === 'DRAFT' ? 'טיוטה' : 'הסתיימה'}</Badge>, start: p.startedAt ?? p.createdAt })),
+    ...(care.data?.consultations ?? []).filter((c) => c.requestId === id).map((c) => ({ key: `c${c.id}`, kind: 'ייעוץ קצר', to: `/consultations/${c.id}`, id: c.id, title: c.socialWorker, status: <Badge>{c.status === 'ACTIVE' ? 'פעיל' : 'הסתיים'}</Badge>, start: c.startDate })),
+    ...treatments.map((t) => ({ key: `t${t.id}`, kind: 'שפ״ח', to: `/treatments/${t.id}`, id: t.id, title: `${trackLabel[t.track]}${t.therapist ? `, ${t.therapist.fullName}` : ''}`, status: <Badge tone={treatmentStatusTone(t.status)}>{treatmentStatusLabel[t.status]}</Badge>, start: t.startDate })),
+    ...socialProcesses.map((p) => ({ key: `s${p.id}`, kind: 'ליווי (ארכיון)', to: `/social-work/${p.id}`, id: p.id, title: p.kinds.map((k) => kindLabel2[k]).join(', '), status: <Badge tone={socialStatusTone(p.status)}>{socialStatusLabel[p.status]}</Badge>, start: p.startDate })),
   ];
-  const open = (r: Row) => nav(r.kind === 'social' ? `/social-work/${r.id}` : `/treatments/${r.id}`);
   const columns: Column<Row>[] = [
-    { key: 'k', header: 'סוג תהליך', cell: (r) => (r.kind === 'social' ? 'ליווי עו״ס' : 'שפ״ח') },
+    { key: 'k', header: 'סוג תהליך', cell: (r) => r.kind },
     { key: 'i', header: 'מזהה', cell: (r) => `#${r.id}` },
     { key: 't', header: 'פירוט', cell: (r) => r.title },
     { key: 's', header: 'סטטוס', cell: (r) => r.status },
-    { key: 'd', header: 'תאריך התחלה', cell: (r) => fmtDate(r.start) },
-    { key: 'o', header: 'פעולה', cell: (r) => <Button size="sm" onClick={(e) => { e.stopPropagation(); open(r); }}>פתח כרטיס</Button> },
+    { key: 'd', header: 'תאריך', cell: (r) => fmtDate(r.start) },
+    { key: 'o', header: 'פעולה', cell: (r) => <Button size="sm" onClick={(e) => { e.stopPropagation(); nav(r.to); }}>פתח כרטיס</Button> },
   ];
   return (
     <Card>
-      <DataTable caption="תהליכים קשורים" columns={columns} rows={rows} rowKey={(r) => r.key} onRowClick={open} empty={<EmptyState title="עדיין לא נוצרו תהליכים מהפנייה" text="בטאב 'טיפול בפנייה' ניתן לפתוח תהליך ליווי עו״ס או שפ״ח." />} />
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">תהליכים נוספים יוצגו כאן בעתיד.</p>
+      <DataTable caption="תהליכים קשורים" columns={columns} rows={rows} rowKey={(r) => r.key} onRowClick={(r) => nav(r.to)} empty={<EmptyState title="עדיין לא נוצרו תהליכים מהפנייה" text="בטאב 'טיפול בפנייה' אפשר לפתוח ייעוץ קצר, תכנית אישית או לקשר לשפ״ח." />} />
     </Card>
   );
 }
@@ -278,8 +256,7 @@ export default function RequestCard() {
   const [tab, setTab] = useState('details');
   const [editing, setEditing] = useState(false);
   const { data: r, isLoading, error, refetch } = useQuery({ queryKey: ['service-request', id], queryFn: () => api.get<ServiceRequest>(`/service-requests/${id}`) });
-  const foreign = useIsForeign(r?.assignee);
-  const readOnly = useEditState().readOnly || foreign.foreign;
+  const readOnly = useEditState().readOnly;
   if (isLoading) return <Spinner />;
   if (error || !r) return <ErrorBlock error={error ?? new Error('הפנייה לא נמצאה')} onRetry={() => refetch()} />;
   const tabs = [
@@ -301,16 +278,16 @@ export default function RequestCard() {
         }
         actions={<><Button disabled={readOnly} onClick={() => { setTab('details'); setEditing(true); }}><Pencil className="size-4" aria-hidden /> עריכה</Button><Button onClick={() => nav('/requests')}><ArrowRight className="size-4" aria-hidden /> חזרה לרשימה</Button></>}
       />
-      <ReadOnlyScope readOnly={foreign.foreign} reason={foreign.reason}>
+      <>
         <ReadOnlyBanner />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList tabs={tabs} />
         <TabsContent value="details"><DetailsTab key={editing ? 'e' : 'v'} r={r} editing={editing} setEditing={setEditing} /></TabsContent>
         <TabsContent value="handling"><HandlingTab r={r} /></TabsContent>
         <TabsContent value="history"><HistoryTab id={r.id} /></TabsContent>
-        <TabsContent value="related"><RelatedTab id={r.id} /></TabsContent>
+        <TabsContent value="related"><RelatedTab id={r.id} memberId={r.memberId} /></TabsContent>
       </Tabs>
-      </ReadOnlyScope>
+      </>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Checkbox, Field, InlineAlert, Input, Select } from '../../components/ui';
+import { Button, Field, InlineAlert, Input, Select } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { maritalLabel, todayStr } from '../../lib/format';
 import type { Member } from '../../lib/types';
@@ -14,7 +14,7 @@ export interface MemberFormValues {
   nationalId: string;
   birthYear: string;
   maritalStatus: string;
-  nationalInsurance: boolean;
+  childrenCount: string;
   preferredChannel: string;
   joinDate: string;
 }
@@ -28,7 +28,7 @@ export const emptyMember = (): MemberFormValues => ({
   nationalId: '',
   birthYear: '',
   maritalStatus: '',
-  nationalInsurance: false,
+  childrenCount: '',
   preferredChannel: 'SMS',
   joinDate: todayStr(),
 });
@@ -42,7 +42,7 @@ export const fromMember = (m: Member): MemberFormValues => ({
   nationalId: m.nationalId ?? '',
   birthYear: m.birthYear ? String(m.birthYear) : '',
   maritalStatus: m.maritalStatus ?? '',
-  nationalInsurance: m.nationalInsurance,
+  childrenCount: m.childrenCount == null ? '' : String(m.childrenCount),
   preferredChannel: m.preferredChannel,
   joinDate: m.joinDate,
 });
@@ -158,7 +158,8 @@ export default function MemberForm({
           <Input type="date" value={v.joinDate} onChange={(e) => set('joinDate', e.target.value)} />
         </Field>
       </div>
-      <Checkbox label="שייך לתכנית ביטוח לאומי" checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
+      <Field label="מספר ילדים" hint="משמש לבדיקת תנאי השיוך לביטוח לאומי" className="max-w-xs"><Input ltr type="number" min={0} value={v.childrenCount} onChange={(e) => set('childrenCount', e.target.value)} /></Field>
+      <p className="text-xs text-slate-500">שיוך לביטוח לאומי נקבע רק על ידי התנעת תכנית אישית באזור הסוציאלי, ולא בכרטיס החבר.</p>
 
       {dup && (
         <InlineAlert tone="amber">

@@ -14,6 +14,7 @@ export interface Member {
   age: number | null;
   maritalStatus: string | null;
   nationalInsurance: boolean;
+  childrenCount: number | null;
   preferredChannel: Channel;
   status: string;
   joinDate: string;
@@ -33,7 +34,14 @@ export type WorkshopStatus = 'DRAFT' | 'PUBLISHED' | 'ONGOING' | 'FINISHED' | 'C
 export interface Workshop {
   id: number;
   kind: 'WORKSHOP' | 'EVENT';
-  eventType: string | null;
+  activityType: string;
+  fixedType: string | null;
+  seriesName: string | null;
+  socialType: string | null;
+  isHoliday: boolean;
+  isAnniversary: boolean;
+  dayBeforeReminder: boolean;
+  coordinatorId: number | null;
   name: string;
   subtitle: string | null;
   description: string | null;
@@ -470,7 +478,7 @@ export interface ComplaintFull extends Complaint {
   removals: Removal[];
   repeat: boolean;
 }
-export interface MediationContact { id: number; kind: string; date: string; withWhom: string | null; summary: string | null; place: string | null; effect: string | null }
+export interface MediationContact { id: number; kind: string; date: string; withWhom: string | null; summary: string | null; place: string | null; effect: string | null; externalMeetingId: number | null; whoAttended: string[] }
 export interface Mediation {
   id: number;
   memberId: number;

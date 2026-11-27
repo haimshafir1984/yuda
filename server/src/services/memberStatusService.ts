@@ -1,5 +1,6 @@
 import { prisma } from '../db';
-import { currentActorName } from '../auth/context';
+import { currentActorName, currentUser } from '../auth/context';
+import { seesSocial } from '../auth/permissions';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, toDateOnly, todayDateOnly } from '../lib/dates';
 import { REMOVAL_KINDS, getMember, memberDto } from './memberService';
@@ -44,7 +45,10 @@ export const removalDto = (r: RemovalRow) => ({
 export async function listRemovals(memberId: number) {
   await getMember(memberId);
   const rows = await prisma.memberRemoval.findMany({ where: { memberId }, orderBy: [{ date: 'desc' }, { id: 'desc' }] });
-  return rows.map(removalDto);
+  const user = currentUser();
+  const social = !!user && seesSocial(user.role);
+  // תוכן שהגיע מתלונה הוא מידע סוציאלי: מוסתר ממי שאין לו גישה לאזור
+  return rows.map(removalDto).map((r) => (!social && r.complaintId ? { ...r, description: null, reason: 'פרטים זמינים לצוות הסוציאלי', complaintId: null } : r));
 }
 
 export async function addRemoval(memberId: number, input: RemovalInput) {

@@ -48,8 +48,28 @@ describe('מנוע הודעות', () => {
     expect(out[0].body).toContain('דנה');
     expect(out[0].body).toContain('סדנת הודעות');
     const jobs = await prisma.scheduledJob.findMany();
-    expect(jobs).toHaveLength(1);
+    expect(jobs).toHaveLength(1); // בבוקר המפגש בלבד
     expect(jobs[0]).toMatchObject({ type: 'workshop.reminder', status: 'PENDING' });
+    expect(jobs[0].runAt.getHours()).toBe(8);
+  });
+
+  it('תזכורת יום לפני מתוזמנת רק בפעילות שהוגדרה כך', async () => {
+    const m = await mkMember();
+    const w = await mkPublished();
+    await api().put(`/api/workshops/${w.id}`).send({ dayBeforeReminder: true });
+    await api().post(`/api/workshops/${w.id}/registrations`).send({ memberId: m.id });
+    const jobs = await prisma.scheduledJob.findMany({ orderBy: { runAt: 'asc' } });
+    expect(jobs.map((j) => JSON.parse(j.payload).dayBefore)).toEqual([true, false]);
+    await runDueJobs(new Date(Date.now() + 40 * 86_400_000));
+    expect((await prisma.outboxMessage.findMany({ where: { templateKey: { startsWith: 'workshop.reminder' } } })).map((x) => x.templateKey).sort()).toEqual(['workshop.reminder', 'workshop.reminder.morning']);
+  });
+
+  it('באירוע "לא חובה להירשם אבל מומלץ" לא נשלחות תזכורות', async () => {
+    const m = await mkMember();
+    const ev = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'אירוע מומלץ', registrationMode: 'RECOMMENDED', startDate: addDays(todayDateOnly(), 6), startTime: '18:00', endTime: '20:00' });
+    await api().post(`/api/workshops/${ev.body.id}/publish`);
+    expect((await api().post(`/api/workshops/${ev.body.id}/registrations`).send({ memberId: m.id })).status).toBe(201);
+    expect(await prisma.scheduledJob.count()).toBe(0);
   });
 
   it('ערוץ מייל בלי כתובת: ההודעה נרשמת כדולגה עם סיבה, ולא נכשלת', async () => {
@@ -99,7 +119,7 @@ describe('מתזמן', () => {
     expect((await runDueJobs(new Date())).done).toBe(0); // עוד לא הגיע הזמן
     await runDueJobs(new Date(job.runAt.getTime() + 1000));
     await runDueJobs(new Date(job.runAt.getTime() + 2000));
-    const reminders = await prisma.outboxMessage.findMany({ where: { templateKey: 'workshop.reminder' } });
+    const reminders = await prisma.outboxMessage.findMany({ where: { templateKey: 'workshop.reminder.morning' } });
     expect(reminders).toHaveLength(1);
     expect((await prisma.scheduledJob.findFirstOrThrow()).status).toBe('DONE');
   });
@@ -112,7 +132,7 @@ describe('מתזמן', () => {
     expect((await prisma.scheduledJob.findFirstOrThrow()).status).toBe('CANCELLED');
     expect(await prisma.outboxMessage.count({ where: { templateKey: 'registration.cancelled' } })).toBe(1);
     await runDueJobs(new Date(Date.now() + 30 * 86_400_000));
-    expect(await prisma.outboxMessage.count({ where: { templateKey: 'workshop.reminder' } })).toBe(0);
+    expect(await prisma.outboxMessage.count({ where: { templateKey: { startsWith: 'workshop.reminder' } } })).toBe(0);
   });
 
   it('משימה שנכשלת מנסה שוב, ואחרי 3 ניסיונות נכשלת סופית', async () => {

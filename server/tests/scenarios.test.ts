@@ -16,6 +16,8 @@ async function mkMember(over: Record<string, unknown> = {}) {
     .post('/api/members')
     .send({ firstName: 'דנה', lastName: `בדיקה${phoneSeq}`, phone: `050-70000${String(phoneSeq).padStart(2, '0')}`, gender: 'FEMALE', birthYear: year - 65, ...over });
   expect(res.status).toBe(201);
+  // שיוך לביטוח לאומי נקבע במערכת רק דרך תכנית אישית, ולכן בבדיקות מוגדר ישירות במסד
+  if (over.nationalInsurance) await prisma.member.update({ where: { id: res.body.id }, data: { nationalInsurance: true } });
   return res.body as { id: number; phone: string };
 }
 

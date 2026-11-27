@@ -52,6 +52,8 @@ export const AREA_PREFIX: [string, Area][] = [
   ['/treatments', 'treatments'],
   ['/requests', 'requests'],
   ['/social-work', 'socialWork'],
+  ['/plans', 'socialWork'],
+  ['/consultations', 'socialWork'],
   ['/complaints', 'socialWork'],
   ['/intake', 'intake'],
   ['/mediations', 'requests'],
@@ -73,11 +75,4 @@ export function useEditState(): { readOnly: boolean; reason?: string } {
   const area = areaOfPathname(pathname);
   if (area && level(area) < LEVEL.EDIT) return { readOnly: true, reason: 'אין לך הרשאת עריכה באזור זה. התפקיד שלך מאפשר צפייה בלבד.' };
   return scope;
-}
-
-/** האם הרשומה משויכת לעובד אחר? עו"סית (תפקיד רגיל) עורכת רק רשומות שלה או שאינן משויכות */
-export function useIsForeign(owner: string | null | undefined): { foreign: boolean; reason?: string } {
-  const { me } = useAuth();
-  const foreign = me?.user?.role === 'SOCIAL_WORKER' && !!owner && owner !== me.user.name;
-  return foreign ? { foreign: true, reason: `הרשומה משויכת ל${owner}. אפשר לערוך רק רשומות המשויכות אליך או שאינן משויכות.` } : { foreign: false };
 }

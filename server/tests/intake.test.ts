@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/db';
 import { updateSettings } from '../src/intake/settings';
-import { intakeSweep } from '../src/intake/intakeService';
+import { intakeSweep, nextWorkdayMorning } from '../src/intake/intakeService';
 import { addDays, parseDateOnly, todayDateOnly } from '../src/lib/dates';
 import { demoProvider, setProvider } from '../src/messaging/provider';
 import { runDueJobs } from '../src/messaging/scheduler';
@@ -84,9 +84,14 @@ describe('טופס ההצטרפות', () => {
     const old = await join({ birthDate: `${year - 60}-01-01` });
     expect(await cand(young)).toMatchObject({ status: 'REJECTED', rejectionReason: 'AGE_YOUNG', outcomeCode: 'REJECT_AGE' });
     expect(await cand(old)).toMatchObject({ status: 'REJECTED', rejectionReason: 'AGE_OLD' });
+    // ההודעה נשלחת רק בבוקר יום העבודה הבא
+    expect(await outbox(young)).toHaveLength(0);
+    await runDueJobs(new Date(Date.now() + 5 * 86_400_000));
     const msgs = await outbox(young);
     expect(msgs).toHaveLength(1);
-    expect(msgs[0]).toMatchObject({ templateKey: 'intake.rejected.age', status: 'SENT' });
+    expect(msgs[0]).toMatchObject({ templateKey: 'intake.rejected.young', status: 'SENT' });
+    expect(msgs[0].body).toContain('18');
+    expect((await outbox(old))[0].templateKey).toBe('intake.rejected.age');
   });
 
   it('גילאי הקבלה ניתנים להגדרה', async () => {
@@ -111,6 +116,14 @@ describe('טופס ההצטרפות', () => {
     const first = await join({ nationalId: '123456789', phone: '050-6222222' });
     const second = await join({ nationalId: '123456789', phone: '050-6333333' });
     expect((await cand(second)).previousId).toBe(first);
+  });
+});
+
+describe('מועד שליחת דחיית גיל', () => {
+  it('בבוקר יום העבודה הבא, ומדלג על שישי ושבת', () => {
+    const thursday = new Date(2026, 10, 26, 15, 0);
+    expect(nextWorkdayMorning(thursday)).toEqual(new Date(2026, 10, 29, 8, 0));
+    expect(nextWorkdayMorning(new Date(2026, 10, 29, 9, 0))).toEqual(new Date(2026, 10, 30, 8, 0));
   });
 });
 
@@ -450,12 +463,6 @@ describe('רשימה, מעקב והגדרות', () => {
     const ok = await api().put('/api/intake/settings').send({ 'intake.entryCode': '9876' });
     expect(ok.body['intake.entryCode']).toBe('9876');
     expect((await api().get('/api/intake/settings')).body['intake.minAge']).toBe('18');
-  });
-
-  it('מעקב חברים חדשים: מי השתתף ומי לא', async () => {
-    const m = (await api().post('/api/members').send({ firstName: 'חדש', lastName: 'בחצר', phone: '052-7000001' })).body;
-    const rows = (await api().get('/api/intake/new-members')).body;
-    expect(rows.find((x: { id: number }) => x.id === m.id)).toMatchObject({ present: 0, level: 'NONE' });
   });
 });
 

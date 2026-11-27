@@ -37,7 +37,8 @@ export const memberSchema = z.object({
   ),
   birthYear: optInt(1900, currentYear(), 'שנת לידה לא תקינה'),
   maritalStatus: z.preprocess(emptyToNull, z.enum(MARITAL).nullable().optional()),
-  nationalInsurance: z.boolean().optional(),
+  // שיוך לביטוח לאומי אינו נקבע בכרטיס החבר: רק התנעת תכנית אישית משייכת (לפי האפיון)
+  childrenCount: optInt(0, 30, 'מספר ילדים לא תקין'),
   preferredChannel: z.enum(CHANNELS).optional(),
   joinDate: dateStr.optional(),
   /** אישור המשתמש לשמירה למרות טלפון קיים אצל חבר אחר */
@@ -45,7 +46,14 @@ export const memberSchema = z.object({
 });
 export type MemberInput = z.infer<typeof memberSchema>;
 
-export const EVENT_TYPES = ['REGULAR', 'YODIT', 'STUDENT_DAY', 'SCHOLARSHIP_FAIR', 'BUREAUCRACY', 'OTHER'] as const;
+/** סוג הסדנה / אירוע לפי האפיון: רגיל, קבוע (חמישי בחצר), של תכנית סדרה, או סוציאלי עם תת-סוג */
+export const ACTIVITY_TYPES = ['REGULAR', 'FIXED', 'SERIES', 'SOCIAL'] as const;
+export const SOCIAL_TYPES = ['GENERAL', 'STUDENT_DAY', 'SCHOLARSHIP_FAIR', 'BUREAUCRACY_HAPPENING', 'BUREAUCRACY_SMALL', 'OTHER'] as const;
+const activityFields = {
+  fixedType: optStr(80),
+  seriesName: optStr(120),
+  socialType: z.preprocess(emptyToNull, z.enum(SOCIAL_TYPES).nullable().optional()),
+};
 
 export const workshopCreateSchema = z
   .object({
@@ -63,7 +71,10 @@ export const workshopCreateSchema = z
     price: optPrice,
     priceType: z.enum(['FIXED', 'MONTHLY']).default('FIXED'),
     registrationMode: z.enum(['REQUIRED', 'NOT_NEEDED', 'RECOMMENDED']).default('REQUIRED'),
-    eventType: z.preprocess(emptyToNull, z.enum(EVENT_TYPES).nullable().optional()),
+    activityType: z.enum(ACTIVITY_TYPES).default('REGULAR'),
+    ...activityFields,
+    isHoliday: z.boolean().default(false),
+    isAnniversary: z.boolean().default(false),
     nationalInsurance: z.boolean().default(false),
   })
   .superRefine((v, ctx) => {
@@ -88,7 +99,12 @@ export const workshopUpdateSchema = z
     status: z.enum(WORKSHOP_STATUSES),
     registrationOpen: z.boolean(),
     registrationMode: z.enum(['REQUIRED', 'NOT_NEEDED', 'RECOMMENDED']),
-    eventType: z.preprocess(emptyToNull, z.enum(EVENT_TYPES).nullable().optional()),
+    activityType: z.enum(ACTIVITY_TYPES),
+    ...activityFields,
+    isHoliday: z.boolean(),
+    isAnniversary: z.boolean(),
+    dayBeforeReminder: z.boolean(),
+    coordinatorId: z.number().int().nullable().optional(),
     autoCloseRegistration: z.boolean(),
     priceType: z.enum(['FIXED', 'MONTHLY']),
     excludeParticipantsOfWorkshopId: z.preprocess((v) => (v === '' ? null : v), z.number().int().nullable().optional()),

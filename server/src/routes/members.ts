@@ -1,15 +1,20 @@
 import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as members from '../services/memberService';
+import { currentUser } from '../auth/context';
 import { memberNoteSchema, memberSchema, preferencesSchema, restrictionSchema } from '../validation';
 
 export const membersRouter = Router();
+
+/** רכז של פעילות ספציפית רואה מתוך כרטיס החבר רק שם וטלפון */
+const limited = () => currentUser()?.role === 'PROGRAM_COORDINATOR';
+const nameAndPhone = (m: { id: number; firstName: string; lastName: string; fullName: string; phone: string }) => ({ id: m.id, firstName: m.firstName, lastName: m.lastName, fullName: m.fullName, phone: m.phone });
 
 membersRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const q = req.query;
-    res.json(
+    const result = (
       await members.listMembers({
         q: q.q as string | undefined,
         gender: q.gender as string | undefined,
@@ -19,8 +24,9 @@ membersRouter.get(
         order: q.order as string | undefined,
         page: q.page ? Number(q.page) : undefined,
         pageSize: q.pageSize ? Number(q.pageSize) : undefined,
-      }),
+      })
     );
+    res.json(limited() ? { ...result, items: result.items.map(nameAndPhone) } : result);
   }),
 );
 
@@ -31,7 +37,10 @@ membersRouter.post(
   }),
 );
 
-membersRouter.get('/:id', asyncHandler(async (req, res) => res.json(await members.getMember(idParam(req)))));
+membersRouter.get('/:id', asyncHandler(async (req, res) => {
+  const m = await members.getMember(idParam(req));
+  res.json(limited() ? nameAndPhone(m) : m);
+}));
 
 membersRouter.put(
   '/:id',

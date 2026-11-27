@@ -1,14 +1,15 @@
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
-import { ReadOnlyScope, useEditState, useIsForeign } from '../../lib/auth';
+import { useEditState } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ExternalLink, MessageSquare, Send } from 'lucide-react';
 import SendMessageDialog from '../../components/SendMessageDialog';
+import ActivityTypeFields from '../../components/ActivityTypeFields';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Dialog, ErrorBlock, Field, FutureNotice, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { fmtDate, fmtDateRange, fmtMoney, genderLabel, kindLabel, priceTypeLabel, registrationModeLabel, statusLabel, workshopEventTypeLabel } from '../../lib/format';
+import { fmtDate, fmtDateRange, fmtMoney, genderLabel, kindLabel, priceTypeLabel, registrationModeLabel, statusLabel, activityText } from '../../lib/format';
 import type { RegistrantRow, Workshop } from '../../lib/types';
 import { statusTone } from './WorkshopsList';
 import { AttendanceTab, QuestionsTab, RegistrantsTab, SessionsTab } from './WorkshopTabs';
@@ -93,8 +94,9 @@ function GeneralTab({ w }: { w: Workshop }) {
 
 function RegistrationSettingsTab({ w }: { w: Workshop }) {
   const all = useQuery({ queryKey: ['workshops', 'all'], queryFn: () => api.get<Workshop[]>('/workshops') });
+  const coordinators = useQuery({ queryKey: ['workshop-coordinators'], queryFn: () => api.get<{ id: number; name: string }[]>('/workshop-coordinators') });
   const init = () => ({
-    registrationOpen: w.registrationOpen, registrationMode: w.registrationMode as string, eventType: w.eventType ?? 'REGULAR', autoCloseRegistration: w.autoCloseRegistration,
+    registrationOpen: w.registrationOpen, registrationMode: w.registrationMode as string, activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary, dayBeforeReminder: w.dayBeforeReminder, coordinatorId: w.coordinatorId == null ? '' : String(w.coordinatorId), autoCloseRegistration: w.autoCloseRegistration,
     genderRestriction: w.genderRestriction ?? '', minAge: w.minAge == null ? '' : String(w.minAge), maxAge: w.maxAge == null ? '' : String(w.maxAge),
     requireNationalInsurance: w.requireNationalInsurance, excludeId: w.excludeParticipantsOfWorkshopId == null ? '' : String(w.excludeParticipantsOfWorkshopId),
     rejectMessage: w.rejectMessage ?? '', closedMessage: w.closedMessage ?? '', completionMessage: w.completionMessage ?? '',
@@ -113,15 +115,23 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
     if (v.minAge && v.maxAge && Number(v.minAge) > Number(v.maxAge)) e.maxAge = 'גיל מקסימלי קטן מהגיל המינימלי';
     setErrors(e);
     if (Object.keys(e).length) return;
-    const { excludeId, ...rest } = v;
-    mut.mutate({ ...rest, minAge: v.minAge === '' ? null : Number(v.minAge), maxAge: v.maxAge === '' ? null : Number(v.maxAge), excludeParticipantsOfWorkshopId: excludeId === '' ? null : Number(excludeId) });
+    const { excludeId, coordinatorId, ...rest } = v;
+    mut.mutate({ ...rest, minAge: v.minAge === '' ? null : Number(v.minAge), maxAge: v.maxAge === '' ? null : Number(v.maxAge), excludeParticipantsOfWorkshopId: excludeId === '' ? null : Number(excludeId), coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), socialType: rest.activityType === 'SOCIAL' ? rest.socialType : null });
   };
   const isEvent = w.kind === 'EVENT';
   return (
     <Card className="max-w-3xl p-5">
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
+        <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
         <div className="grid gap-4 sm:grid-cols-2">
-          {isEvent && <Field label="סוג האירוע"><Select value={v.eventType} onChange={(e) => set('eventType', e.target.value)}>{Object.entries(workshopEventTypeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>}
+          <Field label="תזכורות לנרשמים" hint="תזכורת בבוקר כל מפגש (08:00) נשלחת תמיד, מלבד באירוע שבו ההרשמה רק מומלצת">
+            <Checkbox label="לשלוח גם תזכורת יום לפני" checked={v.dayBeforeReminder} onChange={(c) => set('dayBeforeReminder', c)} />
+          </Field>
+          <Field label="רכז אחראי" hint="משתמש עם הרשאה לפעילות הזאת בלבד">
+            <Select value={v.coordinatorId} onChange={(e) => set('coordinatorId', e.target.value)}><option value="">ללא</option>{(coordinators.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="חובת רישום" hint={isEvent ? undefined : 'בסדנאות תמיד חובה להירשם'}>
             {isEvent ? (
               <Select value={v.registrationMode} onChange={(e) => set('registrationMode', e.target.value)}>
@@ -194,8 +204,7 @@ export default function WorkshopCard() {
   const [publishing, setPublishing] = useState(false);
   const [sending, setSending] = useState(false);
   const { data: w, isLoading, error, refetch } = useQuery({ queryKey: ['workshop', id], queryFn: () => api.get<Workshop>(`/workshops/${id}`) });
-  const foreign = useIsForeign(null);
-  const readOnly = useEditState().readOnly || foreign.foreign;
+  const readOnly = useEditState().readOnly;
   const regs = useQuery({ queryKey: ['registrations', id, false], queryFn: () => api.get<RegistrantRow[]>(`/workshops/${id}/registrations`, { includeCancelled: false }) });
   const publish = useAction(() => api.post(`/workshops/${id}/publish`), { success: 'הסטטוס עודכן ל"מפורסם באתר"', onSuccess: () => setPublishing(false) });
 
@@ -224,7 +233,9 @@ export default function WorkshopCard() {
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <Badge tone="teal">{kindLabel[w.kind]}</Badge>
-            {w.kind === 'EVENT' && w.eventType && <Badge>{workshopEventTypeLabel[w.eventType]}</Badge>}
+            {activityText(w) && <Badge>{activityText(w)}</Badge>}
+            {w.isHoliday && <Badge>חג</Badge>}
+            {w.isAnniversary && <Badge>יומולדת לחצר</Badge>}
             <Badge tone={statusTone(w.status)}>{statusLabel[w.status]}</Badge>
             {w.registrationApplies && (w.registrationOpen ? <Badge tone="green">רישום פתוח</Badge> : <Badge>רישום סגור</Badge>)}
             <span>{fmtDateRange(w.startDate, w.endDate)}</span>
@@ -251,7 +262,7 @@ export default function WorkshopCard() {
           </>
         }
       />
-      <ReadOnlyScope readOnly={foreign.foreign} reason={foreign.reason}>
+      <>
         <ReadOnlyBanner />
       <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList tabs={tabs} />
@@ -268,7 +279,7 @@ export default function WorkshopCard() {
         <TabsContent value="finance"><FutureNotice title="כספים" text="בפיתוח עתידי. מחיר הסדנה נשמר בפרטים הכלליים, ללא סליקה או הנהלת חשבונות." /></TabsContent>
         <TabsContent value="summary"><SummaryTab w={w} /></TabsContent>
       </Tabs>
-      </ReadOnlyScope>
+      </>
       <SendMessageDialog open={sending} onClose={() => setSending(false)} memberIds={(regs.data ?? []).map((r) => r.memberId)} recipientLabel={`${(regs.data ?? []).length} נרשמים ל${w.name}`} related={{ type: 'WORKSHOP', id: w.id }} presetVars={{ פעילות: w.name, תאריך: fmtDate(w.startDate), שעה: w.startTime ?? '' }} />
 
       <Dialog

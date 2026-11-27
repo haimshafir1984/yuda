@@ -6,13 +6,14 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
 import { Area, useAuth } from '../lib/auth';
 import { useAction } from './toast';
+import Automations from './Automations';
 
 const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForRoles?: string[] }[] = [
   { to: '/members', label: 'חברים', icon: Users, area: 'members' },
   { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
   { to: '/treatments', label: 'ליווי טיפול פסיכולוגי (שפ"ח)', icon: HeartHandshake, area: 'treatments' },
   { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },
-  { to: '/social-work', label: 'ליווי עו"ס', icon: LifeBuoy, area: 'socialWork' },
+  { to: '/plans', label: 'תכניות אישיות וייעוץ', icon: LifeBuoy, area: 'socialWork' },
   { to: '/mediations', label: 'גישור משפחתי', icon: Handshake, area: 'requests', hideForRoles: ['NURSE'] },
   { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },
   { to: '/intake', label: 'קבלת חברים', icon: UserPlus, area: 'intake' },
@@ -118,6 +119,7 @@ export default function Layout() {
         <main id="main" className="min-w-0 flex-1 p-4 md:p-6">
           <div className="mx-auto max-w-7xl">
             <Outlet />
+            <Automations />
           </div>
         </main>
       </div>

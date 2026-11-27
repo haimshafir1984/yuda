@@ -3,7 +3,10 @@ import { ROLE_LABEL, Role, isRole } from './permissions';
 
 /** משתמשי הדגמה. שלוש העו"סיות הן אותם עובדים שכבר מופיעים בנתוני ההדגמה (פניות, ליווי, שפ"ח) */
 export const DEFAULT_USERS: { name: string; role: Role }[] = [
+  { name: 'צוות הדגמה', role: 'DEMO_ADMIN' },
   { name: 'דוד ברוך', role: 'GENERAL_MANAGER' },
+  { name: 'רות אברמוב', role: 'FINANCE_MANAGER' },
+  { name: 'נועם זיו', role: 'IDENTITY_COORDINATOR' },
   { name: 'אורית לביא', role: 'LEAD_SOCIAL_WORKER' },
   { name: 'רונית כץ', role: 'SOCIAL_WORKER' },
   { name: 'שירה אדלר', role: 'SOCIAL_WORKER' },

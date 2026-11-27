@@ -1,10 +1,10 @@
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
-import { useCan, useEditState } from '../../lib/auth';
+import { useAuth, useCan, useEditState } from '../../lib/auth';
 import SendMessageDialog from '../../components/SendMessageDialog';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, MessageSquare, Pencil } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, ErrorBlock, FutureNotice, Ltr, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -49,6 +49,7 @@ function PersonalTab({ member, editing, setEditing }: { member: Member; editing:
         <Detail label="תעודת זהות">{member.nationalId ? <Ltr>{member.nationalId}</Ltr> : ''}</Detail>
         <Detail label="שנת לידה">{member.birthYear ? String(member.birthYear) : ''}</Detail>
         <Detail label="מצב משפחתי">{member.maritalStatus ? maritalLabel[member.maritalStatus] : ''}</Detail>
+        <Detail label="מספר ילדים">{member.childrenCount == null ? '' : String(member.childrenCount)}</Detail>
         <Detail label="שייך לתכנית ביטוח לאומי">{member.nationalInsurance ? 'כן' : 'לא'}</Detail>
         <Detail label="ערוץ תקשורת מועדף">{channelLabel[member.preferredChannel]}</Detail>
         <Detail label="תאריך הצטרפות">{fmtDate(member.joinDate)}</Detail>
@@ -71,10 +72,12 @@ export default function MemberCard() {
   const { data: m, isLoading, error, refetch } = useQuery({ queryKey: ['member', id], queryFn: () => api.get<Member>(`/members/${id}`) });
   const { readOnly } = useEditState();
   const canSocial = useCan('socialWork', 1);
+  const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
   const [sending, setSending] = useState(false);
 
   if (isLoading) return <Spinner />;
   if (error || !m) return <ErrorBlock error={error ?? new Error('החבר לא נמצא')} onRetry={() => refetch()} />;
+  if (nameAndPhoneOnly) return <Navigate to="/members" replace />;
 
   const tabs = [
     { value: 'personal', label: 'פרטים אישיים' },

@@ -11,11 +11,17 @@ const app = createApp();
 const api = () => request(app);
 let seq = 0;
 
-const mkMember = async (over: Record<string, unknown> = {}) => {
+const mkMemberBase = async (over: Record<string, unknown> = {}) => {
   seq += 1;
   const r = await api().post('/api/members').send({ firstName: 'רינה', lastName: `שלבא${seq}`, phone: `052-80000${String(seq).padStart(2, '0')}`, gender: 'FEMALE', birthYear: 1990, ...over });
   expect(r.status).toBe(201);
   return r.body as { id: number; status: string };
+};
+/** שיוך לביטוח לאומי נקבע במערכת רק דרך תכנית אישית, ולכן בבדיקות מוגדר ישירות במסד */
+const mkMember = async (over: Record<string, unknown> = {}) => {
+  const m = await mkMemberBase(over);
+  if (over.nationalInsurance) await prisma.member.update({ where: { id: m.id }, data: { nationalInsurance: true } });
+  return m;
 };
 const mkWorkshop = async () => {
   seq += 1;
@@ -172,7 +178,12 @@ describe('גישור משפחתי', () => {
     const c = await api().post('/api/mediations').send(body(m.id));
     const id = c.body.id;
     await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'CALL', date: todayDateOnly(), withWhom: 'MOTHER', summary: 'שיחה ראשונה' });
-    await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'EXTERNAL_PARENTS_MEETING', date: todayDateOnly(), place: 'ירושלים', effect: 'נפתחה' });
+    expect((await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'EXTERNAL_PARENTS_MEETING' })).body.error.details.fields.externalMeetingId).toBeTruthy();
+    const meetings = await api().post('/api/external-parent-meetings').send({ date: todayDateOnly(), place: 'ירושלים', facilitator: 'מנחה חיצוני', participants: 'אבא של א, אמא של ב' });
+    const externalMeetingId = meetings.body[0].id;
+    expect((await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'EXTERNAL_PARENTS_MEETING', externalMeetingId })).body.error.details.fields.whoAttended).toBeTruthy();
+    const added = await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'EXTERNAL_PARENTS_MEETING', externalMeetingId, whoAttended: ['MOTHER'], effect: 'נפתחה' });
+    expect(added.body.contacts.find((x: { kind: string }) => x.kind === 'EXTERNAL_PARENTS_MEETING')).toMatchObject({ place: 'ירושלים', whoAttended: ['MOTHER'] });
     const got = await api().get(`/api/mediations/${id}`);
     expect(got.body.contacts).toHaveLength(2);
     expect((await api().post(`/api/mediations/${id}/finish`).send({})).status).toBe(400);
@@ -183,38 +194,22 @@ describe('גישור משפחתי', () => {
   });
 });
 
-describe('כרטיס תכנית (ביטוח לאומי) ופגישות', () => {
-  it('כרטיס תכנית נשמר רק לחבר ביטוח לאומי', async () => {
-    const plain = await mkMember({ nationalInsurance: false });
-    const ni = await mkMember({ nationalInsurance: true });
-    const mk = async (memberId: number) => (await api().post('/api/social-work/processes').send({ memberId, kinds: ['RIGHTS'] })).body.id as number;
-    const p1 = await mk(plain.id);
-    const p2 = await mk(ni.id);
-    expect((await api().put(`/api/social-work/processes/${p1}`).send({ needs: ['STUDIES'] })).status).toBe(422);
-    const ok = await api().put(`/api/social-work/processes/${p2}`).send({ needs: ['STUDIES', 'RIGHTS'], responses: ['WORKSHOPS'], externalResponses: 'מלגת שיקום', programStartDate: todayDateOnly() });
-    expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ needs: ['STUDIES', 'RIGHTS'], responses: ['WORKSHOPS'], externalResponses: 'מלגת שיקום' });
+describe('סוג סדנה / אירוע', () => {
+  const base = { startDate: addDays(todayDateOnly(), 5), startTime: '10:00', endTime: '12:00' };
+
+  it('ברירת המחדל רגיל, וחל גם על סדנה; בסוג סוציאלי נבחר תת-סוג', async () => {
+    const ws = await api().post('/api/workshops').send({ kind: 'WORKSHOP', name: 'סדנה', ...base });
+    expect(ws.body).toMatchObject({ activityType: 'REGULAR', socialType: null });
+    const social = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'יום סטודנטים', activityType: 'SOCIAL', socialType: 'STUDENT_DAY', isHoliday: true, ...base });
+    expect(social.body).toMatchObject({ activityType: 'SOCIAL', socialType: 'STUDENT_DAY', isHoliday: true });
   });
 
-  it('הודעה כסוג מגע ותביעה עם סוג', async () => {
-    const m = await mkMember({ nationalInsurance: true });
-    const p = (await api().post('/api/social-work/processes').send({ memberId: m.id, kinds: ['RIGHTS'] })).body.id;
-    const msg = await api().post(`/api/social-work/processes/${p}/meetings`).send({ date: todayDateOnly(), time: '10:00', mode: 'MESSAGE', topics: ['HOUSING'], meetingActions: ['CLAIM'], claimType: 'REHAB_BASKET' });
-    expect(msg.status).toBe(201);
-    expect(msg.body[0]).toMatchObject({ mode: 'MESSAGE', claimType: 'REHAB_BASKET', durationMinutes: null });
-  });
-});
-
-describe('סוג אירוע', () => {
-  it('לאירוע נשמר סוג (ברירת מחדל רגיל); לסדנה אין', async () => {
-    const ev = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'יום סטודנטים', eventType: 'STUDENT_DAY', startDate: addDays(todayDateOnly(), 5), startTime: '10:00', endTime: '12:00' });
-    expect(ev.body.eventType).toBe('STUDENT_DAY');
-    const ev2 = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'אירוע', startDate: addDays(todayDateOnly(), 5), startTime: '10:00', endTime: '12:00' });
-    expect(ev2.body.eventType).toBe('REGULAR');
-    const ws = await api().post('/api/workshops').send({ kind: 'WORKSHOP', name: 'סדנה', eventType: 'YODIT', startDate: addDays(todayDateOnly(), 5), startTime: '10:00', endTime: '12:00' });
-    expect(ws.body.eventType).toBeNull();
-    const upd = await api().put(`/api/workshops/${ev.body.id}`).send({ eventType: 'SCHOLARSHIP_FAIR' });
-    expect(upd.body.eventType).toBe('SCHOLARSHIP_FAIR');
+  it('אירוע קבוע ותכנית סדרה מחייבים בחירה, ומעבר בין סוגים מנקה את הפרטים הקודמים', async () => {
+    expect((await api().post('/api/workshops').send({ kind: 'EVENT', name: 'א', activityType: 'FIXED', ...base })).status).toBe(400);
+    expect((await api().post('/api/workshops').send({ kind: 'EVENT', name: 'ב', activityType: 'SERIES', ...base })).status).toBe(400);
+    const fixed = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'חמישי', activityType: 'FIXED', fixedType: 'חמישי בחצר', ...base });
+    const upd = await api().put(`/api/workshops/${fixed.body.id}`).send({ activityType: 'SERIES', seriesName: 'החצר של יודית' });
+    expect(upd.body).toMatchObject({ activityType: 'SERIES', seriesName: 'החצר של יודית', fixedType: null });
   });
 });
 

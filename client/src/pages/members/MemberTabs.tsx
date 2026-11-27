@@ -9,8 +9,9 @@ import {
   Badge, Button, Card, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Select, Spinner, Textarea,
 } from '../../components/ui';
 import { api } from '../../lib/api';
-import { attendanceLabel, copayPaymentLabel, fmtDate, fmtDateRange, fmtDateTime, fmtMoney, kindLabel, kindLabel2, processTypeLabel, requestStatusLabel, requestStatusTone, requestTypeLabel, socialStatusLabel, socialStatusTone, statusLabel, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
+import { attendanceLabel, copayPaymentLabel, fmtDate, fmtDateRange, fmtDateTime, fmtMoney, kindLabel,  requestStatusLabel, requestStatusTone, requestTypeLabel, statusLabel, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import { MediationSection } from './MemberStatusTabs';
+import CareSection from './CareSection';
 import type { ActivityRow, ExceptionRow, Member, MemberCopayRow, MemberNote, MemberSessionAttendance, Restriction, ServiceRequest, SocialProcess, Treatment, TreatmentExceptionRow, Workshop } from '../../lib/types';
 
 const FILTERS = [
@@ -335,6 +336,7 @@ export function SocialServicesTab({ member }: { member: Member }) {
   if (q.isLoading || sw.isLoading || rq.isLoading) return <Spinner />;
   const err = q.error ?? sw.error ?? rq.error;
   if (err) return <ErrorBlock error={err} onRetry={() => { void q.refetch(); void sw.refetch(); void rq.refetch(); }} />;
+  if (!canT && !canS && !canR) return <Card><EmptyState title="אין הרשאה לצפות במידע הסוציאלי" text="המידע הסוציאלי של החבר מוצג רק לתפקידים עם גישה אליו." /></Card>;
 
   const openT = (t: Treatment) => nav(`/treatments/${t.id}`);
   const tCols: Column<Treatment>[] = [
@@ -346,17 +348,6 @@ export function SocialServicesTab({ member }: { member: Member }) {
     { key: 'h', header: 'פגישות שהתקיימו', cell: (t) => t.heldSessions },
     { key: 'a', header: 'פגישות מאושרות', cell: (t) => t.approvedSessions },
     { key: 'o', header: 'פעולה', cell: (t) => <Button size="sm" onClick={(e) => { e.stopPropagation(); openT(t); }}>פתח כרטיס שפ״ח</Button> },
-  ];
-  const openS = (p: SocialProcess) => nav(`/social-work/${p.id}`);
-  const sCols: Column<SocialProcess>[] = [
-    { key: 'id', header: 'מזהה תהליך', cell: (p) => `#${p.id}` },
-    { key: 'w', header: 'עו״סית', cell: (p) => p.socialWorker ?? '—' },
-    { key: 'k', header: 'מהות הליווי', cell: (p) => p.kinds.map((k) => kindLabel2[k]).join(', ') },
-    { key: 'ty', header: 'סוג', cell: (p) => processTypeLabel[p.type] },
-    { key: 'sd', header: 'תאריך התחלה', cell: (p) => fmtDate(p.startDate) },
-    { key: 's', header: 'סטטוס', cell: (p) => <Badge tone={socialStatusTone(p.status)}>{socialStatusLabel[p.status]}</Badge> },
-    { key: 'm', header: 'פגישות', cell: (p) => p.meetingCount },
-    { key: 'o', header: 'פעולה', cell: (p) => <Button size="sm" onClick={(e) => { e.stopPropagation(); openS(p); }}>פתח כרטיס ליווי</Button> },
   ];
   const openR = (r: ServiceRequest) => nav(`/requests/${r.id}`);
   const rCols: Column<ServiceRequest>[] = [
@@ -392,9 +383,7 @@ export function SocialServicesTab({ member }: { member: Member }) {
         </Button>}>
         <DataTable caption="תהליכי שפ״ח של החבר" columns={tCols} rows={q.data ?? []} rowKey={(t) => t.id} onRowClick={openT} empty={<EmptyState title="אין תהליכי שפ״ח" text="לחבר לא נפתח תהליך ליווי טיפול פסיכולוגי." />} />
       </Section>
-      <Section hidden={!canS} title="תהליכי ליווי עו״ס" button={<Button variant="primary" size="sm" onClick={() => nav(`/social-work/new?memberId=${member.id}`)}><Plus className="size-4" aria-hidden /> פתח תהליך ליווי חדש</Button>}>
-        <DataTable caption="תהליכי ליווי עו״ס של החבר" columns={sCols} rows={sw.data ?? []} rowKey={(p) => p.id} onRowClick={openS} empty={<EmptyState title="אין תהליכי ליווי עו״ס" />} />
-      </Section>
+      {canS && <CareSection member={member} archived={sw.data ?? []} />}
       <Section hidden={!canR} title="פניות ובקשות סיוע" button={<Button variant="primary" size="sm" onClick={() => nav(`/requests/new?memberId=${member.id}`)}><Plus className="size-4" aria-hidden /> פנייה חדשה</Button>}>
         <DataTable caption="פניות ובקשות סיוע של החבר" columns={rCols} rows={rq.data ?? []} rowKey={(r) => r.id} onRowClick={openR} empty={<EmptyState title="אין פניות" />} />
       </Section>

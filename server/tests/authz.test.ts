@@ -9,6 +9,7 @@ import { resetDb } from './helpers';
 const app = createApp();
 const NAMES = {
   manager: 'דוד ברוך', lead: 'אורית לביא', ronit: 'רונית כץ', shira: 'שירה אדלר', nurse: 'חוה גולן', mediator: 'אילן שדה', workshop: 'מיכל אורן', coordinator: 'אייל נחום',
+  demo: 'צוות הדגמה', finance: 'רות אברמוב', identity: 'נועם זיו',
 } as const;
 type Who = keyof typeof NAMES;
 let ids: Record<string, number> = {};
@@ -39,7 +40,7 @@ const mkMember = async () => {
 };
 const mkRequest = async (type: string, assignee?: string) => {
   const m = await mkMember();
-  const r = await as('manager').post('/api/service-requests', { memberId: m.id, type, subject: `פנייה ${++seq}`, assignee });
+  const r = await as('lead').post('/api/service-requests', { memberId: m.id, type, subject: `פנייה ${++seq}`, assignee });
   expect(r.status).toBe(201);
   return r.body as { id: number; assignee: string | null; memberId: number };
 };
@@ -51,7 +52,7 @@ describe('כניסה בלי סיסמה', () => {
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
     const users = await request(app).get('/api/auth/demo-users');
     expect(users.status).toBe(200);
-    expect(users.body).toHaveLength(9);
+    expect(users.body).toHaveLength(12);
     expect(users.body.find((u: { name: string }) => u.name === NAMES.ronit).roleLabel).toBe('עו"סית');
     expect((await request(app).get('/api/health')).status).toBe(200);
   });
@@ -76,7 +77,7 @@ describe('כניסה בלי סיסמה', () => {
 
   it('ensureDefaultUsers בטוח להרצה חוזרת', async () => {
     expect(await ensureDefaultUsers()).toBe(0);
-    expect(await prisma.appUser.count()).toBe(9);
+    expect(await prisma.appUser.count()).toBe(12);
   });
 });
 
@@ -84,12 +85,16 @@ describe('מטריצת הרשאות לפי תפקיד', () => {
   const GET_PATHS = { members: '/api/members', workshops: '/api/workshops', treatments: '/api/treatments', requests: '/api/service-requests', socialWork: '/api/social-work/processes' } as const;
   // צפייה: 200 או 403, לפי המטריצה שאושרה
   const EXPECT_VIEW: Record<Who, Record<keyof typeof GET_PATHS, boolean>> = {
-    manager: { members: true, workshops: true, treatments: true, requests: true, socialWork: true },
+    demo: { members: true, workshops: true, treatments: true, requests: true, socialWork: true },
+    // המנהל הכללי ורכזי התחומים לא רואים מידע סוציאלי אישי
+    manager: { members: true, workshops: true, treatments: false, requests: false, socialWork: false },
+    finance: { members: false, workshops: true, treatments: false, requests: false, socialWork: false },
+    identity: { members: true, workshops: true, treatments: false, requests: false, socialWork: false },
     lead: { members: true, workshops: true, treatments: true, requests: true, socialWork: true },
     ronit: { members: true, workshops: true, treatments: true, requests: true, socialWork: true },
     shira: { members: true, workshops: true, treatments: true, requests: true, socialWork: true },
     nurse: { members: true, workshops: false, treatments: false, requests: true, socialWork: false },
-    mediator: { members: true, workshops: false, treatments: false, requests: true, socialWork: false },
+    mediator: { members: true, workshops: true, treatments: false, requests: true, socialWork: false },
     workshop: { members: true, workshops: true, treatments: false, requests: false, socialWork: false },
     coordinator: { members: true, workshops: true, treatments: false, requests: false, socialWork: false },
   };
@@ -110,60 +115,82 @@ describe('מטריצת הרשאות לפי תפקיד', () => {
     const therapist = (who: Who) => as(who).post('/api/therapists', { fullName: `מטפל ${++seq}`, type: 'PRIVATE', pricePerSession: 100 });
 
     // יצירת חבר (חברים: עריכה)
-    for (const who of ['manager', 'lead', 'ronit', 'workshop'] as Who[]) expect((await member(who)).status, who).toBe(201);
-    for (const who of ['nurse', 'mediator', 'coordinator'] as Who[]) expect((await member(who)).status, who).toBe(403);
-    // סדנה (סדנאות: עריכה רק למנהל כללי ולמנהל סדנאות)
-    for (const who of ['manager', 'workshop'] as Who[]) expect((await workshop(who)).status, who).toBe(201);
+    for (const who of ['manager', 'lead', 'ronit', 'workshop', 'identity', 'mediator'] as Who[]) expect((await member(who)).status, who).toBe(201);
+    for (const who of ['nurse', 'coordinator', 'finance'] as Who[]) expect((await member(who)).status, who).toBe(403);
+    // סדנה: רכז סדנה ספציפית לא יוצר פעילויות חדשות
+    for (const who of ['manager', 'workshop', 'identity'] as Who[]) expect((await workshop(who)).status, who).toBe(201);
     for (const who of ['lead', 'ronit', 'coordinator'] as Who[]) expect((await workshop(who)).status, who).toBe(403);
     // ניהול מטפלים דורש הרשאת ניהול בשפ"ח
-    for (const who of ['manager', 'lead'] as Who[]) expect((await therapist(who)).status, who).toBe(201);
+    expect((await therapist('lead')).status).toBe(201);
+    expect((await therapist('manager')).status).toBe(403); // שפ"ח הוא מידע סוציאלי
     expect((await therapist('ronit')).status).toBe(403);
     expect((await therapist('ronit')).body.error.message).toContain('ניהול');
   });
 });
 
-describe('עו"סית רואה הכל ועורכת את שלה', () => {
-  it('פניות: עריכה רק במשויכות אליה או שאינן משויכות; עו"סית ראשית עורכת הכל', async () => {
-    const mine = await mkRequest('SUPPORT', NAMES.ronit);
+describe('עו"סית רואה ופועלת גם על רשומות של אחרות (לפי האפיון)', () => {
+  it('פניות: עו"סית רגילה פועלת גם על פנייה של עו"סית אחרת, והמנהל הכללי חסום', async () => {
     const hers = await mkRequest('SUPPORT', NAMES.shira);
     const free = await mkRequest('RIGHTS'); // ללא אחראי: ישויך אוטומטית לעו"סית הראשית
     expect(free.assignee).toBe(NAMES.lead);
-
-    expect((await as('ronit').get(`/api/service-requests/${hers.id}`)).status).toBe(200); // רואה הכל
-    expect((await as('ronit').post(`/api/service-requests/${mine.id}/notes`, { text: 'הערה' })).status).toBe(201);
-    const blocked = await as('ronit').post(`/api/service-requests/${hers.id}/notes`, { text: 'הערה' });
-    expect(blocked.status).toBe(403);
-    expect(blocked.body.error.code).toBe('NOT_OWNER');
-    expect(blocked.body.error.message).toContain(NAMES.shira);
-    expect((await as('ronit').post(`/api/service-requests/${free.id}/notes`, { text: 'x' })).status).toBe(403); // משויכת לעו"סית הראשית
-    expect((await as('lead').post(`/api/service-requests/${hers.id}/notes`, { text: 'עריכת עו"סית ראשית' })).status).toBe(201);
-    expect((await as('manager').post(`/api/service-requests/${hers.id}/notes`, { text: 'מנהל' })).status).toBe(201);
+    expect((await as('ronit').post(`/api/service-requests/${hers.id}/notes`, { text: 'המשך טיפול' })).status).toBe(201);
+    expect((await as('manager').get(`/api/service-requests/${hers.id}`)).status).toBe(403);
 
     // עו"סית מקבלת לעצמה פנייה חדשה שהיא פותחת בלי לבחור אחראי
     const m = await mkMember();
     const created = await as('shira').post('/api/service-requests', { memberId: m.id, type: 'SUPPORT', subject: 'נפתחה על ידי עו"סית' });
     expect(created.body.assignee).toBe(NAMES.shira);
-    expect((await as('shira').post(`/api/service-requests/${created.body.id}/notes`, { text: 'המשך' })).status).toBe(201);
   });
 
-  it('ליווי עו"ס ושפ"ח: עריכה לפי שיוך, ואישורי תשלום לניהול בלבד', async () => {
+  it('שפ"ח: עו"סית פועלת גם על טיפול של אחרת, ואישור תשלום נשאר לניהול בלבד', async () => {
     const m = await mkMember();
-    const proc = (await as('manager').post('/api/social-work/processes', { memberId: m.id, kinds: ['SUPPORT'], socialWorker: NAMES.shira, goal: 'ליווי' })).body;
-    const meeting = (who: Who) => as(who).post(`/api/social-work/processes/${proc.id}/meetings`, { date: '2026-10-20', time: '10:00', subject: 'פגישה' });
-    expect((await meeting('ronit')).status).toBe(403);
-    expect((await meeting('shira')).status).toBe(201);
-    expect((await as('ronit').get(`/api/social-work/processes/${proc.id}/meetings`)).status).toBe(200);
-
-    const th = (await as('manager').post('/api/therapists', { fullName: 'מטפל', type: 'PRIVATE', pricePerSession: 100 })).body;
-    const t = (await as('manager').post('/api/treatments', { memberId: m.id, approvedSessions: 10, copayPerSession: 0, socialWorker: NAMES.ronit, yehudaApproval: true, track: 'PRIVATE', therapistId: th.id })).body;
+    const th = (await as('lead').post('/api/therapists', { fullName: 'מטפל', type: 'PRIVATE', pricePerSession: 100 })).body;
+    const t = (await as('lead').post('/api/treatments', { memberId: m.id, approvedSessions: 10, copayPerSession: 0, socialWorker: NAMES.ronit, yehudaApproval: true, track: 'PRIVATE', therapistId: th.id })).body;
     await as('ronit').post(`/api/treatments/${t.id}/sign-demo`);
-    expect((await as('shira').post(`/api/treatments/${t.id}/notes`, { description: 'x' })).status).toBe(403);
-    const rep = await as('ronit').post(`/api/treatments/${t.id}/reports`, { therapistId: th.id, year: 2026, month: 5, sessionsHeld: 2, paidCancellations: 0 });
+    expect((await as('shira').post(`/api/treatments/${t.id}/notes`, { description: 'x' })).status).toBe(201);
+    const rep = await as('shira').post(`/api/treatments/${t.id}/reports`, { therapistId: th.id, year: 2026, month: 5, sessionsHeld: 2, paidCancellations: 0 });
     expect(rep.status).toBe(201);
-    expect((await as('ronit').post(`/api/treatment-reports/${rep.body.id}/approve`)).status).toBe(200);
-    // סטטוס תשלום דורש ניהול: עו"סית רגילה נחסמת, עו"סית ראשית מאשרת
+    expect((await as('shira').post(`/api/treatment-reports/${rep.body.id}/approve`)).status).toBe(200);
     expect((await as('ronit').patch(`/api/treatment-reports/${rep.body.id}/payment`, { copayPaymentStatus: 'PAID' })).status).toBe(403);
     expect((await as('lead').patch(`/api/treatment-reports/${rep.body.id}/payment`, { copayPaymentStatus: 'PAID' })).status).toBe(200);
+  });
+});
+
+describe('מידע סוציאלי מוסתר ממי שאינו בצוות הסוציאלי', () => {
+  it('המנהל הכללי לא רואה תלונות, הערות עו"ס, גישור ותכניות; ופרטי הרחקה שהגיעו מתלונה מוסתרים', async () => {
+    const m = await mkMember();
+    for (const path of ['/api/complaints', '/api/mediations', '/api/plans', '/api/consultations', `/api/members/${m.id}/notes`, `/api/members/${m.id}/care`, `/api/members/${m.id}/treatments`]) {
+      expect((await as('manager').get(path)).status, path).toBe(403);
+    }
+    const c = (await as('lead').post('/api/complaints', { complainantType: 'STAFF', complainantName: NAMES.ronit, subjectMemberId: m.id, text: 'תוכן רגיש' })).body;
+    expect((await as('lead').post(`/api/complaints/${c.id}/action`, { action: 'REMOVAL_PERMANENT' })).status).toBe(200);
+    const seenByManager = (await as('manager').get(`/api/members/${m.id}/removals`)).body;
+    expect(JSON.stringify(seenByManager)).not.toContain('תוכן רגיש');
+    expect(seenByManager[0].kind).toBe('PERMANENT');
+    expect(JSON.stringify((await as('lead').get(`/api/members/${m.id}/removals`)).body)).toContain('תוכן רגיש');
+  });
+});
+
+describe('רכז של סדנה / אירוע ספציפי', () => {
+  it('רואה ופועל רק בפעילות שלו, ומתוך החברים רק שם וטלפון', async () => {
+    const m = await mkMember();
+    const mk = async (name: string) => (await as('manager').post('/api/workshops', { kind: 'WORKSHOP', name, startDate: addDays(todayDateOnly(), 9) })).body as { id: number };
+    const mine = await mk('הפעילות שלי');
+    const other = await mk('פעילות אחרת');
+    expect((await as('manager').put(`/api/workshops/${mine.id}`, { coordinatorId: ids[NAMES.coordinator] })).status).toBe(200);
+
+    const list = (await as('coordinator').get('/api/workshops')).body as { id: number }[];
+    expect(list.map((w) => w.id)).toEqual([mine.id]);
+    expect((await as('coordinator').get(`/api/workshops/${mine.id}`)).status).toBe(200);
+    expect((await as('coordinator').get(`/api/workshops/${other.id}`)).status).toBe(403);
+    expect((await as('coordinator').post(`/api/workshops/${mine.id}/registrations`, { memberId: m.id })).status).toBe(201);
+    expect((await as('coordinator').post(`/api/workshops/${other.id}/registrations`, { memberId: m.id })).status).toBe(403);
+
+    const one = (await as('coordinator').get(`/api/members/${m.id}`)).body;
+    expect(Object.keys(one).sort()).toEqual(['firstName', 'fullName', 'id', 'lastName', 'phone']);
+    const rows = (await as('coordinator').get('/api/members')).body.items as object[];
+    expect(Object.keys(rows[0]).sort()).toEqual(['firstName', 'fullName', 'id', 'lastName', 'phone']);
+    expect((await as('coordinator').get(`/api/members/${m.id}/activity`)).status).toBe(403);
   });
 });
 
@@ -180,7 +207,7 @@ describe('אחות ומגשר: רק הקטגוריה שלהם', () => {
     expect(nurseList.map((r) => r.type)).toEqual(['HEALTH']);
     const mediatorList = (await as('mediator').get('/api/service-requests')).body as { type: string }[];
     expect(mediatorList.map((r) => r.type)).toEqual(['FAMILY_MEDIATION']);
-    expect((await as('manager').get('/api/service-requests')).body).toHaveLength(3);
+    expect((await as('lead').get('/api/service-requests')).body).toHaveLength(3);
 
     expect((await as('nurse').get(`/api/service-requests/${health.id}`)).status).toBe(200);
     expect((await as('nurse').get(`/api/service-requests/${support.id}`)).status).toBe(403);
@@ -205,12 +232,7 @@ describe('רישום מבצע הפעולה ורשימות עובדים', () => {
     await as('ronit').post(`/api/service-requests/${req.id}/status`, { status: 'REVIEW' });
     const events = (await as('ronit').get(`/api/service-requests/${req.id}/events`)).body as { type: string; performedBy: string | null }[];
     expect(events.find((e) => e.type === 'STATUS_CHANGE')!.performedBy).toBe(NAMES.ronit);
-    expect(events.find((e) => e.type === 'CREATED')!.performedBy).toBe(NAMES.manager);
-
-    const proc = (await as('ronit').post('/api/social-work/processes', { memberId: req.memberId, kinds: ['SUPPORT'], socialWorker: NAMES.ronit, goal: 'x' })).body;
-    await as('ronit').post(`/api/social-work/processes/${proc.id}/activate`);
-    const swEvents = (await as('ronit').get(`/api/social-work/processes/${proc.id}/events`)).body as { performedBy: string }[];
-    expect(swEvents.every((e) => e.performedBy === NAMES.ronit)).toBe(true);
+    expect(events.find((e) => e.type === 'CREATED')!.performedBy).toBe(NAMES.lead);
 
     const notes = (await as('lead').post(`/api/members/${req.memberId}/notes`, { text: 'הערה בכרטיס' })).body as { author: string }[];
     expect(notes[0].author).toBe(NAMES.lead);

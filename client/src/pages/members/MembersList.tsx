@@ -1,4 +1,4 @@
-import { useCan } from '../../lib/auth';
+import { useAuth, useCan } from '../../lib/auth';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ const PAGE_SIZE = 15;
 export default function MembersList() {
   const nav = useNavigate();
   const canEdit = useCan('members');
+  const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
   const [q, setQ] = useState('');
   const [gender, setGender] = useState('');
   const [ni, setNi] = useState('');
@@ -40,7 +41,7 @@ export default function MembersList() {
     }
     setPage(1);
   };
-  const open = (m: MemberRow) => nav(`/members/${m.id}`);
+  const open = (m: MemberRow) => { if (!nameAndPhoneOnly) nav(`/members/${m.id}`); };
 
   const columns: Column<MemberRow>[] = [
     { key: 'name', header: 'שם מלא', sortKey: 'name', cell: (m) => <span className="font-medium text-slate-900">{m.fullName}</span> },
@@ -61,6 +62,25 @@ export default function MembersList() {
       ),
     },
   ];
+
+  // רכז של פעילות ספציפית רואה לפי האפיון רק שם וטלפון, בלי כרטיס חבר
+  if (nameAndPhoneOnly)
+    return (
+      <>
+        <PageHeader title="חברים" breadcrumbs={[{ label: 'חברים' }]} />
+        <Card>
+          <div className="border-b border-slate-200 p-3">
+            <Input type="search" aria-label="חיפוש חבר לפי שם או טלפון" placeholder="חיפוש לפי שם או טלפון" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          </div>
+          {isLoading ? <Spinner /> : error ? <ErrorBlock error={error} onRetry={() => refetch()} /> : (
+            <>
+              <DataTable caption="טבלת חברים" columns={columns.filter((c) => c.key === 'name' || c.key === 'phone').map((c) => ({ ...c, sortKey: undefined }))} rows={data!.items} rowKey={(m) => m.id} empty={<EmptyState title="לא נמצאו חברים" />} />
+              <Pagination page={data!.page} pageSize={data!.pageSize} total={data!.total} onPage={setPage} />
+            </>
+          )}
+        </Card>
+      </>
+    );
 
   return (
     <>

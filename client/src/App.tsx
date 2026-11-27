@@ -21,9 +21,10 @@ import RequestCard from './pages/requests/RequestCard';
 import RequestCreate from './pages/requests/RequestCreate';
 import RequestsList from './pages/requests/RequestsList';
 import SettingsPage from './pages/SettingsPage';
-import SocialCard from './pages/social/SocialCard';
-import SocialCreate from './pages/social/SocialCreate';
-import SocialList from './pages/social/SocialList';
+import { ArchiveCard, ArchiveList } from './pages/care/ArchivePages';
+import CarePage from './pages/care/CarePage';
+import ConsultationCard from './pages/care/ConsultationCard';
+import PlanCard from './pages/care/PlanCard';
 import TreatmentCard from './pages/treatments/TreatmentCard';
 import TreatmentCreate from './pages/treatments/TreatmentCreate';
 import TreatmentsList from './pages/treatments/TreatmentsList';
@@ -32,7 +33,7 @@ import WorkshopCreate from './pages/workshops/WorkshopCreate';
 import WorkshopsList from './pages/workshops/WorkshopsList';
 
 /** בלי משתמש מחובר מוצג מסך הכניסה להדגמה */
-// ברירת המחדל: כניסה אוטומטית כמנהל כללי (רואה הכל). אחרי "החלפת משתמש" מוצג מסך הבחירה
+// ברירת המחדל בהדגמה: כניסה אוטומטית כמשתמש "הדגמה: רואה הכל" (לא תפקיד מהאפיון). אחרי "החלפת משתמש" מוצג מסך הבחירה
 const PICK_FLAG = 'crm-pick-user';
 const flagged = () => { try { return sessionStorage.getItem(PICK_FLAG) === '1'; } catch { return false; } };
 function AuthGate() {
@@ -42,7 +43,7 @@ function AuthGate() {
   const auto = useMutation({
     mutationFn: async () => {
       const users = await api.get<{ id: number; role: string }[]>('/auth/demo-users');
-      const gm = users.find((u) => u.role === 'GENERAL_MANAGER') ?? users[0];
+      const gm = users.find((u) => u.role === 'DEMO_ADMIN') ?? users[0];
       if (gm) await api.post('/auth/login', { userId: gm.id });
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ['auth', 'me'] }),
@@ -70,7 +71,7 @@ const Guard = ({ area, children }: { area: Area; children: ReactNode }) => {
 function Home() {
   const { can } = useAuth();
   const first = (
-    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/social-work'], ['intake', '/intake']] as [Area, string][]
+    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake']] as [Area, string][]
   ).find(([area]) => can(area));
   return first ? <Navigate to={first[1]} replace /> : <NoAccess />;
 }
@@ -102,9 +103,11 @@ export default function App() {
           <Route path="/requests" element={g('requests', <RequestsList />)} />
           <Route path="/requests/new" element={g('requests', <RequestCreate />)} />
           <Route path="/requests/:id" element={g('requests', <RequestCard />)} />
-          <Route path="/social-work" element={g('socialWork', <SocialList />)} />
-          <Route path="/social-work/new" element={g('socialWork', <SocialCreate />)} />
-          <Route path="/social-work/:id" element={g('socialWork', <SocialCard />)} />
+          <Route path="/plans" element={g('socialWork', <CarePage />)} />
+          <Route path="/plans/:id" element={g('socialWork', <PlanCard />)} />
+          <Route path="/consultations/:id" element={g('socialWork', <ConsultationCard />)} />
+          <Route path="/social-work" element={g('socialWork', <ArchiveList />)} />
+          <Route path="/social-work/:id" element={g('socialWork', <ArchiveCard />)} />
           <Route path="/complaints" element={g('socialWork', <ComplaintsList />)} />
           <Route path="/complaints/:id" element={g('socialWork', <ComplaintCard />)} />
           <Route path="/mediations" element={g('requests', <MediationList />)} />

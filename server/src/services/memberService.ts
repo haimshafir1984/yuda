@@ -23,6 +23,7 @@ export const memberDto = (m: Member) => ({
   age: ageFromBirthYear(m.birthYear),
   maritalStatus: m.maritalStatus,
   nationalInsurance: m.nationalInsurance,
+  childrenCount: m.childrenCount,
   preferredChannel: m.preferredChannel,
   status: m.status,
   joinDate: toDateOnly(m.joinDate),
@@ -151,7 +152,7 @@ const memberData = (input: MemberInput) => ({
   nationalId: input.nationalId ?? null,
   birthYear: input.birthYear ?? null,
   maritalStatus: input.maritalStatus ?? null,
-  nationalInsurance: input.nationalInsurance ?? false,
+  childrenCount: input.childrenCount ?? null,
   preferredChannel: input.preferredChannel ?? 'SMS',
   joinDate: parseDateOnly(input.joinDate ?? todayDateOnly()),
 });

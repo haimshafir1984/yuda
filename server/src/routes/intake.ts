@@ -47,6 +47,5 @@ r.post('/intake/sessions/:id/send-questionnaires', asyncHandler(async (rq, res) 
 r.post('/intake/signups/:id/attendance', asyncHandler(async (rq, res) => res.json(await intake.markAttendance(idParam(rq), z.object({ attended: z.boolean() }).parse(rq.body).attended))));
 r.post('/intake/signups/:id/decision', asyncHandler(async (rq, res) => res.json(await intake.decideSignup(idParam(rq), intake.decisionSchema.parse(rq.body)))));
 
-// ----- מעקב חברים חדשים, וכרטיס הקבלה של חבר -----
-r.get('/intake/new-members', asyncHandler(async (_rq, res) => res.json(await intake.newMembersReport())));
+// ----- כרטיס הקבלה של חבר -----
 r.get('/members/:id/intake', asyncHandler(async (rq, res) => res.json(await intake.memberIntake(idParam(rq)))));

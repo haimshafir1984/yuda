@@ -1,9 +1,9 @@
-import { useCan } from '../../lib/auth';
+import { useAuth, useCan } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
@@ -19,6 +19,8 @@ export default function TreatmentsList() {
   const [sort, setSort] = useState('startDate');
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const [therapists, setTherapists] = useState(false);
+  const [mine, setMine] = useState(false);
+  const { me } = useAuth();
   const dq = useDebounced(q);
 
   const params = { q: dq, status, track, sort, order };
@@ -78,6 +80,7 @@ export default function TreatmentsList() {
             <option value="">כל הסטטוסים</option>
             {Object.entries(treatmentStatusLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </Select>
+          <Checkbox label="המטופלים שלי" checked={mine} onChange={setMine} />
           <Select aria-label="סינון לפי מסלול" className="w-40" value={track} onChange={(e) => setTrack(e.target.value)}>
             <option value="">כל המסלולים</option>
             <option value="PRIVATE">{trackLabel.PRIVATE}</option>
@@ -88,7 +91,7 @@ export default function TreatmentsList() {
           <DataTable
             caption="תהליכי שפ״ח"
             columns={columns}
-            rows={data!}
+            rows={mine ? data!.filter((t) => t.socialWorker === me?.user?.name) : data!}
             rowKey={(t) => t.id}
             onRowClick={open}
             sort={{ sort, order }}

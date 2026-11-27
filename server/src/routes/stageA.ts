@@ -67,6 +67,8 @@ r.put('/mediations/:id', asyncHandler(async (rq, res) => res.json(await mediatio
 r.post('/mediations/:id/contacts', asyncHandler(async (rq, res) => res.status(201).json(await mediation.addContact(idParam(rq), mediation.contactSchema.parse(rq.body)))));
 r.post('/mediations/:id/finish', asyncHandler(async (rq, res) => res.json(await mediation.finishMediation(idParam(rq), mediation.finishMediationSchema.parse(rq.body)))));
 r.post('/mediations/:id/reopen', asyncHandler(async (rq, res) => res.json(await mediation.reopenMediation(idParam(rq)))));
+r.get('/external-parent-meetings', asyncHandler(async (_rq, res) => res.json(await mediation.listExternalMeetings())));
+r.post('/external-parent-meetings', asyncHandler(async (rq, res) => res.status(201).json(await mediation.createExternalMeeting(mediation.externalMeetingSchema.parse(rq.body)))));
 r.get('/members/:id/mediations', asyncHandler(async (rq, res) => res.json(await mediation.listMediations({ memberId: idParam(rq) }))));
 
 // ----- שליחת הודעה ידנית -----

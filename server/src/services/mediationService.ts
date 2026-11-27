@@ -38,12 +38,31 @@ export const mediationUpdateSchema = z.object({
 });
 export const contactSchema = z.object({
   kind: z.enum(CONTACT_KINDS),
-  date: dateStr,
+  date: dateStr.optional(),
   withWhom: z.enum(WITH_WHOM).nullish(),
   summary: optStr(3000),
-  place: optStr(200),
   effect: optStr(2000),
+  externalMeetingId: z.number().int().nullish(), // למפגש הורים חיצוני: בוחרים את המפגש
+  whoAttended: z.array(z.enum(PARENTS)).default([]),
 });
+
+/** מפגשי הורים חיצוניים: לא מתקיימים אצלנו, ומתועדים כדי לשייך אליהם הורים שמשתתפים בגישורים */
+export const externalMeetingSchema = z.object({
+  date: dateStr,
+  place: optStr(200),
+  facilitator: optStr(120),
+  participants: optStr(1000),
+});
+
+export async function listExternalMeetings() {
+  const rows = await prisma.externalParentsMeeting.findMany({ orderBy: [{ date: 'desc' }, { id: 'desc' }] });
+  return rows.map((m) => ({ id: m.id, date: toDateOnly(m.date)!, place: m.place, facilitator: m.facilitator, participants: m.participants }));
+}
+
+export async function createExternalMeeting(input: z.infer<typeof externalMeetingSchema>) {
+  await prisma.externalParentsMeeting.create({ data: { date: parseDateOnly(input.date), place: input.place ?? null, facilitator: input.facilitator ?? null, participants: input.participants ?? null } });
+  return listExternalMeetings();
+}
 export const finishMediationSchema = z.object({
   endDate: z.preprocess(emptyToNull, dateStr.nullable().optional()),
   goalAchieved: z.boolean({ required_error: 'יש לסמן אם היעד הושג' }),
@@ -74,7 +93,7 @@ const dto = (c: Row) => ({
   endDate: toDateOnly(c.endDate),
   goalAchieved: c.goalAchieved,
   endSummary: c.endSummary,
-  contacts: c.contacts.map((k) => ({ id: k.id, kind: k.kind, date: toDateOnly(k.date)!, withWhom: k.withWhom, summary: k.summary, place: k.place, effect: k.effect })),
+  contacts: c.contacts.map((k) => ({ id: k.id, kind: k.kind, date: toDateOnly(k.date)!, withWhom: k.withWhom, summary: k.summary, place: k.place, effect: k.effect, externalMeetingId: k.externalMeetingId, whoAttended: k.whoAttended ? k.whoAttended.split(',') : [] })),
 });
 
 export async function listMediations(filter: { status?: string; memberId?: number }) {
@@ -128,15 +147,31 @@ export async function updateMediation(id: number, input: z.infer<typeof mediatio
 export async function addContact(id: number, input: z.infer<typeof contactSchema>) {
   const c = await load(id);
   if (c.status === 'FINISHED') throw new AppError(409, 'MEDIATION_CLOSED', 'הגישור הסתיים. יש לפתוח אותו מחדש כדי להוסיף תיעוד');
+  const external = input.kind === 'EXTERNAL_PARENTS_MEETING';
+  const fail = (field: string, message: string) => new AppError(400, 'VALIDATION', message, { fields: { [field]: message } });
+  let meeting = null;
+  let who: string[] = [];
+  if (external) {
+    if (!input.externalMeetingId) throw fail('externalMeetingId', 'יש לבחור את מפגש ההורים');
+    meeting = await prisma.externalParentsMeeting.findUnique({ where: { id: input.externalMeetingId } });
+    if (!meeting) throw notFound('מפגש ההורים');
+    const parents = c.parents.split(',').filter(Boolean);
+    // "מי השתתף" נשאל רק כשיש יותר מהורה אחד בתהליך
+    who = parents.length > 1 ? input.whoAttended : parents;
+    if (!who.length) throw fail('whoAttended', 'יש לסמן מי השתתף');
+    if (who.some((w) => !parents.includes(w))) throw fail('whoAttended', 'אפשר לסמן רק הורים שמשתתפים בגישור');
+  } else if (!input.date) throw fail('date', 'יש לבחור תאריך');
   await prisma.mediationContact.create({
     data: {
       caseId: id,
       kind: input.kind,
-      date: parseDateOnly(input.date),
-      withWhom: input.withWhom ?? null,
+      date: meeting ? meeting.date : parseDateOnly(input.date!),
+      withWhom: external ? null : input.withWhom ?? null,
       summary: input.summary ?? null,
-      place: input.place ?? null,
-      effect: input.effect ?? null,
+      place: meeting?.place ?? null,
+      effect: external ? input.effect ?? null : null,
+      externalMeetingId: meeting?.id ?? null,
+      whoAttended: who.join(',') || null,
     },
   });
   return getMediation(id);

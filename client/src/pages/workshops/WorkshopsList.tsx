@@ -1,4 +1,4 @@
-import { useCan } from '../../lib/auth';
+import { useAuth, useCan } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ export const statusTone = (s: string) => (s === 'ONGOING' ? 'green' : s === 'PUB
 export default function WorkshopsList() {
   const nav = useNavigate();
   const canEdit = useCan('workshops');
+  const ownOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR'; // רק הפעילויות ששויכו אליו, בלי יצירת חדשות
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [kind, setKind] = useState('');
@@ -74,7 +75,7 @@ export default function WorkshopsList() {
       <PageHeader
         title="סדנאות ואירועים"
         breadcrumbs={[{ label: 'סדנאות ואירועים' }]}
-        actions={
+        actions={ownOnly ? undefined : (
           <>
             <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=WORKSHOP')}>
               <Plus className="size-4" aria-hidden /> סדנה חדשה
@@ -83,7 +84,7 @@ export default function WorkshopsList() {
               <CalendarPlus className="size-4" aria-hidden /> אירוע חדש
             </Button>
           </>
-        }
+        )}
       />
       <Card>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-3">

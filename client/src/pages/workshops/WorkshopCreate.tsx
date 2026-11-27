@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../../components/ui';
-import { priceTypeLabel, registrationModeLabel, workshopEventTypeLabel } from '../../lib/format';
+import ActivityTypeFields from '../../components/ActivityTypeFields';
+import { priceTypeLabel, registrationModeLabel } from '../../lib/format';
 import { api, ApiError } from '../../lib/api';
 import type { Workshop } from '../../lib/types';
 
@@ -14,7 +15,7 @@ export default function WorkshopCreate() {
 
   const [v, setV] = useState({
     name: '', subtitle: '', description: '', facilitator: '', format: 'SINGLE', startDate: '', startTime: '', endTime: '',
-    sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', eventType: 'REGULAR', nationalInsurance: false,
+    sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isHoliday: false, isAnniversary: false, nationalInsurance: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
@@ -56,7 +57,7 @@ export default function WorkshopCreate() {
       price: v.isPaid ? Number(v.price) : null,
       priceType: v.priceType,
       registrationMode: kind === 'EVENT' ? v.registrationMode : 'REQUIRED',
-      eventType: kind === 'EVENT' ? v.eventType : null,
+      activityType: v.activityType, fixedType: v.fixedType, seriesName: v.seriesName, socialType: v.activityType === 'SOCIAL' ? v.socialType : null, isHoliday: v.isHoliday, isAnniversary: v.isAnniversary,
       nationalInsurance: v.nationalInsurance,
     });
   };
@@ -123,12 +124,10 @@ export default function WorkshopCreate() {
               <Field label="סוג המחיר"><Select value={v.priceType} onChange={(e) => set('priceType', e.target.value)}>{Object.entries(priceTypeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             )}
             {kind === 'EVENT' && (
-              <Field label="סוג האירוע" hint="לסינון. חלק מהאירועים נחשבים שירותים סוציאליים"><Select value={v.eventType} onChange={(e) => set('eventType', e.target.value)}>{Object.entries(workshopEventTypeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-            )}
-            {kind === 'EVENT' && (
               <Field label="חובת רישום"><Select value={v.registrationMode} onChange={(e) => set('registrationMode', e.target.value)}>{Object.entries(registrationModeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             )}
           </div>
+          <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
           <Checkbox label={`ה${label} משויך לביטוח לאומי`} checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
           <div className="flex gap-2">
             <Button type="submit" variant="primary" loading={create.isPending}>שמירה ומעבר לכרטיס</Button>

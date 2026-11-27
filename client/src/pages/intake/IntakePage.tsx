@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
@@ -125,25 +125,6 @@ function SessionsTab() {
   );
 }
 
-interface NewMemberRow { id: number; name: string; phone: string; joinDate: string; registered: number; present: number; level: 'NONE' | 'LOW' | 'OK' }
-function NewMembersTab() {
-  const q = useQuery({ queryKey: ['intake-new-members'], queryFn: () => api.get<NewMemberRow[]>('/intake/new-members') });
-  const cols: Column<NewMemberRow>[] = [
-    { key: 'n', header: 'שם', cell: (m) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${m.id}`}>{m.name}</Link> },
-    { key: 'p', header: 'טלפון', cell: (m) => <Ltr>{m.phone}</Ltr> },
-    { key: 'j', header: 'הצטרף', cell: (m) => fmtDate(m.joinDate) },
-    { key: 'r', header: 'רשום לפעילויות', cell: (m) => m.registered },
-    { key: 'a', header: 'הגיע בפועל', cell: (m) => m.present },
-    { key: 'l', header: 'מצב', cell: (m) => (m.level === 'NONE' ? <Badge tone="red">לא השתתף כלל</Badge> : m.level === 'LOW' ? <Badge tone="amber">כמעט לא השתתף</Badge> : <Badge tone="green">משתתף</Badge>) },
-  ];
-  return (
-    <Card>
-      <p className="border-b border-slate-200 p-3 text-sm text-slate-600">חברים שהצטרפו בחודשיים האחרונים. מי שכמעט לא השתתף מודגש: כדאי ליצור איתו קשר ולשאול למה. (הדוח הדו-חודשי האוטומטי טרם הוגדר סופית באפיון.)</p>
-      {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : <DataTable caption="מעקב חברים חדשים" columns={cols} rows={q.data ?? []} rowKey={(m) => m.id} empty={<EmptyState title="אין חברים שהצטרפו בחודשיים האחרונים" />} />}
-    </Card>
-  );
-}
-
 function SettingsTab() {
   const { readOnly } = useEditState();
   const q = useQuery({ queryKey: ['intake-settings'], queryFn: () => api.get<Record<string, string>>('/intake/settings') });
@@ -173,7 +154,7 @@ export default function IntakePage() {
   const [tab, setTab] = useState('candidates');
   const [status, setStatus] = useState('');
   const summary = useQuery({ queryKey: ['intake-summary'], queryFn: () => api.get<IntakeSummary>('/intake/summary') });
-  const tabs = [{ value: 'candidates', label: 'מועמדים' }, { value: 'sessions', label: 'ראיונות קבוצתיים' }, { value: 'new', label: 'מעקב חברים חדשים' }, { value: 'settings', label: 'הגדרות קבלה' }];
+  const tabs = [{ value: 'candidates', label: 'מועמדים' }, { value: 'sessions', label: 'ראיונות קבוצתיים' }, { value: 'settings', label: 'הגדרות קבלה' }];
   return (
     <>
       <PageHeader
@@ -188,7 +169,6 @@ export default function IntakePage() {
         <TabsList tabs={tabs} />
         <TabsContent value="candidates"><CandidatesTab status={status} setStatus={setStatus} /></TabsContent>
         <TabsContent value="sessions"><SessionsTab /></TabsContent>
-        <TabsContent value="new"><NewMembersTab /></TabsContent>
         <TabsContent value="settings"><SettingsTab /></TabsContent>
       </Tabs>
     </>

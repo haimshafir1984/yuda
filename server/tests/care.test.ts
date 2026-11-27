@@ -1,0 +1,222 @@
+import request from 'supertest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { prisma } from '../src/db';
+import { addDays, parseDateOnly, todayDateOnly } from '../src/lib/dates';
+import { resetDb } from './helpers';
+
+const app = createApp();
+const api = () => request(app);
+const year = new Date().getFullYear();
+let seq = 0;
+
+/** חבר שעומד בתנאי השיוך: גיל 25, רווק, בלי ילדים */
+const mkMember = async (over: Record<string, unknown> = {}) => {
+  seq += 1;
+  const r = await api().post('/api/members').send({ firstName: 'תמר', lastName: `תכנית${seq}`, phone: `053-80000${String(seq).padStart(2, '0')}`, birthYear: year - 25, maritalStatus: 'SINGLE', childrenCount: 0, ...over });
+  expect(r.status).toBe(201);
+  return r.body.id as number;
+};
+const mkPlan = async (memberId: number, over: Record<string, unknown> = {}) => {
+  const r = await api().post('/api/plans').send({ memberId, socialWorker: 'אורית לביא', ...over });
+  expect(r.status).toBe(201);
+  return r.body;
+};
+const build = (id: number) =>
+  api().put(`/api/plans/${id}`).send({
+    background: 'רקע',
+    needs: [{ code: 'WORK_EDUCATION', detail: 'השלמת בגרויות' }],
+    externalCurrent: [{ type: 'REHAB_BASKET', provider: 'HEALTH_MINISTRY', detail: 'חונך' }],
+    responses: [{ code: 'WORKSHOPS', detail: 'סדנת קריירה' }, { code: 'REF:MENTORING', detail: '' }],
+  });
+const startedPlan = async (memberId: number) => {
+  const p = await mkPlan(memberId);
+  await build(p.id);
+  const r = await api().post(`/api/plans/${p.id}/start`);
+  expect(r.status).toBe(200);
+  return r.body;
+};
+const member = async (id: number) => (await api().get(`/api/members/${id}`)).body;
+const meeting = (planId: number, over: Record<string, unknown> = {}) =>
+  api().post(`/api/plans/${planId}/entries`).send({ kind: 'MEETING', date: todayDateOnly(), topics: ['ONGOING_FOLLOWUP'], summary: 'סיכום', ...over });
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+describe('שיוך לביטוח לאומי', () => {
+  it('אי אפשר לשייך דרך כרטיס החבר; רק התנעת תכנית משייכת, וסיום מסיר', async () => {
+    const id = await mkMember({ nationalInsurance: true });
+    expect((await member(id)).nationalInsurance).toBe(false);
+    await api().put(`/api/members/${id}`).send({ firstName: 'תמר', lastName: 'x', phone: '053-8999999', birthYear: year - 25, maritalStatus: 'SINGLE', childrenCount: 0, nationalInsurance: true });
+    expect((await member(id)).nationalInsurance).toBe(false);
+
+    const draft = await mkPlan(id, {});
+    expect(draft).toMatchObject({ status: 'DRAFT' });
+    expect((await member(id)).nationalInsurance).toBe(false); // פתיחה אינה משייכת
+  });
+
+  it('התנעה משייכת, וסיום תכנית מסיר את השיוך', async () => {
+    const id = await mkMember();
+    const p = await startedPlan(id);
+    expect(p).toMatchObject({ status: 'ACTIVE', subsidized: true, startedAt: todayDateOnly(), plannedEndDate: addDays(todayDateOnly(), 365) });
+    expect((await member(id)).nationalInsurance).toBe(true);
+    expect((await api().post(`/api/plans/${p.id}/finish`).send({ reason: 'GOAL_ACHIEVED' })).status).toBe(400); // חסר דירוג
+    const fin = await api().post(`/api/plans/${p.id}/finish`).send({ reason: 'GOAL_ACHIEVED', successRating: 4, whatHelped: 'התמדה' });
+    expect(fin.body).toMatchObject({ status: 'FINISHED', successRating: 4 });
+    expect((await member(id)).nationalInsurance).toBe(false);
+  });
+
+  it('המכסה השנתית חוסמת התנעה, ומתפנה כשתכנית מסתיימת', async () => {
+    await api().put('/api/care-meta/quota').send({ limit: 1 });
+    const first = await startedPlan(await mkMember());
+    const second = await mkPlan(await mkMember());
+    await build(second.id);
+    const blocked = await api().post(`/api/plans/${second.id}/start`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('QUOTA_FULL');
+    await api().post(`/api/plans/${first.id}/finish`).send({ reason: 'DROPOUT', successRating: 2 });
+    expect((await api().post(`/api/plans/${second.id}/start`)).status).toBe(200);
+    expect((await api().get('/api/care-meta')).body.quota).toMatchObject({ limit: 1, used: 1 });
+  });
+
+  it('מי שלא עומד בתנאים: אזהרה עם הסיבות; להמשיך אפשר רק באישור יהודה, בלי שיוך ובלי מכסה', async () => {
+    const id = await mkMember({ birthYear: year - 40, maritalStatus: 'MARRIED', childrenCount: 2 });
+    const warn = await api().post('/api/plans').send({ memberId: id, socialWorker: 'אורית לביא' });
+    expect(warn.status).toBe(422);
+    expect(warn.body.error.code).toBe('NOT_ELIGIBLE_BTL');
+    expect(warn.body.error.details.reasons).toHaveLength(3);
+    expect((await api().post('/api/plans').send({ memberId: id, socialWorker: 'אורית לביא', acceptException: true })).status).toBe(400);
+    await api().put('/api/care-meta/quota').send({ limit: 0 });
+    const p = await mkPlan(id, { acceptException: true, yehudaApproval: true });
+    expect(p).toMatchObject({ subsidized: false, exceptionApproved: true });
+    await build(p.id);
+    expect((await api().post(`/api/plans/${p.id}/start`)).status).toBe(200); // אינה תופסת מקום במכסה
+    expect((await member(id)).nationalInsurance).toBe(false);
+  });
+
+  it('נתונים חסרים בכרטיס (מצב משפחתי, ילדים) נחשבים אי-עמידה', async () => {
+    const id = await mkMember({ maritalStatus: null, childrenCount: null });
+    const r = await api().post('/api/plans').send({ memberId: id, socialWorker: 'אורית לביא' });
+    expect(r.body.error.details.reasons.join(' ')).toContain('חסר');
+  });
+});
+
+describe('בניית תכנית ומחזור חיים', () => {
+  it('ליווי עו"ס תמיד מסומן; אי אפשר להתניע בלי צורך ומענה; תכנית פתוחה אחת לחבר', async () => {
+    const id = await mkMember();
+    const p = await mkPlan(id);
+    expect(p.responses.map((r: { code: string }) => r.code)).toEqual(['SW_ACCOMPANIMENT']);
+    expect((await api().post(`/api/plans/${p.id}/start`)).body.error.code).toBe('PLAN_INCOMPLETE');
+    const upd = await build(p.id);
+    expect(upd.body.responses.map((r: { code: string }) => r.code)).toContain('SW_ACCOMPANIMENT');
+    expect((await api().put(`/api/plans/${p.id}`).send({ responses: [{ code: 'לא קיים', detail: '' }] })).status).toBe(400);
+    expect((await api().post('/api/plans').send({ memberId: id, socialWorker: 'x' })).body.error.code).toBe('PLAN_EXISTS');
+  });
+
+  it('סל מחזור לטיוטה שלא הותנעה, עם שחזור; תכנית פעילה לא עוברת לסל', async () => {
+    const p = await mkPlan(await mkMember());
+    expect((await api().post(`/api/plans/${p.id}/discard`)).body.status).toBe('DISCARDED');
+    expect((await api().get('/api/plans')).body).toHaveLength(0);
+    expect((await api().get('/api/plans?status=DISCARDED')).body).toHaveLength(1);
+    expect((await api().post(`/api/plans/${p.id}/restore`)).body.status).toBe('DRAFT');
+    const active = await startedPlan(await mkMember());
+    expect((await api().post(`/api/plans/${active.id}/discard`)).status).toBe(409);
+  });
+
+  it('פגישה: חובה נושא תמיכה וסיכום, סוג תביעה ושם גורם; ברירות מחדל פרונטלי ושעה', async () => {
+    const p = await startedPlan(await mkMember());
+    expect((await meeting(p.id, { topics: ['HOUSING'] })).body.error.details.fields.topics).toBeTruthy();
+    expect((await meeting(p.id, { summary: '' })).body.error.details.fields.summary).toBeTruthy();
+    expect((await meeting(p.id, { interventions: ['CLAIM'] })).body.error.details.fields.claimTypes).toBeTruthy();
+    expect((await meeting(p.id, { interventions: ['EXTERNAL_PARTNER'] })).body.error.details.fields.partnerName).toBeTruthy();
+    const ok = await meeting(p.id);
+    expect(ok.body.entries[0]).toMatchObject({ format: 'FRONTAL', duration: 'HOUR' });
+  });
+
+  it('קישור לגורם חיצוני יוצר הפניה, והסטטוס מתעדכן בפגישה הבאה עד לסגירה', async () => {
+    const p = await startedPlan(await mkMember());
+    const first = await meeting(p.id, { interventions: ['EXTERNAL_PARTNER'], partnerName: 'מרכז הזדמנות' });
+    expect(first.body.referrals).toHaveLength(1);
+    expect(first.body.referrals[0]).toMatchObject({ orgName: 'מרכז הזדמנות', status: 'REFERRED', open: true });
+    await meeting(p.id, { interventions: ['EXTERNAL_PARTNER'], partnerName: 'מרכז הזדמנות' });
+    const rid = first.body.referrals[0].id;
+    const second = await meeting(p.id, { referralUpdates: [{ id: rid, status: 'STARTED' }] });
+    expect(second.body.referrals).toHaveLength(1);
+    expect(second.body.referrals[0]).toMatchObject({ status: 'STARTED', open: false });
+    expect(second.body.realization.successfulReferrals).toHaveLength(1);
+  });
+
+  it('מימוש: נוכחות בפעילות ששייכת למענה משתבצת אוטומטית, צרכים נספרים, ופעילות לא מתועדת מוזנת ידנית', async () => {
+    const id = await mkMember();
+    const p = await startedPlan(id);
+    const w = await api().post('/api/workshops').send({ kind: 'WORKSHOP', name: 'סדנת קריירה', startDate: todayDateOnly(), startTime: '10:00', endTime: '12:00' });
+    await api().post(`/api/workshops/${w.body.id}/publish`);
+    const reg = await api().post(`/api/workshops/${w.body.id}/registrations`).send({ memberId: id });
+    const session = await prisma.workshopSession.findFirstOrThrow({ where: { workshopId: w.body.id } });
+    await prisma.attendance.create({ data: { registrationId: reg.body.id, sessionId: session.id, status: 'PRESENT' } });
+    await meeting(p.id, { needCodes: ['WORK_EDUCATION'] });
+    await meeting(p.id, { needCodes: ['WORK_EDUCATION'] });
+    // פעילות בקהילה לא הוגדרה כמענה, ולכן לא משתבצת
+    const ev = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'אירוע קהילה', startDate: todayDateOnly(), startTime: '10:00', endTime: '12:00' });
+    const evReg = await prisma.registration.create({ data: { memberId: id, workshopId: ev.body.id } });
+    const evSession = await prisma.workshopSession.findFirstOrThrow({ where: { workshopId: ev.body.id } });
+    await prisma.attendance.create({ data: { registrationId: evReg.id, sessionId: evSession.id, status: 'PRESENT' } });
+    await api().post(`/api/plans/${p.id}/entries`).send({ kind: 'ACTIVITY', date: todayDateOnly(), responseCode: 'WORKSHOPS', summary: 'חמישי בחצר' });
+
+    const real = (await api().get(`/api/plans/${p.id}`)).body.realization;
+    expect(real.byResponse.WORKSHOPS.map((x: { text: string }) => x.text).sort()).toEqual(['חמישי בחצר', 'סדנת קריירה']);
+    expect(real.byResponse.COMMUNITY_EVENTS).toBeUndefined();
+    expect(real.byResponse.SW_ACCOMPANIMENT).toHaveLength(2);
+    expect(real.needCounts.WORK_EDUCATION).toBe(2);
+    expect(real.meetings).toBe(2);
+    await prisma.personalPlan.update({ where: { id: p.id }, data: { startedAt: parseDateOnly(addDays(todayDateOnly(), -73)), plannedEndDate: parseDateOnly(addDays(todayDateOnly(), 292)) } });
+    expect((await api().get(`/api/plans/${p.id}`)).body.realization.timeline.percent).toBeGreaterThanOrEqual(19);
+  });
+});
+
+describe('ייעוץ קצר', () => {
+  const body = (memberId: number) => ({ memberId, socialWorker: 'אורית לביא', natures: ['RIGHTS'] });
+
+  it('נחסם למי שמשויך לביטוח לאומי או עם תכנית פעילה; ייעוץ פעיל אחד לחבר', async () => {
+    const withPlan = await mkMember();
+    await startedPlan(withPlan);
+    const blocked = await api().post('/api/consultations').send(body(withPlan));
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('CONSULTATION_BLOCKED');
+    const free = await mkMember();
+    expect((await api().post('/api/consultations').send(body(free))).status).toBe(201);
+    expect((await api().post('/api/consultations').send(body(free))).body.error.code).toBe('CONSULTATION_EXISTS');
+    expect((await api().get(`/api/members/${withPlan}/care`)).body.consultationBlocked).toBeTruthy();
+  });
+
+  it('תיעוד, הפניה, וסיום; אחרי סיום אין תיעוד', async () => {
+    const c = (await api().post('/api/consultations').send(body(await mkMember()))).body;
+    const entry = await api().post(`/api/consultations/${c.id}/entries`).send({ kind: 'MEETING', date: todayDateOnly(), summary: 'ייעוץ ראשון' });
+    expect(entry.body.meetings).toBe(1);
+    expect((await api().post(`/api/consultations/${c.id}/entries`).send({ kind: 'ACTIVITY', date: todayDateOnly(), summary: 'x', responseCode: 'WORKSHOPS' })).status).toBe(400);
+    const ref = await api().post(`/api/consultations/${c.id}/referrals`).send({ orgName: 'עירייה' });
+    await api().put(`/api/care-referrals/${ref.body.referrals[0].id}`).send({ status: 'WAITLIST' });
+    expect((await api().get(`/api/consultations/${c.id}`)).body.referrals[0]).toMatchObject({ status: 'WAITLIST', open: true });
+    expect((await api().post(`/api/consultations/${c.id}/finish`).send({ notes: 'הסתיים' })).body.status).toBe('FINISHED');
+    expect((await api().post(`/api/consultations/${c.id}/entries`).send({ kind: 'CALL', date: todayDateOnly(), summary: 'x' })).status).toBe(409);
+  });
+
+  it('אפשר לפתוח מפנייה, והדבר מתועד בהיסטוריית הפנייה', async () => {
+    const memberId = await mkMember();
+    const r = (await api().post('/api/service-requests').send({ memberId, type: 'SUPPORT', subject: 'צריך ייעוץ' })).body;
+    expect((await api().post('/api/consultations').send({ ...body(memberId), requestId: r.id })).status).toBe(201);
+    const events = (await api().get(`/api/service-requests/${r.id}/events`)).body;
+    expect(events.some((e: { type: string }) => e.type === 'PROCESS_OPENED')).toBe(true);
+  });
+});
+
+describe('ארכיון ליווי עו"ס הקודם', () => {
+  it('קריאה בלבד: יצירה ועדכון חסומים', async () => {
+    const memberId = await mkMember();
+    const created = await api().post('/api/social-work/processes').send({ memberId, kinds: ['SUPPORT'] });
+    expect(created.status).toBe(410);
+    expect(created.body.error.code).toBe('ARCHIVED');
+    expect((await api().get('/api/social-work/processes')).status).toBe(200);
+  });
+});

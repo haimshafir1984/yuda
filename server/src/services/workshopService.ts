@@ -1,5 +1,6 @@
 import { Prisma, Workshop, WorkshopSession } from '@prisma/client';
 import { prisma } from '../db';
+import { currentUser } from '../auth/context';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, toDateOnly } from '../lib/dates';
 import { z } from 'zod';
@@ -12,12 +13,31 @@ const sortSessions = <T extends WorkshopSession>(s: T[]) =>
 
 const REG_STATUSES: string[] = ['PUBLISHED', 'ONGOING'];
 
+/** שומר רק את הפרטים ששייכים לסוג שנבחר, ומחייב אותם */
+function activityData(type: string, v: { fixedType?: string | null; seriesName?: string | null; socialType?: string | null }) {
+  if (type === 'FIXED' && !v.fixedType) throw new AppError(400, 'VALIDATION', 'יש לבחור את האירוע הקבוע', { fields: { fixedType: 'יש לבחור את האירוע הקבוע' } });
+  if (type === 'SERIES' && !v.seriesName) throw new AppError(400, 'VALIDATION', 'יש לבחור את תכנית הסדרה', { fields: { seriesName: 'יש לבחור את תכנית הסדרה' } });
+  return {
+    activityType: type,
+    fixedType: type === 'FIXED' ? v.fixedType ?? null : null,
+    seriesName: type === 'SERIES' ? v.seriesName ?? null : null,
+    socialType: type === 'SOCIAL' ? v.socialType ?? 'GENERAL' : null,
+  };
+}
+
 export const workshopDto = (w: WorkshopWithSessions) => {
   const sessions = sortSessions(w.sessions);
   return {
     id: w.id,
     kind: w.kind,
-    eventType: w.eventType,
+    activityType: w.activityType,
+    fixedType: w.fixedType,
+    seriesName: w.seriesName,
+    socialType: w.socialType,
+    isHoliday: w.isHoliday,
+    isAnniversary: w.isAnniversary,
+    dayBeforeReminder: w.dayBeforeReminder,
+    coordinatorId: w.coordinatorId,
     name: w.name,
     subtitle: w.subtitle,
     description: w.description,
@@ -72,6 +92,8 @@ export async function listWorkshops(query: WorkshopListQuery) {
   }
   if (query.status) where.status = query.status;
   if (query.kind) where.kind = query.kind;
+  const user = currentUser();
+  if (user?.role === 'PROGRAM_COORDINATOR') where.coordinatorId = user.id; // רק הפעילויות שלו
   const rows = (await prisma.workshop.findMany({ where, include: withCounts })).map(workshopDto);
 
   const dir = query.order === 'desc' ? -1 : 1;
@@ -109,7 +131,9 @@ export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>
     const w = await tx.workshop.create({
       data: {
         kind: input.kind,
-        eventType: input.kind === 'EVENT' ? input.eventType ?? 'REGULAR' : null,
+        ...activityData(input.activityType, input),
+        isHoliday: input.isHoliday,
+        isAnniversary: input.isAnniversary,
         name: input.name,
         subtitle: input.subtitle ?? null,
         description: input.description ?? null,
@@ -156,7 +180,16 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
       where: { id },
       data: {
         ...(input.name !== undefined && { name: input.name }),
-        ...(input.eventType !== undefined && existing.kind === 'EVENT' && { eventType: input.eventType ?? 'REGULAR' }),
+        ...((input.activityType !== undefined || input.fixedType !== undefined || input.seriesName !== undefined || input.socialType !== undefined) &&
+          activityData(input.activityType ?? existing.activityType, {
+            fixedType: input.fixedType !== undefined ? input.fixedType : existing.fixedType,
+            seriesName: input.seriesName !== undefined ? input.seriesName : existing.seriesName,
+            socialType: input.socialType !== undefined ? input.socialType : existing.socialType,
+          })),
+        ...(input.isHoliday !== undefined && { isHoliday: input.isHoliday }),
+        ...(input.isAnniversary !== undefined && { isAnniversary: input.isAnniversary }),
+        ...(input.dayBeforeReminder !== undefined && { dayBeforeReminder: input.dayBeforeReminder }),
+        ...(input.coordinatorId !== undefined && { coordinatorId: input.coordinatorId }),
         ...(input.subtitle !== undefined && { subtitle: input.subtitle }),
         ...(input.description !== undefined && { description: input.description }),
         ...(input.facilitator !== undefined && { facilitator: input.facilitator }),

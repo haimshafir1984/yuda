@@ -653,7 +653,7 @@ export function MoreTab({ t }: { t: Treatment }) {
           { key: 't', header: 'פירוט', cell: (r: { title: string }) => r.title },
           { key: 'a', header: 'פעולה', cell: (r: { href: string }) => <Link className="font-medium text-teal-700 hover:underline" to={r.href}>פתח</Link> },
         ]} rows={[
-          ...(links.data?.socialProcesses ?? []).map((p) => ({ key: `s${p.id}`, kind: 'ליווי עו״ס', id: p.id, title: p.kinds.map((k) => kindLabel2[k] ?? k).join(', ') || '—', href: `/social-work/${p.id}` })),
+          ...(links.data?.socialProcesses ?? []).map((p) => ({ key: `s${p.id}`, kind: 'ליווי (ארכיון)', id: p.id, title: p.kinds.map((k) => kindLabel2[k] ?? k).join(', ') || '—', href: `/social-work/${p.id}` })),
           ...(links.data?.requests ?? []).map((r) => ({ key: `r${r.id}`, kind: 'פנייה', id: r.id, title: r.subject, href: `/requests/${r.id}` })),
         ]} rowKey={(r) => r.key} empty={<EmptyState title="אין קשרים" text="לא קושרו לתהליך זה תהליכי ליווי עו״ס או פניות." />} />
       </Card>

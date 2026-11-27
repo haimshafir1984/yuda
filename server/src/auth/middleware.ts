@@ -28,44 +28,37 @@ export async function attachUser(req: Request, _res: Response, next: NextFunctio
       const row = await prisma.appUser.findUnique({ where: { id } });
       if (row && row.active && isRole(row.role)) user = { id: row.id, name: row.name, role: row.role };
     }
-    if (!user && authDisabled()) user = { id: 0, name: '', role: 'GENERAL_MANAGER', synthetic: true };
+    if (!user && authDisabled()) user = { id: 0, name: '', role: 'DEMO_ADMIN', synthetic: true };
     runWithUser(user, () => next());
   } catch (e) {
     next(e);
   }
 }
 
-// ---------- בעלות: "רואה הכל, עורכת את שלה" ----------
+// ---------- היקף: פניות לפי קטגוריה (אחות ומגשר), ופעילויות לפי רכז ----------
 
-interface Owner {
-  owner: string | null; // שם העובד המשויך, או null אם לא משויך
-  requestType?: string;
-}
+const requestType = async (path: string) => {
+  const m = /^\/service-requests\/(\d+)/.exec(path);
+  return m ? (await prisma.serviceRequest.findUnique({ where: { id: Number(m[1]) } }))?.type : undefined;
+};
 
-const OWNER_LOADERS: { re: RegExp; load: (id: number) => Promise<Owner | null> }[] = [
-  { re: /^\/service-requests\/(\d+)/, load: async (id) => { const r = await prisma.serviceRequest.findUnique({ where: { id } }); return r && { owner: r.assignee, requestType: r.type }; } },
-  { re: /^\/social-work\/processes\/(\d+)/, load: async (id) => { const p = await prisma.socialWorkProcess.findUnique({ where: { id } }); return p && { owner: p.socialWorker }; } },
-  { re: /^\/social-work\/meetings\/(\d+)/, load: async (id) => { const m = await prisma.socialWorkMeeting.findUnique({ where: { id }, include: { process: true } }); return m && { owner: m.process.socialWorker }; } },
-  { re: /^\/social-work\/interventions\/(\d+)/, load: async (id) => { const m = await prisma.socialWorkIntervention.findUnique({ where: { id }, include: { process: true } }); return m && { owner: m.process.socialWorker }; } },
-  { re: /^\/social-work\/reports\/(\d+)/, load: async (id) => { const m = await prisma.socialWorkReport.findUnique({ where: { id }, include: { process: true } }); return m && { owner: m.process.socialWorker }; } },
-  { re: /^\/treatments\/(\d+)/, load: async (id) => { const t = await prisma.psychologicalTreatment.findUnique({ where: { id } }); return t && { owner: t.socialWorker }; } },
-  { re: /^\/treatment-reports\/(\d+)/, load: async (id) => { const r = await prisma.treatmentMonthlyReport.findUnique({ where: { id }, include: { treatment: true } }); return r && { owner: r.treatment.socialWorker }; } },
-  { re: /^\/treatment-tasks\/(\d+)/, load: async (id) => { const t = await prisma.treatmentTask.findUnique({ where: { id }, include: { treatment: true } }); return t && { owner: t.treatment.socialWorker }; } },
-  { re: /^\/social-reports\/(\d+)/, load: async (id) => { const r = await prisma.treatmentSocialWorkerReport.findUnique({ where: { id }, include: { treatment: true } }); return r && { owner: r.treatment.socialWorker }; } },
-];
-
-async function loadOwner(path: string): Promise<Owner | null> {
-  for (const { re, load } of OWNER_LOADERS) {
-    const m = re.exec(path);
-    if (m) return load(Number(m[1]));
-  }
+/** מזהה הפעילות שאליה שייך הנתיב (לרכז של סדנה / אירוע ספציפי) */
+async function workshopOfPath(path: string): Promise<number | null> {
+  let m = /^\/workshops\/(\d+)/.exec(path);
+  if (m) return Number(m[1]);
+  m = /^\/sessions\/(\d+)/.exec(path);
+  if (m) return (await prisma.workshopSession.findUnique({ where: { id: Number(m[1]) } }))?.workshopId ?? null;
+  m = /^\/registrations\/(\d+)/.exec(path);
+  if (m) return (await prisma.registration.findUnique({ where: { id: Number(m[1]) } }))?.workshopId ?? null;
+  m = /^\/questions\/(\d+)/.exec(path);
+  if (m) return (await prisma.workshopQuestion.findUnique({ where: { id: Number(m[1]) } }))?.workshopId ?? null;
   return null;
 }
 
 /**
  * אכיפת הרשאות על כל נתיבי ה-API (חוץ מכניסה, דף החבר והרישום הציבורי):
  * 1. חייב משתמש מזוהה. 2. רמת ההרשאה של התפקיד באזור (צפייה, עריכה, ניהול).
- * 3. אחות ומגשר: רק פניות מהקטגוריה שלהם. 4. עו"סית: עריכה רק ברשומות המשויכות אליה או שאינן משויכות.
+ * 3. אחות ומגשר: רק פניות מהקטגוריה שלהם. 4. רכז פעילות ספציפית: רק הפעילויות שלו.
  */
 export async function requireAccess(req: Request, _res: Response, next: NextFunction) {
   try {
@@ -82,7 +75,7 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
       throw new AppError(403, 'FORBIDDEN', needed === LEVEL.VIEW ? `אין לך הרשאה לצפות באזור "${AREA_LABEL[area]}"` : `אין לך הרשאה לבצע שינויים באזור "${AREA_LABEL[area]}" (נדרשת הרשאת ${needed === LEVEL.MANAGE ? 'ניהול' : 'עריכה'})`);
 
     // גישור משפחתי: לא לאחות (המגשר, העו"סיות והמנהלים בלבד)
-    if (user.role === 'NURSE' && /^\/(mediations(\/|$)|members\/\d+\/mediations$)/.test(req.path))
+    if (user.role === 'NURSE' && /^\/(mediations(\/|$)|external-parent-meetings(\/|$)|members\/\d+\/mediations$)/.test(req.path))
       throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לאזור הגישור המשפחתי');
 
     // אחות ומגשר: גישה לפניות מהקטגוריה שלהם בלבד
@@ -91,17 +84,27 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
       if (req.method === 'POST' && req.path === '/service-requests') {
         if (req.body?.type !== scope) throw new AppError(403, 'FORBIDDEN', 'אפשר לפתוח רק פניות מהקטגוריה שלך');
       } else {
-        const found = await loadOwner(req.path);
-        if (found && found.requestType !== scope) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפנייה מקטגוריה זו');
+        const type = await requestType(req.path);
+        if (type && type !== scope) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפנייה מקטגוריה זו');
       }
     }
 
-    // עו"סית: רואה הכל, עורכת רק את שלה
-    if (user.role === 'SOCIAL_WORKER' && needed >= LEVEL.EDIT) {
-      const found = await loadOwner(req.path);
-      if (found && found.owner && found.owner !== user.name)
-        throw new AppError(403, 'NOT_OWNER', `הרשומה משויכת ל${found.owner}. אפשר לערוך רק רשומות המשויכות אליך או שאינן משויכות`);
+    // רכז של סדנה / אירוע ספציפי: רק הפעילויות שלו, ומתוך החברים רק שם וטלפון
+    if (user.role === 'PROGRAM_COORDINATOR') {
+      if (area === 'workshops') {
+        // שיוך רכז לפעילות נקבע על ידי מי שמנהל את האירועים, לא על ידי הרכז עצמו
+        if (req.method !== 'GET' && req.body?.coordinatorId !== undefined && req.body.coordinatorId !== user.id)
+          throw new AppError(403, 'FORBIDDEN', 'אי אפשר לשנות את שיוך הרכז');
+        const workshopId = await workshopOfPath(req.path);
+        if (workshopId !== null) {
+          const w = await prisma.workshop.findUnique({ where: { id: workshopId }, select: { coordinatorId: true } });
+          if (w && w.coordinatorId !== user.id) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפעילות זו');
+        } else if (req.method !== 'GET') throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפעולה זו');
+      }
+      if (area === 'members' && !(req.method === 'GET' && /^\/members(\/\d+)?$/.test(req.path)))
+        throw new AppError(403, 'FORBIDDEN', 'אפשר לצפות רק בשם ובטלפון של החברים');
     }
+    // העו"סית רואה ופועלת גם על רשומות של עו"סית אחרת (לפי האפיון)
     next();
   } catch (e) {
     next(e);

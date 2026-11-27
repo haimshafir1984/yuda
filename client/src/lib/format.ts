@@ -127,7 +127,7 @@ export const requestSourceLabel: Record<string, string> = { WEBSITE: 'אתר', P
 export const priorityLabel = { NORMAL: 'רגילה', HIGH: 'גבוהה', URGENT: 'דחופה' } as const;
 export const priorityTone = (p: string) => (p === 'URGENT' ? 'red' : p === 'HIGH' ? 'amber' : 'gray') as 'red' | 'amber' | 'gray';
 export const requestStatusLabel: Record<string, string> = {
-  NEW: 'חדשה', REVIEW: 'בבדיקה', WAITING_INFO: 'ממתינה למידע', IN_PROGRESS: 'בטיפול', HANDLED: 'טופלה', REJECTED: 'נדחתה', CLOSED: 'נסגרה',
+  NEW: 'ממתין לטיפול', REVIEW: 'בבדיקה', WAITING_INFO: 'ממתינה למידע', IN_PROGRESS: 'בטיפול', HANDLED: 'טופלה', REJECTED: 'נדחתה', CLOSED: 'נסגרה',
 };
 export const requestStatusTone = (s: string) =>
   (({ NEW: 'blue', REVIEW: 'amber', WAITING_INFO: 'amber', IN_PROGRESS: 'teal', HANDLED: 'green', REJECTED: 'red', CLOSED: 'gray' }) as Record<string, 'blue' | 'amber' | 'teal' | 'green' | 'red' | 'gray'>)[s] ?? 'gray';
@@ -218,6 +218,12 @@ export const complaintActionLabel: Record<string, string> = {
 export const parentLabel: Record<string, string> = { FATHER: 'אבא', MOTHER: 'אמא', OTHER: 'אחר' };
 export const withWhomLabel: Record<string, string> = { MEMBER: 'החבר', FATHER: 'אבא', MOTHER: 'אמא', OTHER: 'אחר' };
 export const mediationContactLabel: Record<string, string> = { CALL: 'שיחת טלפון', MEETING: 'פגישה', FUTURE_MEETING: 'פגישה עתידית', EXTERNAL_PARENTS_MEETING: 'מפגש הורים חיצוני' };
-export const workshopEventTypeLabel: Record<string, string> = {
-  REGULAR: 'אירוע רגיל', YODIT: 'החצר של יודית', STUDENT_DAY: 'יום סטודנטים', SCHOLARSHIP_FAIR: 'יריד מלגות', BUREAUCRACY: 'הפנינג בירוקרטיה', OTHER: 'סוג אחר',
+export const activityTypeLabel: Record<string, string> = { REGULAR: 'רגיל', FIXED: 'אירוע קבוע', SERIES: 'של תכנית סדרה', SOCIAL: 'סוציאלי' };
+export const socialTypeLabel: Record<string, string> = {
+  GENERAL: 'סוציאלי כללי', STUDENT_DAY: 'יום סטודנטים', SCHOLARSHIP_FAIR: 'יריד מלגות', BUREAUCRACY_HAPPENING: 'הפנינג בירוקרטיה', BUREAUCRACY_SMALL: 'אירוע בירוקרטי קטן', OTHER: 'סוג אחר',
 };
+/** רשימות ראשוניות. מודול תכניות הסדרה טרם נבנה */
+export const FIXED_EVENT_OPTIONS = ['חמישי בחצר'];
+export const SERIES_OPTIONS = ['החצר של יודית'];
+export const activityText = (w: { activityType: string; fixedType: string | null; seriesName: string | null; socialType: string | null }) =>
+  w.activityType === 'FIXED' ? w.fixedType : w.activityType === 'SERIES' ? w.seriesName : w.activityType === 'SOCIAL' ? socialTypeLabel[w.socialType ?? 'GENERAL'] : null;

@@ -3,25 +3,31 @@
  * מבנה זה מאפשר להוסיף סיסמאות והרשאות מותאמות אישית בהמשך בלי לשנות את האכיפה.
  */
 export const ROLES = [
+  'DEMO_ADMIN', // להדגמה בלבד, לא חלק מהאפיון. יוסר לפני עלייה לאוויר
   'GENERAL_MANAGER',
+  'FINANCE_MANAGER',
   'LEAD_SOCIAL_WORKER',
   'SOCIAL_WORKER',
   'NURSE',
-  'MEDIATOR',
+  'IDENTITY_COORDINATOR',
   'WORKSHOP_MANAGER',
+  'MEDIATOR',
   'PROGRAM_COORDINATOR',
   'INTAKE_COORDINATOR',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABEL: Record<Role, string> = {
+  DEMO_ADMIN: 'הדגמה: רואה הכל',
   GENERAL_MANAGER: 'מנהל כללי',
+  FINANCE_MANAGER: 'מנהלת כספים',
   LEAD_SOCIAL_WORKER: 'עו"סית ראשית',
   SOCIAL_WORKER: 'עו"סית',
   NURSE: 'אחות',
-  MEDIATOR: 'מגשר',
-  WORKSHOP_MANAGER: 'מנהל סדנאות',
-  PROGRAM_COORDINATOR: 'רכז תכנית',
+  IDENTITY_COORDINATOR: 'רכז תחום זהות',
+  WORKSHOP_MANAGER: 'רכז אירועים',
+  MEDIATOR: 'מגשר / איש חינוך',
+  PROGRAM_COORDINATOR: 'רכז תכנית / סדנה / אירוע',
   INTAKE_COORDINATOR: 'רכז קבלה',
 };
 
@@ -31,7 +37,7 @@ export const AREA_LABEL: Record<Area, string> = {
   workshops: 'סדנאות ואירועים',
   treatments: 'שפ"ח',
   requests: 'פניות ובקשות סיוע',
-  socialWork: 'ליווי עו"ס',
+  socialWork: 'אזור סוציאלי (תכניות, ייעוץ, תלונות)',
   settings: 'הגדרות',
   intake: 'קבלת חברים',
 };
@@ -44,17 +50,27 @@ const m = (members: Level, workshops: Level, treatments: Level, requests: Level,
   members, workshops, treatments, requests, socialWork, settings, intake,
 });
 
+/**
+ * לפי טבלת ההרשאות באפיון. המנהל הכללי ורכזי התחומים לא רואים מידע סוציאלי אישי
+ * (שפ"ח, פניות, תכניות אישיות, ייעוץ, תלונות, הערות עו"ס). אזור הכספים טרם נבנה.
+ */
 export const MATRIX: Record<Role, Record<Area, Level>> = {
-  //                          חברים סדנאות שפ"ח פניות ליווי הגדרות
-  GENERAL_MANAGER: m(3, 3, 3, 3, 3, 3, 3),
+  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה
+  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3),
+  GENERAL_MANAGER: m(3, 3, 0, 0, 0, 3, 3),
+  FINANCE_MANAGER: m(0, 1, 0, 0, 0, 0, 0),
   LEAD_SOCIAL_WORKER: m(2, 1, 3, 3, 3, 1, 1),
-  SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0),
+  SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0, 0),
   NURSE: m(1, 0, 0, 2, 0, 0),
-  MEDIATOR: m(1, 0, 0, 2, 0, 0),
-  WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0),
-  PROGRAM_COORDINATOR: m(1, 1, 0, 0, 0, 0),
+  IDENTITY_COORDINATOR: m(2, 3, 0, 0, 0, 0, 1),
+  WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0, 1),
+  MEDIATOR: m(2, 2, 0, 2, 0, 0, 0),
+  PROGRAM_COORDINATOR: m(1, 2, 0, 0, 0, 0),
   INTAKE_COORDINATOR: m(1, 1, 0, 0, 0, 0, 3),
 };
+
+/** האם לתפקיד יש גישה למידע סוציאלי אישי */
+export const seesSocial = (role: Role) => MATRIX[role].socialWork > 0;
 
 /** פניות שאחות ומגשר רואים ועורכים: רק מהקטגוריה שלהם */
 export const REQUEST_SCOPE: Partial<Record<Role, string>> = { NURSE: 'HEALTH', MEDIATOR: 'FAMILY_MEDIATION' };
@@ -65,11 +81,11 @@ export const permissionsOf = (role: Role) => MATRIX[role];
 /** סדר חשוב: הכללים הספציפיים קודם */
 const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/members\/\d+\/(treatments|treatment-copay|treatment-exceptions)$/, 'treatments'],
-  [/^\/members\/\d+\/social-work$/, 'socialWork'],
+  [/^\/members\/\d+\/(social-work|care)$/, 'socialWork'],
   [/^\/intake(\/|$)/, 'intake'],
   [/^\/members\/\d+\/(notes|complaints)$/, 'socialWork'],
   [/^\/members\/\d+\/mediations$/, 'requests'],
-  [/^\/(mediations)(\/|$)/, 'requests'],
+  [/^\/(mediations|external-parent-meetings)(\/|$)/, 'requests'],
   [/^\/complaints(\/|$)/, 'socialWork'],
   [/^\/messages\/(send|send-options)$/, 'members'],
   [/^\/members\/\d+\/service-requests$/, 'requests'],
@@ -77,8 +93,8 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports)(\/|$)/, 'treatments'],
   [/^\/service-requests(\/|$)/, 'requests'],
-  [/^\/social-work(\/|$)/, 'socialWork'],
-  [/^\/(service-meta|treatment-meta)$/, 'staff'],
+  [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
+  [/^\/(service-meta|treatment-meta|workshop-coordinators)$/, 'staff'],
   [/^\/messages(\/|$)/, 'settings'],
 ];
 
@@ -90,6 +106,7 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'POST', re: /^\/therapists$/ },
   { method: 'PUT', re: /^\/therapists\/\d+$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/publish$/ },
+  { method: 'PUT', re: /^\/care-meta\/quota$/ },
 ];
 
 export const requiredLevel = (method: string, path: string): Level => {
