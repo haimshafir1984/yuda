@@ -11,6 +11,8 @@ import CandidateCard from './pages/intake/CandidateCard';
 import IntakePage from './pages/intake/IntakePage';
 import { InvitationPage, JoinPage, QuestionnairePage } from './pages/intake/PublicIntake';
 import SessionPage from './pages/intake/SessionPage';
+import FamilyPage from './pages/family/FamilyPage';
+import BureaucracyPage from './pages/partners/BureaucracyPage';
 import FormCard from './pages/forms/FormCard';
 import FormsPage from './pages/forms/FormsPage';
 import PublicForm from './pages/forms/PublicForm';
@@ -76,7 +78,7 @@ const Guard = ({ area, children }: { area: Area; children: ReactNode }) => {
 function Home() {
   const { can } = useAuth();
   const first = (
-    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake'], ['forms', '/forms']] as [Area, string][]
+    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake'], ['family', '/family'], ['forms', '/forms']] as [Area, string][]
   ).find(([area]) => can(area));
   return first ? <Navigate to={first[1]} replace /> : <NoAccess />;
 }
@@ -121,6 +123,8 @@ export default function App() {
           <Route path="/intake" element={g('intake', <IntakePage />)} />
           <Route path="/intake/candidates/:id" element={g('intake', <CandidateCard />)} />
           <Route path="/intake/sessions/:id" element={g('intake', <SessionPage />)} />
+          <Route path="/family" element={g('family', <FamilyPage />)} />
+          <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />
           <Route path="/forms" element={g('forms', <FormsPage />)} />
           <Route path="/forms/:id" element={g('forms', <FormCard />)} />
           <Route path="/partnerships" element={g('socialWork', <PartnershipsPage />)} />

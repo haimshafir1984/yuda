@@ -6,6 +6,7 @@ import { ArrowRight, MessageSquare, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
+import MemberFamilyTab from '../family/MemberFamilyTab';
 import { Badge, Button, Card, ErrorBlock, FutureNotice, Ltr, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api } from '../../lib/api';
 import { channelLabel, fmtDate, fmtTenure, genderLabel, isRemoved, maritalLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
@@ -72,6 +73,7 @@ export default function MemberCard() {
   const { data: m, isLoading, error, refetch } = useQuery({ queryKey: ['member', id], queryFn: () => api.get<Member>(`/members/${id}`) });
   const { readOnly } = useEditState();
   const canSocial = useCan('socialWork', 1);
+  const canFamily = useCan('family', 1);
   const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
   const [sending, setSending] = useState(false);
 
@@ -85,7 +87,7 @@ export default function MemberCard() {
     { value: 'activity', label: 'פעילות קבוצתית' },
     ...(m.nationalInsurance ? [{ value: 'ni', label: 'ביטוח לאומי', future: true }] : []),
     { value: 'social', label: 'שירותים סוציאליים' },
-    { value: 'family', label: 'קשר משפחתי', future: true },
+    ...(canFamily ? [{ value: 'family', label: 'קשר משפחתי' }] : []),
     { value: 'ledger', label: 'כרטסת' },
     { value: 'prefs', label: 'העדפות' },
     { value: 'status', label: 'סטטוס והרחקות' },
@@ -149,7 +151,7 @@ export default function MemberCard() {
           <SocialServicesTab member={m} />
         </TabsContent>
         <TabsContent value="family">
-          <FutureNotice title="קשר משפחתי" text="בפיתוח עתידי" />
+          <MemberFamilyTab memberId={m.id} />
         </TabsContent>
         <TabsContent value="ledger">
           <LedgerTab memberId={m.id} />

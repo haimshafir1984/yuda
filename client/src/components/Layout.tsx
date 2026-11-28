@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardCheck, ClipboardList, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Settings, ShieldAlert, Sparkles, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Settings, ShieldAlert, Sparkles, UserPlus, Users, UsersRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -15,8 +15,10 @@ const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForR
   { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },
   { to: '/plans', label: 'תכניות אישיות וייעוץ', icon: LifeBuoy, area: 'socialWork' },
   { to: '/mediations', label: 'גישור משפחתי', icon: Handshake, area: 'requests', hideForRoles: ['NURSE'] },
+  { to: '/family', label: 'קשר משפחתי', icon: UsersRound, area: 'family' },
   { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },
   { to: '/social-events', label: 'אירועים סוציאליים', icon: Sparkles, area: 'socialWork' },
+  { to: '/bureaucracy', label: 'הפנינג בירוקרטיה', icon: FileCheck2, area: 'socialWork' },
   { to: '/partnerships', label: 'שיתופי פעולה', icon: HandHeart, area: 'socialWork' },
   { to: '/intake', label: 'קבלת חברים', icon: UserPlus, area: 'intake' },
   { to: '/forms', label: 'שאלונים ומשובים', icon: ClipboardCheck, area: 'forms' },

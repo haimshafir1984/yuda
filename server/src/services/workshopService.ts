@@ -31,6 +31,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     id: w.id,
     kind: w.kind,
     activityType: w.activityType,
+    familyType: w.familyType,
     fixedType: w.fixedType,
     seriesName: w.seriesName,
     socialType: w.socialType,

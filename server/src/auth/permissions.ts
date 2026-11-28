@@ -31,7 +31,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   INTAKE_COORDINATOR: 'רכז קבלה',
 };
 
-export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms';
+export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family';
 export const AREA_LABEL: Record<Area, string> = {
   members: 'חברים',
   workshops: 'סדנאות ואירועים',
@@ -41,14 +41,15 @@ export const AREA_LABEL: Record<Area, string> = {
   settings: 'הגדרות',
   intake: 'קבלת חברים',
   forms: 'שאלונים ומשובים',
+  family: 'קשר משפחתי',
 };
 
 /** 0 אין גישה, 1 צפייה, 2 עריכה, 3 ניהול (כולל אישורים) */
 export type Level = 0 | 1 | 2 | 3;
 export const LEVEL = { NONE: 0, VIEW: 1, EDIT: 2, MANAGE: 3 } as const;
 
-const m = (members: Level, workshops: Level, treatments: Level, requests: Level, socialWork: Level, settings: Level, intake: Level, forms: Level): Record<Area, Level> => ({
-  members, workshops, treatments, requests, socialWork, settings, intake, forms,
+const m = (members: Level, workshops: Level, treatments: Level, requests: Level, socialWork: Level, settings: Level, intake: Level, forms: Level, family: Level = 0): Record<Area, Level> => ({
+  members, workshops, treatments, requests, socialWork, settings, intake, forms, family,
 });
 
 /**
@@ -57,16 +58,16 @@ const m = (members: Level, workshops: Level, treatments: Level, requests: Level,
  */
 export const MATRIX: Record<Role, Record<Area, Level>> = {
   // שאלונים: כל איש צוות יוצר טיוטה (2). הפצה, נעילה ותוצאות: ניהול (3). האפיון משאיר את זה לאישור
-  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה שאלונים
-  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3, 3),
+  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה שאלונים משפחה
+  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3, 3, 3),
   GENERAL_MANAGER: m(3, 3, 0, 0, 0, 3, 3, 3),
   FINANCE_MANAGER: m(0, 1, 0, 0, 0, 0, 0, 2),
-  LEAD_SOCIAL_WORKER: m(2, 1, 3, 3, 3, 1, 1, 3),
-  SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0, 0, 2),
+  LEAD_SOCIAL_WORKER: m(2, 1, 3, 3, 3, 1, 1, 3, 3),
+  SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0, 0, 2, 2),
   NURSE: m(1, 0, 0, 2, 0, 0, 0, 2),
   IDENTITY_COORDINATOR: m(2, 3, 0, 0, 0, 0, 1, 3),
   WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0, 1, 3),
-  MEDIATOR: m(2, 2, 0, 2, 0, 0, 0, 2),
+  MEDIATOR: m(2, 2, 0, 2, 0, 0, 0, 2, 2),
   PROGRAM_COORDINATOR: m(1, 2, 0, 0, 0, 0, 0, 2),
   INTAKE_COORDINATOR: m(1, 1, 0, 0, 0, 0, 3, 2),
 };
@@ -85,6 +86,9 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/members\/\d+\/(treatments|treatment-copay|treatment-exceptions)$/, 'treatments'],
   [/^\/members\/\d+\/(social-work|care)$/, 'socialWork'],
   [/^\/intake(\/|$)/, 'intake'],
+  [/^\/family(\/|$)/, 'family'],
+  [/^\/members\/\d+\/family$/, 'family'],
+  [/^\/bureaucracy(\/|$)/, 'socialWork'],
   [/^\/(forms|forms-meta|bank-questions)(\/|$)/, 'forms'],
   [/^\/(partnerships|social-events)(\/|$)/, 'socialWork'],
   [/^\/members\/\d+\/(notes|complaints)$/, 'socialWork'],
@@ -111,6 +115,7 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'PUT', re: /^\/therapists\/\d+$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/publish$/ },
   { method: 'PUT', re: /^\/care-meta\/quota$/ },
+  { method: 'PUT', re: /^\/bureaucracy\/threshold$/ },
   { method: 'POST', re: /^\/forms\/\d+\/(distribute|close)$/ },
 ];
 

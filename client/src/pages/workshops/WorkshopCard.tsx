@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ExternalLink, MessageSquare, Send } from 'lucide-react';
 import SendMessageDialog from '../../components/SendMessageDialog';
 import ActivityTypeFields from '../../components/ActivityTypeFields';
+import FamilyPanel from '../family/FamilyPanel';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
@@ -218,6 +219,7 @@ export default function WorkshopCard() {
     { value: 'registrants', label: `נרשמים (${w.registrantCount})` },
     { value: 'sessions', label: 'מפגשים' },
     ...(w.status === 'ONGOING' || w.status === 'FINISHED' ? [{ value: 'attendance', label: 'נוכחות' }] : []), // רלוונטי רק אחרי תחילת הסדנה
+    { value: 'family', label: 'קשר משפחתי' },
     { value: 'waitlist', label: 'רשימת המתנה', future: true },
     { value: 'reminders', label: 'תזכורות', future: true },
     { value: 'finance', label: 'כספים', future: true },
@@ -274,6 +276,7 @@ export default function WorkshopCard() {
           <SessionsTab workshop={w} onOpenAttendance={(sid) => { setAttendanceSession(sid); setTab('attendance'); }} />
         </TabsContent>
         <TabsContent value="attendance"><AttendanceTab workshop={w} initialSessionId={attendanceSession} /></TabsContent>
+        <TabsContent value="family"><FamilyPanel workshopId={w.id} /></TabsContent>
         <TabsContent value="waitlist"><FutureNotice title="רשימת המתנה" text="מודול רשימת ההמתנה יפותח בהמשך" /></TabsContent>
         <TabsContent value="reminders"><FutureNotice title="תזכורות" text="בפיתוח עתידי. במערכת זו לא נשלחות הודעות SMS או מייל." /></TabsContent>
         <TabsContent value="finance"><FutureNotice title="כספים" text="בפיתוח עתידי. מחיר הסדנה נשמר בפרטים הכלליים, ללא סליקה או הנהלת חשבונות." /></TabsContent>

@@ -22,12 +22,14 @@ export default function PublicRegister() {
   const [qErrors, setQErrors] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState('');
+  const [familyChoice, setFamilyChoice] = useState('');
+  const [choiceError, setChoiceError] = useState('');
 
   const check = useMutation({
     mutationFn: () => api.post(`/public/workshops/${id}/check`, { phone }),
     onSuccess: () => {
       setError(null);
-      if (w.data?.questions.length) setStep('questions');
+      if (w.data?.questions.length || w.data?.familyChoices) setStep('questions');
       else void submit.mutate();
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : 'אירעה שגיאה. נסו שוב'),
@@ -36,6 +38,7 @@ export default function PublicRegister() {
     mutationFn: () =>
       api.post<{ message: string }>(`/public/workshops/${id}/register`, {
         phone,
+        familyChoice: familyChoice || null,
         answers: (w.data?.questions ?? []).map((q) => toAnswerInput(q, answers[q.id])),
       }),
     onSuccess: (res) => { setDoneMessage(res.message); setStep('done'); },
@@ -61,7 +64,9 @@ export default function PublicRegister() {
       if (isMissing(q, a)) errs[q.id] = 'שאלת חובה';
     }
     setQErrors(errs);
-    if (!Object.keys(errs).length) submit.mutate();
+    const missingChoice = !!w.data?.familyChoices && !familyChoice;
+    setChoiceError(missingChoice ? 'שאלת חובה' : '');
+    if (!Object.keys(errs).length && !missingChoice) submit.mutate();
   };
 
   return (
@@ -91,7 +96,7 @@ export default function PublicRegister() {
             {step === 'done' ? (
               <div role="status" className="flex flex-col items-center gap-2 py-4 text-center">
                 <CheckCircle2 className="size-10 text-emerald-600" aria-hidden />
-                <p className="text-lg font-semibold text-slate-900">ההרשמה התקבלה בהצלחה</p>
+                <p className="text-lg font-semibold text-slate-900">{w.data.familyChoices ? 'ההרשמה התקבלה' : 'ההרשמה התקבלה בהצלחה'}</p>
                 <p className="text-sm text-slate-600">{doneMessage ?? 'ההרשמה נקלטה במערכת ה-CRM (הדגמת POC בלבד).'}</p>
               </div>
             ) : w.data.registrationMode === 'NOT_NEEDED' ? (
@@ -109,6 +114,18 @@ export default function PublicRegister() {
             ) : (
               <div className="space-y-4">
                 <h2 className="font-semibold text-slate-900">שאלות הרשמה</h2>
+                {w.data.familyChoices && (
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium text-slate-900">איך תגיעו? *</legend>
+                    <p className="text-xs text-slate-500">אחרי ההרשמה צריך אישור שלנו.</p>
+                    {Object.entries(w.data.familyChoices).map(([k, label]) => (
+                      <label key={k} className="flex items-center gap-2 text-sm">
+                        <input type="radio" name="family-choice" className="size-4 accent-teal-600" checked={familyChoice === k} onChange={() => { setFamilyChoice(k); setChoiceError(''); }} /> {label}
+                      </label>
+                    ))}
+                    {choiceError && <p role="alert" className="text-xs text-red-700">{choiceError}</p>}
+                  </fieldset>
+                )}
                 {w.data.questions.map((q) => (
                   <QuestionInput key={q.id} q={q} value={answers[q.id]} error={qErrors[q.id]} onChange={(v) => { setAnswers({ ...answers, [q.id]: v }); setQErrors({ ...qErrors, [q.id]: '' }); }} />
                 ))}

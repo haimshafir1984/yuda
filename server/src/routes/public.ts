@@ -21,7 +21,7 @@ publicRouter.post(
   '/workshops/:id/register',
   asyncHandler(async (req, res) => {
     const body = publicRegisterSchema.parse(req.body);
-    res.status(201).json(await pub.publicRegister(idParam(req), body.phone, body.answers));
+    res.status(201).json(await pub.publicRegister(idParam(req), body.phone, body.answers, body.familyChoice));
   }),
 );
 

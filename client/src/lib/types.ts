@@ -100,6 +100,7 @@ export interface RegistrantRow {
   memberName: string;
   phone: string;
   status: 'ACTIVE' | 'CANCELLED';
+  approval: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
   source: 'ADMIN' | 'PUBLIC';
   registeredAt: string;
   cancelledAt: string | null;
@@ -186,6 +187,8 @@ export interface PublicWorkshop {
   priceType: 'FIXED' | 'MONTHLY';
   registrationRequired: boolean;
   registrationMode: 'REQUIRED' | 'NOT_NEEDED' | 'RECOMMENDED';
+  /** בערב הורים: הבחירה "עם מי אני מגיע/ה" */
+  familyChoices: Record<string, string> | null;
   registrationOpen: boolean;
   closedReason: string | null;
   questions: { id: number; text: string; type: 'TEXT' | 'SINGLE_CHOICE' | 'MULTI_CHOICE'; required: boolean; options: { id: number; label: string }[] }[];

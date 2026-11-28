@@ -2,6 +2,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
+import { FAMILY_CHOICES, FamilyChoice } from './familyService';
 import { AnswerInput, assertCanRegister, registerMember } from './registrationService';
 
 /**
@@ -18,6 +19,7 @@ export const DEFAULT_MESSAGES = {
   AMBIGUOUS: 'לא ניתן להשלים את ההרשמה באמצעות דף זה. אנא פנו למשרד הארגון.',
   COMPLETED: 'ההרשמה התקבלה בהצלחה. אנחנו שומרים לך מקום (הדגמת POC בלבד).',
   CLOSED: 'ההרשמה סגורה.',
+  PENDING_APPROVAL: 'ההרשמה התקבלה. אחרי ההרשמה צריך אישור שלנו, ונעדכן אותך.',
 };
 
 export async function getPublicWorkshop(id: number) {
@@ -54,6 +56,7 @@ export async function getPublicWorkshop(id: number) {
     priceType: w.priceType,
     registrationRequired: w.registrationMode === 'REQUIRED',
     registrationMode: w.registrationMode,
+    familyChoices: w.familyType === 'PARENTS_EVENING' ? FAMILY_CHOICES : null,
     registrationOpen: open,
     closedReason,
     questions: w.questions.map((q) => ({
@@ -80,6 +83,7 @@ const sanitize = (e: unknown): never => {
   if (!(e instanceof AppError)) throw e;
   switch (e.code) {
     case 'ANSWERS_INVALID':
+    case 'FAMILY_CHOICE_REQUIRED':
     case 'WORKSHOP_NOT_FOUND':
       throw e;
     case 'REGISTRATION_CLOSED': {
@@ -111,13 +115,14 @@ export async function publicCheck(workshopId: number, phone: string) {
   return { ok: true };
 }
 
-export async function publicRegister(workshopId: number, phone: string, answers: AnswerInput[]) {
+export async function publicRegister(workshopId: number, phone: string, answers: AnswerInput[], familyChoice?: FamilyChoice | null) {
   const memberId = await findMemberByPhone(phone);
   try {
-    await registerMember(memberId, workshopId, answers, { source: 'PUBLIC' });
+    await registerMember(memberId, workshopId, answers, { source: 'PUBLIC', familyChoice });
   } catch (e) {
     sanitize(e);
   }
-  const w = await prisma.workshop.findUnique({ where: { id: workshopId }, select: { completionMessage: true } });
+  const w = await prisma.workshop.findUnique({ where: { id: workshopId }, select: { completionMessage: true, familyType: true } });
+  if (w?.familyType === 'PARENTS_EVENING') return { ok: true, message: DEFAULT_MESSAGES.PENDING_APPROVAL };
   return { ok: true, message: w?.completionMessage ?? DEFAULT_MESSAGES.COMPLETED };
 }

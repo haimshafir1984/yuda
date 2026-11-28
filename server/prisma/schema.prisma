@@ -42,6 +42,9 @@ model Member {
   plans           PersonalPlan[]
   consultations   Consultation[]
   formResponses   FormResponse[]
+  familySuitable  Boolean          @default(false) // מתאים לערב הורים / לעזרה משפחתית
+  parentLinks     ParentParticipant[]
+  outreachMarks   OutreachMark[]
   @@index([phoneNormalized])
 }
 
@@ -90,6 +93,10 @@ model Workshop {
   restrictions  MemberRestriction[]
   questions     WorkshopQuestion[]
   forms         Form[]
+  familyType       String? // קשר משפחתי: PARENTS_EVENING | SUMMARY | PARENTS_ACTIVITY
+  linkedWorkshopId Int? // במפגש סיכום: ערב ההורים שאליו הוא מקושר
+  parentLinks      ParentParticipant[]
+  outreachMarks    OutreachMark[]
 }
 
 model WorkshopSession {
@@ -102,7 +109,7 @@ model WorkshopSession {
 
   workshop   Workshop     @relation(fields: [workshopId], references: [id])
   attendance Attendance[]
-
+  guestAttendance GuestAttendance[]
   @@index([workshopId, date])
 }
 
@@ -121,7 +128,9 @@ model Registration {
   answers    RegistrationAnswer[]
   attendance Attendance[]
   // בהגירה נוסף בנוסף אינדקס ייחודי חלקי: (memberId, workshopId) WHERE status = 'ACTIVE'
-
+  approval     String? // ערב הורים מהאתר: PENDING | APPROVED | REJECTED. ריק = לא דורש אישור
+  familyChoice String? // הבחירה בטופס: FATHER | MOTHER | BOTH | CONSULT
+  guests       RegistrationGuest[]
   @@index([memberId])
   @@index([workshopId, status])
 }
@@ -373,7 +382,8 @@ model ServiceRequest {
   events     ServiceRequestEvent[]
   processes  SocialWorkProcess[]
   treatments ServiceRequestTreatment[]
-
+  happeningOutcome String? // HANDLED_AT_HAPPENING | IN_PROGRESS | MOVED_TO_CONSULTATION | NOT_RELEVANT
+  happeningDate    String? // תאריך ההפנינג שבו טופלה
   @@index([memberId])
   @@index([status])
 }
@@ -1108,4 +1118,55 @@ model PartnershipContact {
   email         String?
 
   partnership Partnership @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
+}
+
+// ----- קשר משפחתי -----
+model RegistrationGuest {
+  id             Int     @id @default(autoincrement())
+  registrationId Int
+  relation       String // FATHER | MOTHER | OTHER
+  relationOther  String?
+
+  registration Registration      @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  attendance   GuestAttendance[]
+
+  @@index([registrationId])
+}
+
+model GuestAttendance {
+  id        Int    @id @default(autoincrement())
+  guestId   Int
+  sessionId Int
+  status    String // PRESENT | ABSENT
+
+  guest   RegistrationGuest @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  session WorkshopSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([guestId, sessionId])
+}
+
+// משתתפי "פעילות הורים קבוצתית": הורה של חבר
+model ParentParticipant {
+  id         Int      @id @default(autoincrement())
+  workshopId Int
+  memberId   Int
+  relation   String // FATHER | MOTHER
+  createdAt  DateTime @default(now())
+
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+  member   Member   @relation(fields: [memberId], references: [id])
+
+  @@unique([workshopId, memberId, relation])
+}
+
+// סימון פנימי: למי רוצים לפנות לקראת ערב הורים
+model OutreachMark {
+  workshopId Int
+  memberId   Int
+  createdAt  DateTime @default(now())
+
+  workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([workshopId, memberId])
 }

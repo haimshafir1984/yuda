@@ -170,4 +170,4 @@ export const attendanceSchema = z.object({
 });
 export const preferencesSchema = z.object({ preferredChannel: z.enum(CHANNELS) });
 export const publicPhoneSchema = z.object({ phone: z.string().trim().min(1, 'יש להזין מספר טלפון') });
-export const publicRegisterSchema = publicPhoneSchema.extend({ answers: answersSchema });
+export const publicRegisterSchema = publicPhoneSchema.extend({ answers: answersSchema, familyChoice: z.enum(['FATHER', 'MOTHER', 'BOTH', 'CONSULT']).nullish() });

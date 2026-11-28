@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, ageFromBirthYear, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
+import { FamilyChoice, guestsOfChoice } from './familyService';
 
 export interface AnswerInput {
   questionId: number;
@@ -13,6 +14,8 @@ export interface AnswerInput {
 
 export interface RegisterOptions {
   source: 'ADMIN' | 'PUBLIC';
+  /** הרשמה מהאתר לערב הורים: עם מי מגיעים */
+  familyChoice?: FamilyChoice | null;
 }
 
 /** חלון הבדיקה של אי-הגעות חוזרות: חצי שנה אחורה */
@@ -63,6 +66,10 @@ export async function assertCanRegister(
   if (workshop.status === 'FINISHED') throw new AppError(409, 'REGISTRATION_CLOSED', `${label} הסתיים ולא ניתן להירשם אליו`);
   if (opts.source === 'PUBLIC' && workshop.status === 'DRAFT')
     throw new AppError(409, 'REGISTRATION_CLOSED', `${label} טרם פורסם, ההרשמה אליו אינה זמינה`);
+  if (workshop.familyType === 'PARENTS_ACTIVITY')
+    throw new AppError(409, 'REGISTRATION_CLOSED', 'בפעילות הורים קבוצתית אין הרשמה. את המשתתפים מסמן הצוות');
+  if (workshop.familyType === 'SUMMARY' && opts.source === 'PUBLIC')
+    throw new AppError(409, 'REGISTRATION_CLOSED', 'ההשתתפות במפגש זה נקבעת על ידי הצוות');
   if (!workshop.registrationOpen) throw new AppError(409, 'REGISTRATION_CLOSED', 'ההרשמה סגורה', { closedByFlag: true, customMessage: workshop.closedMessage });
 
   const reasons: string[] = [];
@@ -137,8 +144,14 @@ export async function registerMember(memberId: number, workshopId: number, answe
   try {
     const created = await prisma.$transaction(async (tx) => {
       const { workshop } = await assertCanRegister(tx, memberId, workshopId, answers, opts);
+      // הרשמה מהאתר לערב הורים ממתינה לאישור הצוות
+      const needsApproval = workshop.familyType === 'PARENTS_EVENING' && opts.source === 'PUBLIC';
+      if (needsApproval && !opts.familyChoice) throw new AppError(422, 'FAMILY_CHOICE_REQUIRED', 'יש לבחור עם מי מגיעים');
       const reg = await tx.registration.create({
-        data: { memberId, workshopId, source: opts.source },
+        data: {
+          memberId, workshopId, source: opts.source,
+          ...(needsApproval ? { approval: 'PENDING', familyChoice: opts.familyChoice, guests: { create: guestsOfChoice(opts.familyChoice!) } } : {}),
+        },
       });
       for (const q of workshop.questions) {
         const a = answers.find((x) => x.questionId === q.id);
@@ -155,7 +168,7 @@ export async function registerMember(memberId: number, workshopId: number, answe
       }
       return reg;
     });
-    await afterRegistration(created.id); // אישור הרשמה ותזכורת מתוזמנת
+    if (created.approval !== 'PENDING') await afterRegistration(created.id); // אישור הרשמה ותזכורת מתוזמנת
     return created;
   } catch (e) {
     // הגנה משכבת מסד הנתונים מפני מרוץ בין שתי הרשמות במקביל
@@ -191,6 +204,7 @@ export async function listWorkshopRegistrations(workshopId: number, includeCance
     memberName: `${r.member.firstName} ${r.member.lastName}`,
     phone: r.member.phone,
     status: r.status,
+    approval: r.approval,
     source: r.source,
     registeredAt: r.registeredAt.toISOString(),
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
@@ -237,7 +251,7 @@ export async function getSessionAttendance(sessionId: number) {
   if (!s) throw notFound('המפגש');
   const ordered = [...s.workshop.sessions].sort((a, b) => a.date.getTime() - b.date.getTime() || a.id - b.id);
   const regs = await prisma.registration.findMany({
-    where: { workshopId: s.workshopId, status: 'ACTIVE' },
+    where: { workshopId: s.workshopId, status: 'ACTIVE', OR: [{ approval: null }, { approval: 'APPROVED' }] },
     orderBy: { registeredAt: 'asc' },
     include: { member: true, attendance: { where: { sessionId } } },
   });
@@ -272,6 +286,7 @@ export async function setAttendance(sessionId: number, registrationId: number, s
   const reg = await prisma.registration.findUnique({ where: { id: registrationId } });
   if (!reg || reg.workshopId !== s.workshopId) throw new AppError(400, 'INVALID_REGISTRATION', 'ההרשמה אינה שייכת לסדנה של המפגש');
   if (reg.status !== 'ACTIVE') throw new AppError(409, 'REGISTRATION_CANCELLED', 'לא ניתן לסמן נוכחות להרשמה שבוטלה');
+  if (reg.approval === 'PENDING') throw new AppError(409, 'NOT_APPROVED', 'ההרשמה עדיין ממתינה לאישור');
 
   if (status === null) {
     await prisma.attendance.deleteMany({ where: { registrationId, sessionId } });

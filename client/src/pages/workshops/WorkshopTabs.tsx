@@ -267,7 +267,7 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
   });
 
   const columns: Column<RegistrantRow>[] = [
-    { key: 'n', header: 'שם חבר', cell: (r) => <span className="font-medium">{r.memberName}</span> },
+    { key: 'n', header: 'שם חבר', cell: (r) => <span className="font-medium">{r.memberName} {r.approval === 'PENDING' && r.status === 'ACTIVE' && <Badge tone="amber">ממתין לאישור</Badge>}</span> },
     { key: 'p', header: 'טלפון', cell: (r) => <Ltr>{r.phone}</Ltr> },
     { key: 'd', header: 'תאריך ושעת הרשמה', cell: (r) => fmtDateTime(r.registeredAt) },
     {
