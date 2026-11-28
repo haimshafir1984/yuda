@@ -11,6 +11,11 @@ import CandidateCard from './pages/intake/CandidateCard';
 import IntakePage from './pages/intake/IntakePage';
 import { InvitationPage, JoinPage, QuestionnairePage } from './pages/intake/PublicIntake';
 import SessionPage from './pages/intake/SessionPage';
+import FormCard from './pages/forms/FormCard';
+import FormsPage from './pages/forms/FormsPage';
+import PublicForm from './pages/forms/PublicForm';
+import PartnershipsPage from './pages/partners/PartnershipsPage';
+import SocialEventsPage from './pages/partners/SocialEventsPage';
 import LoginPage from './pages/LoginPage';
 import MemberCard from './pages/members/MemberCard';
 import MemberCreate from './pages/members/MemberCreate';
@@ -71,7 +76,7 @@ const Guard = ({ area, children }: { area: Area; children: ReactNode }) => {
 function Home() {
   const { can } = useAuth();
   const first = (
-    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake']] as [Area, string][]
+    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake'], ['forms', '/forms']] as [Area, string][]
   ).find(([area]) => can(area));
   return first ? <Navigate to={first[1]} replace /> : <NoAccess />;
 }
@@ -85,6 +90,7 @@ export default function App() {
       <Route path="/register/:id" element={<PublicRegister />} />
       <Route path="/my-events" element={<MyEvents />} />
       <Route path="/join" element={<JoinPage />} />
+      <Route path="/form/:token" element={<PublicForm />} />
       <Route path="/invite/:token" element={<InvitationPage />} />
       <Route path="/meeting/:token" element={<InvitationPage />} />
       <Route path="/questionnaire/:token" element={<QuestionnairePage />} />
@@ -115,6 +121,10 @@ export default function App() {
           <Route path="/intake" element={g('intake', <IntakePage />)} />
           <Route path="/intake/candidates/:id" element={g('intake', <CandidateCard />)} />
           <Route path="/intake/sessions/:id" element={g('intake', <SessionPage />)} />
+          <Route path="/forms" element={g('forms', <FormsPage />)} />
+          <Route path="/forms/:id" element={g('forms', <FormCard />)} />
+          <Route path="/partnerships" element={g('socialWork', <PartnershipsPage />)} />
+          <Route path="/social-events" element={g('socialWork', <SocialEventsPage />)} />
           <Route path="/settings" element={g('settings', <SettingsPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

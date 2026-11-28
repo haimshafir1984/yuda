@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardList, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Settings, ShieldAlert, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ClipboardList, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Settings, ShieldAlert, Sparkles, UserPlus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -16,7 +16,10 @@ const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForR
   { to: '/plans', label: 'תכניות אישיות וייעוץ', icon: LifeBuoy, area: 'socialWork' },
   { to: '/mediations', label: 'גישור משפחתי', icon: Handshake, area: 'requests', hideForRoles: ['NURSE'] },
   { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },
+  { to: '/social-events', label: 'אירועים סוציאליים', icon: Sparkles, area: 'socialWork' },
+  { to: '/partnerships', label: 'שיתופי פעולה', icon: HandHeart, area: 'socialWork' },
   { to: '/intake', label: 'קבלת חברים', icon: UserPlus, area: 'intake' },
+  { to: '/forms', label: 'שאלונים ומשובים', icon: ClipboardCheck, area: 'forms' },
   { to: '/settings', label: 'הגדרות', icon: Settings, area: 'settings' },
 ];
 

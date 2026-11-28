@@ -3,6 +3,13 @@ import { prisma } from '../src/db';
 /** מנקה את כל הטבלאות לפי סדר תלויות (בסיס נתונים נפרד לבדיקות בלבד) */
 export async function resetDb() {
   await prisma.appUser.deleteMany();
+  await prisma.formAnswer.deleteMany();
+  await prisma.formResponse.deleteMany();
+  await prisma.formItem.deleteMany();
+  await prisma.form.deleteMany();
+  await prisma.bankQuestion.deleteMany();
+  await prisma.partnershipContact.deleteMany();
+  await prisma.partnership.deleteMany();
   await prisma.careEntry.deleteMany();
   await prisma.careReferral.deleteMany();
   await prisma.consultation.deleteMany();

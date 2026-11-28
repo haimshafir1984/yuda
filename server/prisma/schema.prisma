@@ -41,7 +41,7 @@ model Member {
   candidates      Candidate[]
   plans           PersonalPlan[]
   consultations   Consultation[]
-
+  formResponses   FormResponse[]
   @@index([phoneNormalized])
 }
 
@@ -89,6 +89,7 @@ model Workshop {
   registrations Registration[]
   restrictions  MemberRestriction[]
   questions     WorkshopQuestion[]
+  forms         Form[]
 }
 
 model WorkshopSession {
@@ -995,4 +996,116 @@ model ExternalParentsMeeting {
   facilitator  String?
   participants String?
   createdAt    DateTime @default(now())
+}
+
+// ----- שאלונים ומשובים -----
+model Form {
+  id            Int       @id @default(autoincrement())
+  kind          String // SURVEY (שאלון) | FEEDBACK (משוב)
+  name          String
+  intro         String?
+  status        String    @default("DRAFT") // DRAFT | OPEN | CLOSED
+  createdById   Int?
+  createdByName String    @default("")
+  createdAt     DateTime  @default(now())
+  distributedAt DateTime?
+  closeDate     String? // YYYY-MM-DD, פתוח עד סוף היום הזה
+  closedAt      DateTime?
+  token         String?   @unique
+  workshopId    Int? // בשאלון לא חובה; במשוב חובה
+  copiedFromId  Int?
+
+  workshop  Workshop?      @relation(fields: [workshopId], references: [id])
+  items     FormItem[]
+  responses FormResponse[]
+}
+
+model FormItem {
+  id             Int     @id @default(autoincrement())
+  formId         Int
+  position       Int
+  type           String // HEADING | PAGE_BREAK | SHORT | LONG | CHECKBOX | RADIO | NUMBER | STARS | VERBAL
+  text           String  @default("")
+  description    String?
+  required       Boolean @default(false)
+  options        String? // JSON: string[]
+  maxRating      Int?
+  showIfPosition Int? // שאלה מותנית: מוצגת רק אם בשאלה במיקום הזה נבחר showIfValue
+  showIfValue    String?
+  bankQuestionId Int?
+
+  form         Form          @relation(fields: [formId], references: [id], onDelete: Cascade)
+  bankQuestion BankQuestion? @relation(fields: [bankQuestionId], references: [id], onDelete: SetNull)
+  answers      FormAnswer[]
+
+  @@index([formId])
+  @@index([bankQuestionId])
+}
+
+model BankQuestion {
+  id        Int      @id @default(autoincrement())
+  category  String
+  text      String // יכול לכלול {שם_האירוע}
+  type      String
+  options   String? // JSON
+  maxRating Int?
+  createdAt DateTime @default(now())
+
+  items FormItem[]
+}
+
+model FormResponse {
+  id          Int      @id @default(autoincrement())
+  formId      Int
+  memberId    Int
+  submittedAt DateTime @default(now())
+
+  form    Form         @relation(fields: [formId], references: [id])
+  member  Member       @relation(fields: [memberId], references: [id])
+  answers FormAnswer[]
+
+  @@unique([formId, memberId])
+}
+
+model FormAnswer {
+  id         Int    @id @default(autoincrement())
+  responseId Int
+  itemId     Int
+  value      String // JSON
+
+  response FormResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  item     FormItem     @relation(fields: [itemId], references: [id])
+
+  @@unique([responseId, itemId])
+}
+
+// ----- שיתופי פעולה (תיעוד פנימי של העו"סיות) -----
+model Partnership {
+  id             Int      @id @default(autoincrement())
+  name           String // שם המענה
+  createdByName  String // יוצר השת"פ
+  createdDate    String // YYYY-MM-DD
+  method         String // MEETING | PHONE | MESSAGE
+  meetingOurs    String?
+  meetingTheirs  String?
+  meetingPlace   String?
+  meetingSummary String?
+  essence        String?
+  howToRefer     String?
+  suitableFor    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  contacts PartnershipContact[]
+}
+
+model PartnershipContact {
+  id            Int     @id @default(autoincrement())
+  partnershipId Int
+  name          String
+  role          String?
+  phone         String?
+  email         String?
+
+  partnership Partnership @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
 }

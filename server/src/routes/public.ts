@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as pub from '../services/publicService';
+import * as forms from '../forms/formsService';
 import * as intake from '../intake/intakeService';
 import { questionnaireSchema } from '../intake/questionnaire';
 import { publicPhoneSchema, publicRegisterSchema } from '../validation';
@@ -33,3 +34,8 @@ publicRouter.get('/invitations/:token', asyncHandler(async (req, res) => res.jso
 publicRouter.post('/invitations/:token/respond', asyncHandler(async (req, res) => res.json(await intake.respondInvitation(String(req.params.token), intake.respondSchema.parse(req.body)))));
 publicRouter.get('/questionnaires/:token', asyncHandler(async (req, res) => res.json(await intake.getQuestionnaire(String(req.params.token)))));
 publicRouter.post('/questionnaires/:token', asyncHandler(async (req, res) => res.json(await intake.submitQuestionnaire(String(req.params.token), questionnaireSchema.parse(req.body)))));
+
+// ----- שאלונים ומשובים: קישור להפצה, והזדהות בטלפון -----
+publicRouter.get('/forms/:token', asyncHandler(async (req, res) => res.json(await forms.publicInfo(String(req.params.token)))));
+publicRouter.post('/forms/:token/open', asyncHandler(async (req, res) => res.json(await forms.publicOpen(String(req.params.token), forms.identifySchema.parse(req.body).phone))));
+publicRouter.post('/forms/:token/submit', asyncHandler(async (req, res) => res.status(201).json(await forms.publicSubmit(String(req.params.token), forms.submitSchema.parse(req.body)))));
