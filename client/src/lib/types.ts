@@ -63,6 +63,9 @@ export interface Workshop {
   rejectMessage: string | null;
   closedMessage: string | null;
   completionMessage: string | null;
+  attendanceRequired: boolean;
+  hasAcceptance: boolean;
+  acceptanceMessage: string | null;
   genderRestriction: Gender | null;
   minAge: number | null;
   maxAge: number | null;
@@ -189,6 +192,7 @@ export interface PublicWorkshop {
   registrationMode: 'REQUIRED' | 'NOT_NEEDED' | 'RECOMMENDED';
   /** בערב הורים: הבחירה "עם מי אני מגיע/ה" */
   familyChoices: Record<string, string> | null;
+  waitlistAvailable: boolean;
   registrationOpen: boolean;
   closedReason: string | null;
   questions: { id: number; text: string; type: 'TEXT' | 'SINGLE_CHOICE' | 'MULTI_CHOICE'; required: boolean; options: { id: number; label: string }[] }[];

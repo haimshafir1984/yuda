@@ -99,6 +99,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/members\/\d+\/service-requests$/, 'requests'],
   [/^\/members(\/|$)/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
+  [/^\/(soon|proposals|workshop-settings)(\/|$)/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports)(\/|$)/, 'treatments'],
   [/^\/service-requests(\/|$)/, 'requests'],
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
@@ -115,6 +116,7 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'PUT', re: /^\/therapists\/\d+$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/publish$/ },
   { method: 'PUT', re: /^\/care-meta\/quota$/ },
+  { method: 'PUT', re: /^\/workshop-settings$/ },
   { method: 'PUT', re: /^\/bureaucracy\/threshold$/ },
   { method: 'POST', re: /^\/forms\/\d+\/(distribute|close)$/ },
 ];

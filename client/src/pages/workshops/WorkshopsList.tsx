@@ -33,6 +33,13 @@ export default function WorkshopsList() {
     }
   };
   const open = (w: Workshop) => nav(`/workshops/${w.id}`);
+  const extraLinks = !ownOnly && (
+    <div className="mb-3 flex flex-wrap gap-2">
+      <Button size="sm" onClick={() => nav('/workshops/soon')}>סדנאות "בקרוב"</Button>
+      <Button size="sm" onClick={() => nav('/workshops/vote')}>הצביעו והשפיעו</Button>
+      <Button size="sm" onClick={() => nav('/workshops/settings')}>הגדרות סדנאות ואירועים</Button>
+    </div>
+  );
 
   const columns: Column<Workshop>[] = [
     {
@@ -86,6 +93,7 @@ export default function WorkshopsList() {
           </>
         )}
       />
+      {extraLinks}
       <Card>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-3">
           <div className="relative min-w-64 flex-1">

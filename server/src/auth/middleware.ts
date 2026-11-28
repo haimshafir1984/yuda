@@ -92,6 +92,7 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
     // רכז של סדנה / אירוע ספציפי: רק הפעילויות שלו, ומתוך החברים רק שם וטלפון
     if (user.role === 'PROGRAM_COORDINATOR') {
       if (area === 'workshops') {
+        if (/^\/(soon|proposals)(\/|$)/.test(req.path)) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לאזור זה');
         // שיוך רכז לפעילות נקבע על ידי מי שמנהל את האירועים, לא על ידי הרכז עצמו
         if (req.method !== 'GET' && req.body?.coordinatorId !== undefined && req.body.coordinatorId !== user.id)
           throw new AppError(403, 'FORBIDDEN', 'אי אפשר לשנות את שיוך הרכז');

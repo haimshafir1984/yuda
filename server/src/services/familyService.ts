@@ -128,7 +128,7 @@ export async function approve(registrationId: number) {
 /** דחייה: האפיון לא מגדיר הודעה לחבר, ולכן לא נשלחת הודעה אוטומטית */
 export async function reject(registrationId: number) {
   const r = await pendingRegistration(registrationId);
-  await prisma.registration.update({ where: { id: registrationId }, data: { approval: 'REJECTED', status: 'CANCELLED', cancelledAt: new Date(), cancelReason: 'הרשמה לערב הורים לא אושרה' } });
+  await prisma.registration.update({ where: { id: registrationId }, data: { approval: 'REJECTED', status: 'CANCELLED', cancelledAt: new Date(), cancelReason: 'ההרשמה לא אושרה' } });
   return workshopFamily(r.workshopId);
 }
 

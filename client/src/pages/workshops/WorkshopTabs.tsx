@@ -261,6 +261,7 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
   const [reason, setReason] = useState('');
   const regs = useQuery({ queryKey: ['registrations', workshop.id, showCancelled], queryFn: () => api.get<RegistrantRow[]>(`/workshops/${workshop.id}/registrations`, { includeCancelled: showCancelled }) });
   const details = useQuery({ queryKey: ['registration', viewing?.id], queryFn: () => api.get<RegistrationDetails>(`/registrations/${viewing!.id}`), enabled: !!viewing });
+  const decide = useAction((v: { id: number; what: 'approve' | 'reject' }) => api.post(`/registrations/${v.id}/${v.what}`), { success: 'ההרשמה עודכנה' });
   const cancel = useAction((r: RegistrantRow) => api.post(`/registrations/${r.id}/cancel`, { reason }), {
     success: 'ההרשמה בוטלה',
     onSuccess: () => { setCancelling(null); setReason(''); },
@@ -285,6 +286,12 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
       header: 'פעולות',
       cell: (r) => (
         <div className="flex flex-wrap gap-1.5">
+          {r.status === 'ACTIVE' && r.approval === 'PENDING' && (
+            <>
+              <Button size="sm" variant="primary" onClick={() => decide.mutate({ id: r.id, what: 'approve' })}>אישור</Button>
+              <Button size="sm" variant="danger" onClick={() => decide.mutate({ id: r.id, what: 'reject' })}>דחייה</Button>
+            </>
+          )}
           <Button size="sm" onClick={() => setViewing(r)}>תשובות</Button>
           <Button size="sm" onClick={() => nav(`/members/${r.memberId}`)}>כרטיס חבר</Button>
           {r.status === 'ACTIVE' && <Button size="sm" variant="danger" onClick={() => { setReason(''); setCancelling(r); }}>בטל הרשמה</Button>}

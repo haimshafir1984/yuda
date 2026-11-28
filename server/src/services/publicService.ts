@@ -4,6 +4,8 @@ import { toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
 import { FAMILY_CHOICES, FamilyChoice } from './familyService';
 import { AnswerInput, assertCanRegister, registerMember } from './registrationService';
+import { joinWaitlist, waitlistOpen } from './waitlistService';
+import { workshopSettings } from './workshopSettings';
 
 /**
  * דף הרישום הציבורי הוא הדגמה בלבד: הזדהות לפי טלפון אינה אימות זהות.
@@ -33,12 +35,13 @@ export async function getPublicWorkshop(id: number) {
   if (!w) throw notFound('הסדנה');
   const open = w.registrationOpen && (w.status === 'PUBLISHED' || w.status === 'ONGOING');
   let closedReason: string | null = null;
+  const settings = await workshopSettings();
   if (!open) {
     closedReason =
       w.status === 'CANCELLED' ? 'הפעילות בוטלה'
       : w.status === 'FINISHED' ? 'הפעילות הסתיימה'
       : w.status === 'DRAFT' ? 'הפעילות טרם פורסמה'
-      : w.closedMessage ?? DEFAULT_MESSAGES.CLOSED;
+      : w.closedMessage ?? settings.closedMessage;
   }
   return {
     id: w.id,
@@ -58,6 +61,7 @@ export async function getPublicWorkshop(id: number) {
     registrationMode: w.registrationMode,
     familyChoices: w.familyType === 'PARENTS_EVENING' ? FAMILY_CHOICES : null,
     registrationOpen: open,
+    waitlistAvailable: waitlistOpen(w),
     closedReason,
     questions: w.questions.map((q) => ({
       id: q.id,
@@ -69,7 +73,7 @@ export async function getPublicWorkshop(id: number) {
   };
 }
 
-async function findMemberByPhone(phone: string) {
+export async function findMemberByPhone(phone: string) {
   const normalized = normalizePhone(phone);
   if (normalized.length < 9) throw new AppError(400, 'VALIDATION', 'מספר טלפון לא תקין');
   const members = await prisma.member.findMany({ where: { phoneNormalized: normalized }, select: { id: true } });
@@ -79,7 +83,8 @@ async function findMemberByPhone(phone: string) {
 }
 
 /** ממפה כל סיבת דחייה להודעה ייעודית, בלי לחשוף פרטים אישיים */
-const sanitize = (e: unknown): never => {
+const sanitize = async (e: unknown): Promise<never> => {
+  const fallbackReject = (await workshopSettings()).rejectMessage;
   if (!(e instanceof AppError)) throw e;
   switch (e.code) {
     case 'ANSWERS_INVALID':
@@ -94,7 +99,7 @@ const sanitize = (e: unknown): never => {
       throw new AppError(409, 'ALREADY_REGISTERED', DEFAULT_MESSAGES.ALREADY_REGISTERED);
     case 'NOT_ELIGIBLE': {
       const custom = (e.details as { customMessage?: string | null } | undefined)?.customMessage;
-      throw new AppError(422, 'NOT_ELIGIBLE', custom ?? DEFAULT_MESSAGES.NOT_ELIGIBLE);
+      throw new AppError(422, 'NOT_ELIGIBLE', custom ?? fallbackReject);
     }
     case 'RESTRICTED':
       throw new AppError(403, 'RESTRICTED', DEFAULT_MESSAGES.RESTRICTED);
@@ -110,7 +115,7 @@ export async function publicCheck(workshopId: number, phone: string) {
   try {
     await prisma.$transaction((tx) => assertCanRegister(tx, memberId, workshopId, null, { source: 'PUBLIC' }));
   } catch (e) {
-    sanitize(e);
+    await sanitize(e);
   }
   return { ok: true };
 }
@@ -120,9 +125,22 @@ export async function publicRegister(workshopId: number, phone: string, answers:
   try {
     await registerMember(memberId, workshopId, answers, { source: 'PUBLIC', familyChoice });
   } catch (e) {
-    sanitize(e);
+    await sanitize(e);
   }
-  const w = await prisma.workshop.findUnique({ where: { id: workshopId }, select: { completionMessage: true, familyType: true } });
+  const w = await prisma.workshop.findUnique({ where: { id: workshopId }, select: { completionMessage: true, familyType: true, hasAcceptance: true, acceptanceMessage: true } });
   if (w?.familyType === 'PARENTS_EVENING') return { ok: true, message: DEFAULT_MESSAGES.PENDING_APPROVAL };
-  return { ok: true, message: w?.completionMessage ?? DEFAULT_MESSAGES.COMPLETED };
+  const settings = await workshopSettings();
+  if (w?.hasAcceptance) return { ok: true, message: w.acceptanceMessage ?? settings.acceptanceMessage };
+  return { ok: true, message: w?.completionMessage ?? settings.completionMessage };
+}
+
+export async function publicJoinWaitlist(workshopId: number, phone: string, answers: AnswerInput[]) {
+  const memberId = await findMemberByPhone(phone);
+  try {
+    await joinWaitlist(workshopId, memberId, answers);
+  } catch (e) {
+    if (e instanceof AppError && ['WAITLIST_CLOSED', 'ALREADY_WAITING'].includes(e.code)) throw e;
+    await sanitize(e);
+  }
+  return { ok: true, message: 'הוספנו אותך לרשימת ההמתנה, נעדכן אותך אם יתפנה מקום.' };
 }

@@ -5,6 +5,7 @@ import { ArrowRight, ExternalLink, MessageSquare, Send } from 'lucide-react';
 import SendMessageDialog from '../../components/SendMessageDialog';
 import ActivityTypeFields from '../../components/ActivityTypeFields';
 import FamilyPanel from '../family/FamilyPanel';
+import { RemindersTab, WaitlistTab } from './WorkshopExtraTabs';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
@@ -97,7 +98,7 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
   const all = useQuery({ queryKey: ['workshops', 'all'], queryFn: () => api.get<Workshop[]>('/workshops') });
   const coordinators = useQuery({ queryKey: ['workshop-coordinators'], queryFn: () => api.get<{ id: number; name: string }[]>('/workshop-coordinators') });
   const init = () => ({
-    registrationOpen: w.registrationOpen, registrationMode: w.registrationMode as string, activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary, dayBeforeReminder: w.dayBeforeReminder, coordinatorId: w.coordinatorId == null ? '' : String(w.coordinatorId), autoCloseRegistration: w.autoCloseRegistration,
+    registrationOpen: w.registrationOpen, registrationMode: w.registrationMode as string, activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary, attendanceRequired: w.attendanceRequired, hasAcceptance: w.hasAcceptance, acceptanceMessage: w.acceptanceMessage ?? '', coordinatorId: w.coordinatorId == null ? '' : String(w.coordinatorId), autoCloseRegistration: w.autoCloseRegistration,
     genderRestriction: w.genderRestriction ?? '', minAge: w.minAge == null ? '' : String(w.minAge), maxAge: w.maxAge == null ? '' : String(w.maxAge),
     requireNationalInsurance: w.requireNationalInsurance, excludeId: w.excludeParticipantsOfWorkshopId == null ? '' : String(w.excludeParticipantsOfWorkshopId),
     rejectMessage: w.rejectMessage ?? '', closedMessage: w.closedMessage ?? '', completionMessage: w.completionMessage ?? '',
@@ -125,8 +126,11 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
         <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="תזכורות לנרשמים" hint="תזכורת בבוקר כל מפגש (08:00) נשלחת תמיד, מלבד באירוע שבו ההרשמה רק מומלצת">
-            <Checkbox label="לשלוח גם תזכורת יום לפני" checked={v.dayBeforeReminder} onChange={(c) => set('dayBeforeReminder', c)} />
+          <Field label="בדיקת נוכחות ותהליך קבלה" hint='את התזכורות מגדירים בלשונית "תזכורות"'>
+            <div className="flex flex-col gap-1">
+              <Checkbox label="תבוצע בדיקת נוכחות" checked={v.attendanceRequired} onChange={(c) => set('attendanceRequired', c)} />
+              <Checkbox label="יש תהליך קבלה (הרשמה מהאתר ממתינה לאישור)" checked={v.hasAcceptance} onChange={(c) => set('hasAcceptance', c)} />
+            </div>
           </Field>
           <Field label="רכז אחראי" hint="משתמש עם הרשאה לפעילות הזאת בלבד">
             <Select value={v.coordinatorId} onChange={(e) => set('coordinatorId', e.target.value)}><option value="">ללא</option>{(coordinators.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
@@ -172,6 +176,7 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
           <legend className="px-1 text-sm font-medium text-slate-700">הודעות לנרשמים באתר (אם לא ימולאו, יוצגו ברירות המחדל)</legend>
           <Field label="הודעת דחייה למי שלא מתאים לקריטריון"><Textarea className="min-h-16" value={v.rejectMessage} onChange={(e) => set('rejectMessage', e.target.value)} /></Field>
           <Field label="הודעה בסיום הרישום (שומרים לך מקום)"><Textarea className="min-h-16" value={v.completionMessage} onChange={(e) => set('completionMessage', e.target.value)} /></Field>
+          {v.hasAcceptance && <Field label="הודעה בסיום רישום לסדנה עם תהליך קבלה"><Textarea className="min-h-16" value={v.acceptanceMessage} onChange={(e) => set('acceptanceMessage', e.target.value)} /></Field>}
           <Field label="הודעה אחרי שהרישום נסגר"><Textarea className="min-h-16" value={v.closedMessage} onChange={(e) => set('closedMessage', e.target.value)} /></Field>
         </fieldset>
         <InlineAlert tone="blue">הגיל מחושב לפי שנה נוכחית פחות שנת לידה, ולא לפי תאריך יום הולדת מדויק. כשחסר נתון שנדרש לבדיקה (שנת לידה או מגדר), ההרשמה נחסמת עד להשלמתו.</InlineAlert>
@@ -218,10 +223,10 @@ export default function WorkshopCard() {
     { value: 'questions', label: 'שאלות הרשמה' },
     { value: 'registrants', label: `נרשמים (${w.registrantCount})` },
     { value: 'sessions', label: 'מפגשים' },
-    ...(w.status === 'ONGOING' || w.status === 'FINISHED' ? [{ value: 'attendance', label: 'נוכחות' }] : []), // רלוונטי רק אחרי תחילת הסדנה
+    ...(w.attendanceRequired && (w.status === 'ONGOING' || w.status === 'FINISHED') ? [{ value: 'attendance', label: 'נוכחות' }] : []), // רלוונטי רק אחרי תחילת הסדנה
     { value: 'family', label: 'קשר משפחתי' },
-    { value: 'waitlist', label: 'רשימת המתנה', future: true },
-    { value: 'reminders', label: 'תזכורות', future: true },
+    { value: 'waitlist', label: 'רשימת המתנה' },
+    { value: 'reminders', label: 'תזכורות' },
     { value: 'finance', label: 'כספים', future: true },
     ...(w.status === 'FINISHED' ? [{ value: 'summary', label: 'סיכום ומסקנות' }] : []),
   ];
@@ -277,8 +282,8 @@ export default function WorkshopCard() {
         </TabsContent>
         <TabsContent value="attendance"><AttendanceTab workshop={w} initialSessionId={attendanceSession} /></TabsContent>
         <TabsContent value="family"><FamilyPanel workshopId={w.id} /></TabsContent>
-        <TabsContent value="waitlist"><FutureNotice title="רשימת המתנה" text="מודול רשימת ההמתנה יפותח בהמשך" /></TabsContent>
-        <TabsContent value="reminders"><FutureNotice title="תזכורות" text="בפיתוח עתידי. במערכת זו לא נשלחות הודעות SMS או מייל." /></TabsContent>
+        <TabsContent value="waitlist"><WaitlistTab workshopId={w.id} /></TabsContent>
+        <TabsContent value="reminders"><RemindersTab workshopId={w.id} /></TabsContent>
         <TabsContent value="finance"><FutureNotice title="כספים" text="בפיתוח עתידי. מחיר הסדנה נשמר בפרטים הכלליים, ללא סליקה או הנהלת חשבונות." /></TabsContent>
         <TabsContent value="summary"><SummaryTab w={w} /></TabsContent>
       </Tabs>

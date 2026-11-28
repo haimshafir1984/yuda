@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as pub from '../services/publicService';
+import * as rsvp from '../services/rsvpService';
+import * as soon from '../services/soonService';
+import * as vote from '../services/voteService';
+import { z } from 'zod';
 import * as forms from '../forms/formsService';
 import * as intake from '../intake/intakeService';
 import { questionnaireSchema } from '../intake/questionnaire';
@@ -39,3 +43,25 @@ publicRouter.post('/questionnaires/:token', asyncHandler(async (req, res) => res
 publicRouter.get('/forms/:token', asyncHandler(async (req, res) => res.json(await forms.publicInfo(String(req.params.token)))));
 publicRouter.post('/forms/:token/open', asyncHandler(async (req, res) => res.json(await forms.publicOpen(String(req.params.token), forms.identifySchema.parse(req.body).phone))));
 publicRouter.post('/forms/:token/submit', asyncHandler(async (req, res) => res.status(201).json(await forms.publicSubmit(String(req.params.token), forms.submitSchema.parse(req.body)))));
+
+// ----- רשימת המתנה, קישור התזכורת, "בקרוב" ו"הצביעו והשפיעו" -----
+publicRouter.post('/workshops/:id/waitlist', asyncHandler(async (req, res) => {
+  const body = publicRegisterSchema.parse(req.body);
+  res.status(201).json(await pub.publicJoinWaitlist(idParam(req), body.phone, body.answers));
+}));
+publicRouter.get('/rsvp/:token', asyncHandler(async (req, res) => res.json(await rsvp.rsvpInfo(String(req.params.token)))));
+publicRouter.post('/rsvp/:token/confirm', asyncHandler(async (req, res) => res.json(await rsvp.rsvpConfirm(String(req.params.token)))));
+publicRouter.post('/rsvp/:token/cancel', asyncHandler(async (req, res) => res.json(await rsvp.rsvpCancel(String(req.params.token)))));
+
+const memberByPhone = async (body: unknown) => pub.findMemberByPhone(publicPhoneSchema.parse(body).phone);
+publicRouter.get('/soon', asyncHandler(async (_req, res) => res.json(await soon.publicSoon())));
+publicRouter.post('/soon/:id/interest', asyncHandler(async (req, res) => res.json(await soon.addInterest(idParam(req), await memberByPhone(req.body)))));
+publicRouter.get('/vote', asyncHandler(async (_req, res) => res.json(await vote.publicProposals())));
+publicRouter.post('/vote', asyncHandler(async (req, res) => {
+  const { proposalId } = z.object({ proposalId: z.number().int().positive() }).parse(req.body);
+  res.json(await vote.vote(proposalId, await memberByPhone(req.body)));
+}));
+publicRouter.post('/vote/idea', asyncHandler(async (req, res) => {
+  const { text } = z.object({ text: z.string().trim().min(1, 'יש לכתוב את הרעיון').max(2000) }).parse(req.body);
+  res.status(201).json(await vote.addIdea(await memberByPhone(req.body), text));
+}));

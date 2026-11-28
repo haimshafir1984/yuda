@@ -10,7 +10,17 @@ export interface SendInput {
   templateKey: TemplateKey;
   vars: Record<string, string | number | null | undefined>;
   related?: { type: string; id: number };
+  /** נוסח שהוגדר לפעילות במקום נוסח התבנית */
+  bodyOverride?: string;
+  /** שורה שמתווספת אם הקישור שבה לא מופיע כבר בגוף ההודעה */
+  appendLine?: string;
 }
+
+const withLine = (body: string, line?: string) => {
+  if (!line) return body;
+  const link = line.slice(line.lastIndexOf(' ') + 1);
+  return body.includes(link) ? body : `${body}\n${line}`;
+};
 
 /** ניסיון שליחה אחד להודעה בתור. הכישלון נשמר ולא נזרק */
 export async function deliver(id: number) {
@@ -51,7 +61,7 @@ export async function sendToMember(input: SendInput) {
       toAddress: to,
       templateKey: tpl.key,
       subject: tpl.subject ? renderText(tpl.subject, vars) : null,
-      body: renderText(tpl.body, vars),
+      body: withLine(renderText(input.bodyOverride ?? tpl.body, vars), input.appendLine),
       status: to ? 'QUEUED' : 'SKIPPED',
       error: to ? null : channel === 'EMAIL' ? 'לחבר אין כתובת מייל' : 'לחבר אין מספר טלפון',
       relatedType: input.related?.type,

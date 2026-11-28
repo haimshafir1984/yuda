@@ -16,6 +16,8 @@ export interface RegisterOptions {
   source: 'ADMIN' | 'PUBLIC';
   /** הרשמה מהאתר לערב הורים: עם מי מגיעים */
   familyChoice?: FamilyChoice | null;
+  /** הצוות רושם מרשימת ההמתנה: ההרשמה הסגורה לא חוסמת */
+  fromWaitlist?: boolean;
 }
 
 /** חלון הבדיקה של אי-הגעות חוזרות: חצי שנה אחורה */
@@ -24,6 +26,33 @@ const NO_SHOW_SINGLE_LIMIT = 3; // סדנאות/אירועים חד-פעמיים
 const NO_SHOW_MULTI_LIMIT = 4; // מפגשים של סדנאות מתמשכות שלא הגיע אליהם
 
 const kindWord = (kind: string) => (kind === 'EVENT' ? 'אירועים' : 'סדנאות');
+
+type RegistrableWorkshop = { id: number; kind: string };
+
+/** הגבלות: כללית, לפי סוג פעילות, או לפעילות ספציפית */
+async function assertNoRestriction(db: Prisma.TransactionClient, memberId: number, workshop: RegistrableWorkshop) {
+  const workshopId = workshop.id;
+  const label = workshop.kind === 'EVENT' ? 'האירוע' : 'הסדנה';
+  const restrictions = await db.memberRestriction.findMany({
+    where: { memberId, removedAt: null, OR: [{ workshopId: null, kind: null }, { workshopId }, { kind: workshop.kind }] },
+  });
+  const general = restrictions.find((r) => r.workshopId === null && r.kind === null);
+  if (general) throw new AppError(403, 'RESTRICTED', 'החבר מוגבל מהרשמה לכל הסדנאות והאירועים', { reason: general.reason });
+  const byKind = restrictions.find((r) => r.kind === workshop.kind);
+  if (byKind) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ל${kindWord(workshop.kind)}`, { reason: byKind.reason });
+  const specific = restrictions.find((r) => r.workshopId === workshopId);
+  if (specific) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ל${label} זה`, { reason: specific.reason });
+}
+
+/** לרשימת ההמתנה: חבר קיים ולא מורחק, לא רשום כבר, ובלי הגבלות */
+export async function assertNotRestricted(db: Prisma.TransactionClient, memberId: number, workshop: RegistrableWorkshop) {
+  const member = await db.member.findUnique({ where: { id: memberId } });
+  if (!member) throw new AppError(404, 'MEMBER_NOT_FOUND', 'החבר לא נמצא');
+  if (member.status.startsWith('REMOVED')) throw new AppError(403, 'MEMBER_REMOVED', 'החבר מורחק ולכן אינו יכול להירשם לפעילויות');
+  if (await db.registration.findFirst({ where: { memberId, workshopId: workshop.id, status: 'ACTIVE' } }))
+    throw new AppError(409, 'ALREADY_REGISTERED', 'החבר כבר רשום לפעילות זו');
+  await assertNoRestriction(db, memberId, workshop);
+}
 
 /**
  * בדיקות הרשמה בצד השרת, לפי הסדר שהוגדר באפיון:
@@ -51,16 +80,7 @@ export async function assertCanRegister(
   const active = await db.registration.findFirst({ where: { memberId, workshopId, status: 'ACTIVE' } });
   if (active) throw new AppError(409, 'ALREADY_REGISTERED', `החבר כבר רשום ${workshop.kind === 'EVENT' ? 'לאירוע' : 'לסדנה'} זה`);
 
-  // הגבלות: כללית, לפי סוג פעילות, או לפעילות ספציפית
-  const restrictions = await db.memberRestriction.findMany({
-    where: { memberId, removedAt: null, OR: [{ workshopId: null, kind: null }, { workshopId }, { kind: workshop.kind }] },
-  });
-  const general = restrictions.find((r) => r.workshopId === null && r.kind === null);
-  if (general) throw new AppError(403, 'RESTRICTED', 'החבר מוגבל מהרשמה לכל הסדנאות והאירועים', { reason: general.reason });
-  const byKind = restrictions.find((r) => r.kind === workshop.kind);
-  if (byKind) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ל${kindWord(workshop.kind)}`, { reason: byKind.reason });
-  const specific = restrictions.find((r) => r.workshopId === workshopId);
-  if (specific) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ל${label} זה`, { reason: specific.reason });
+  await assertNoRestriction(db, memberId, workshop);
 
   if (workshop.status === 'CANCELLED') throw new AppError(409, 'REGISTRATION_CLOSED', `${label} בוטל ולא ניתן להירשם אליו`);
   if (workshop.status === 'FINISHED') throw new AppError(409, 'REGISTRATION_CLOSED', `${label} הסתיים ולא ניתן להירשם אליו`);
@@ -70,7 +90,7 @@ export async function assertCanRegister(
     throw new AppError(409, 'REGISTRATION_CLOSED', 'בפעילות הורים קבוצתית אין הרשמה. את המשתתפים מסמן הצוות');
   if (workshop.familyType === 'SUMMARY' && opts.source === 'PUBLIC')
     throw new AppError(409, 'REGISTRATION_CLOSED', 'ההשתתפות במפגש זה נקבעת על ידי הצוות');
-  if (!workshop.registrationOpen) throw new AppError(409, 'REGISTRATION_CLOSED', 'ההרשמה סגורה', { closedByFlag: true, customMessage: workshop.closedMessage });
+  if (!workshop.registrationOpen && !opts.fromWaitlist) throw new AppError(409, 'REGISTRATION_CLOSED', 'ההרשמה סגורה', { closedByFlag: true, customMessage: workshop.closedMessage });
 
   const reasons: string[] = [];
   if (workshop.genderRestriction) {
@@ -110,30 +130,31 @@ export async function assertCanRegister(
   }
 
   // answers === null: בדיקה מקדימה בלבד, ללא שאלות
-  if (answers !== null) {
-    const errors: Record<number, string> = {};
-    for (const q of workshop.questions) {
-      const a = answers.find((x) => x.questionId === q.id);
-      if (q.type === 'TEXT') {
-        const v = a?.textValue?.trim();
-        if (q.required && !v) errors[q.id] = 'שאלת חובה';
-      } else if (q.type === 'SINGLE_CHOICE') {
-        if (!a?.optionId) {
-          if (q.required) errors[q.id] = 'שאלת חובה';
-        } else if (!q.options.some((o) => o.id === a.optionId)) errors[q.id] = 'האפשרות שנבחרה אינה תקפה';
-      } else {
-        const ids = a?.optionIds ?? [];
-        if (!ids.length) {
-          if (q.required) errors[q.id] = 'שאלת חובה';
-        } else if (ids.some((id) => !q.options.some((o) => o.id === id))) errors[q.id] = 'אחת האפשרויות שנבחרו אינה תקפה';
-      }
-    }
-    const unknown = answers.filter((a) => !workshop.questions.some((q) => q.id === a.questionId));
-    if (unknown.length) throw new AppError(422, 'ANSWERS_INVALID', 'התקבלו תשובות לשאלות שאינן שייכות לסדנה');
-    if (Object.keys(errors).length)
-      throw new AppError(422, 'ANSWERS_INVALID', 'יש להשלים את שאלות ההרשמה', { errors });
-  }
+  if (answers !== null) validateAnswers(workshop.questions, answers);
   return { member, workshop };
+}
+
+export function validateAnswers(questions: { id: number; type: string; required: boolean; options: { id: number }[] }[], answers: AnswerInput[]) {
+  const errors: Record<number, string> = {};
+  for (const q of questions) {
+    const a = answers.find((x) => x.questionId === q.id);
+    if (q.type === 'TEXT') {
+      const v = a?.textValue?.trim();
+      if (q.required && !v) errors[q.id] = 'שאלת חובה';
+    } else if (q.type === 'SINGLE_CHOICE') {
+      if (!a?.optionId) {
+        if (q.required) errors[q.id] = 'שאלת חובה';
+      } else if (!q.options.some((o) => o.id === a.optionId)) errors[q.id] = 'האפשרות שנבחרה אינה תקפה';
+    } else {
+      const ids = a?.optionIds ?? [];
+      if (!ids.length) {
+        if (q.required) errors[q.id] = 'שאלת חובה';
+      } else if (ids.some((id) => !q.options.some((o) => o.id === id))) errors[q.id] = 'אחת האפשרויות שנבחרו אינה תקפה';
+    }
+  }
+  const unknown = answers.filter((a) => !questions.some((q) => q.id === a.questionId));
+  if (unknown.length) throw new AppError(422, 'ANSWERS_INVALID', 'התקבלו תשובות לשאלות שאינן שייכות לסדנה');
+  if (Object.keys(errors).length) throw new AppError(422, 'ANSWERS_INVALID', 'יש להשלים את שאלות ההרשמה', { errors });
 }
 
 export async function precheckRegistration(memberId: number, workshopId: number) {
@@ -145,12 +166,14 @@ export async function registerMember(memberId: number, workshopId: number, answe
     const created = await prisma.$transaction(async (tx) => {
       const { workshop } = await assertCanRegister(tx, memberId, workshopId, answers, opts);
       // הרשמה מהאתר לערב הורים ממתינה לאישור הצוות
-      const needsApproval = workshop.familyType === 'PARENTS_EVENING' && opts.source === 'PUBLIC';
-      if (needsApproval && !opts.familyChoice) throw new AppError(422, 'FAMILY_CHOICE_REQUIRED', 'יש לבחור עם מי מגיעים');
+      const parentsEvening = workshop.familyType === 'PARENTS_EVENING';
+      const needsApproval = (parentsEvening || workshop.hasAcceptance) && opts.source === 'PUBLIC';
+      if (needsApproval && parentsEvening && !opts.familyChoice) throw new AppError(422, 'FAMILY_CHOICE_REQUIRED', 'יש לבחור עם מי מגיעים');
       const reg = await tx.registration.create({
         data: {
           memberId, workshopId, source: opts.source,
-          ...(needsApproval ? { approval: 'PENDING', familyChoice: opts.familyChoice, guests: { create: guestsOfChoice(opts.familyChoice!) } } : {}),
+          ...(needsApproval ? { approval: 'PENDING' } : {}),
+          ...(needsApproval && parentsEvening ? { familyChoice: opts.familyChoice, guests: { create: guestsOfChoice(opts.familyChoice!) } } : {}),
         },
       });
       for (const q of workshop.questions) {
@@ -169,6 +192,8 @@ export async function registerMember(memberId: number, workshopId: number, answe
       return reg;
     });
     if (created.approval !== 'PENDING') await afterRegistration(created.id); // אישור הרשמה ותזכורת מתוזמנת
+    // מי שנרשם כבר לא ממתין
+    await prisma.waitlistEntry.deleteMany({ where: { memberId, workshopId } });
     return created;
   } catch (e) {
     // הגנה משכבת מסד הנתונים מפני מרוץ בין שתי הרשמות במקביל

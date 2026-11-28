@@ -24,6 +24,10 @@ import MemberCreate from './pages/members/MemberCreate';
 import MembersList from './pages/members/MembersList';
 import MyEvents from './pages/MyEvents';
 import PublicRegister from './pages/PublicRegister';
+import { ComingSoonPage, PublicVotePage, RsvpPage } from './pages/PublicExtras';
+import SoonPage from './pages/workshops/SoonPage';
+import VotePage from './pages/workshops/VotePage';
+import WorkshopSettingsPage from './pages/workshops/WorkshopSettingsPage';
 import RequestCard from './pages/requests/RequestCard';
 import RequestCreate from './pages/requests/RequestCreate';
 import RequestsList from './pages/requests/RequestsList';
@@ -93,6 +97,9 @@ export default function App() {
       <Route path="/my-events" element={<MyEvents />} />
       <Route path="/join" element={<JoinPage />} />
       <Route path="/form/:token" element={<PublicForm />} />
+      <Route path="/rsvp/:token" element={<RsvpPage />} />
+      <Route path="/coming-soon" element={<ComingSoonPage />} />
+      <Route path="/vote" element={<PublicVotePage />} />
       <Route path="/invite/:token" element={<InvitationPage />} />
       <Route path="/meeting/:token" element={<InvitationPage />} />
       <Route path="/questionnaire/:token" element={<QuestionnairePage />} />
@@ -104,6 +111,9 @@ export default function App() {
           <Route path="/members/:id" element={g('members', <MemberCard />)} />
           <Route path="/workshops" element={g('workshops', <WorkshopsList />)} />
           <Route path="/workshops/new" element={g('workshops', <WorkshopCreate />)} />
+          <Route path="/workshops/soon" element={g('workshops', <SoonPage />)} />
+          <Route path="/workshops/vote" element={g('workshops', <VotePage />)} />
+          <Route path="/workshops/settings" element={g('workshops', <WorkshopSettingsPage />)} />
           <Route path="/workshops/:id" element={g('workshops', <WorkshopCard />)} />
           <Route path="/treatments" element={g('treatments', <TreatmentsList />)} />
           <Route path="/treatments/new" element={g('treatments', <TreatmentCreate />)} />

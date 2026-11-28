@@ -25,6 +25,17 @@ export default function PublicRegister() {
   const [familyChoice, setFamilyChoice] = useState('');
   const [choiceError, setChoiceError] = useState('');
 
+  // רשימת המתנה: ההרשמה סגורה, והמנהל הפעיל אותה
+  const [waiting, setWaiting] = useState(false);
+  const joinWaitlist = useMutation({
+    mutationFn: () => api.post<{ message: string }>(`/public/workshops/${id}/waitlist`, { phone, answers: (w.data?.questions ?? []).map((q) => toAnswerInput(q, answers[q.id])) }),
+    onSuccess: (res) => { setDoneMessage(res.message); setError(null); setStep('done'); },
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'ANSWERS_INVALID') setQErrors(e.details?.errors ?? {});
+      else setError(e instanceof ApiError ? e.message : 'אירעה שגיאה. נסו שוב');
+    },
+  });
+
   const check = useMutation({
     mutationFn: () => api.post(`/public/workshops/${id}/check`, { phone }),
     onSuccess: () => {
@@ -96,11 +107,27 @@ export default function PublicRegister() {
             {step === 'done' ? (
               <div role="status" className="flex flex-col items-center gap-2 py-4 text-center">
                 <CheckCircle2 className="size-10 text-emerald-600" aria-hidden />
-                <p className="text-lg font-semibold text-slate-900">{w.data.familyChoices ? 'ההרשמה התקבלה' : 'ההרשמה התקבלה בהצלחה'}</p>
+                <p className="text-lg font-semibold text-slate-900">{waiting ? 'רשימת המתנה' : w.data.familyChoices || (doneMessage ?? '').includes('אישור') ? 'ההרשמה התקבלה' : 'ההרשמה התקבלה בהצלחה'}</p>
                 <p className="text-sm text-slate-600">{doneMessage ?? 'ההרשמה נקלטה במערכת ה-CRM (הדגמת POC בלבד).'}</p>
               </div>
             ) : w.data.registrationMode === 'NOT_NEEDED' ? (
               <InlineAlert tone="blue">אין צורך בהרשמה מראש לפעילות זו.</InlineAlert>
+            ) : !w.data.registrationOpen && w.data.waitlistAvailable ? (
+              <div className="space-y-3">
+                <InlineAlert tone="amber">ההרשמה סגורה. אפשר להצטרף לרשימת ההמתנה.</InlineAlert>
+                {!waiting ? (
+                  <Button variant="primary" className="w-full" onClick={() => setWaiting(true)}>הצטרפות לרשימת ההמתנה</Button>
+                ) : (
+                  <>
+                    <Field label="מספר טלפון של חבר/ה"><Input ltr type="tel" autoFocus value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" /></Field>
+                    {w.data.questions.map((q) => (
+                      <QuestionInput key={q.id} q={q} value={answers[q.id]} error={qErrors[q.id]} onChange={(v) => { setAnswers({ ...answers, [q.id]: v }); setQErrors({ ...qErrors, [q.id]: '' }); }} />
+                    ))}
+                    {error && <InlineAlert tone="red">{error}</InlineAlert>}
+                    <Button variant="primary" className="w-full" disabled={phone.replace(/\D/g, '').length < 9} loading={joinWaitlist.isPending} onClick={() => joinWaitlist.mutate()}>הוספה לרשימת ההמתנה</Button>
+                  </>
+                )}
+              </div>
             ) : !w.data.registrationOpen ? (
               <InlineAlert tone="amber">לא ניתן להירשם כרגע: {w.data.closedReason}.</InlineAlert>
             ) : step === 'phone' ? (

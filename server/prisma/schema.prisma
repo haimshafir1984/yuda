@@ -45,6 +45,10 @@ model Member {
   familySuitable  Boolean          @default(false) // מתאים לערב הורים / לעזרה משפחתית
   parentLinks     ParentParticipant[]
   outreachMarks   OutreachMark[]
+  waitlistEntries WaitlistEntry[]
+  soonInterests   SoonInterest[]
+  proposalVotes   ProposalVote[]
+  ideas           MemberIdea[]
   @@index([phoneNormalized])
 }
 
@@ -97,6 +101,15 @@ model Workshop {
   linkedWorkshopId Int? // במפגש סיכום: ערב ההורים שאליו הוא מקושר
   parentLinks      ParentParticipant[]
   outreachMarks    OutreachMark[]
+  attendanceRequired  Boolean          @default(true) // האם מבצעים בדיקת נוכחות
+  hasAcceptance       Boolean          @default(false) // תהליך קבלה: הרשמה מהאתר ממתינה לאישור
+  acceptanceMessage   String?
+  waitlistEnabled     Boolean          @default(false) // רק כשההרשמה סגורה
+  morningReminderTime String? // ריק = ברירת המחדל מההגדרות
+  morningReminderText String? // ריק = נוסח התבנית
+  dayBeforeTime       String?
+  dayBeforeText       String?
+  waitlist            WaitlistEntry[]
 }
 
 model WorkshopSession {
@@ -110,6 +123,7 @@ model WorkshopSession {
   workshop   Workshop     @relation(fields: [workshopId], references: [id])
   attendance Attendance[]
   guestAttendance GuestAttendance[]
+  confirmations   AttendanceConfirmation[]
   @@index([workshopId, date])
 }
 
@@ -131,6 +145,8 @@ model Registration {
   approval     String? // ערב הורים מהאתר: PENDING | APPROVED | REJECTED. ריק = לא דורש אישור
   familyChoice String? // הבחירה בטופס: FATHER | MOTHER | BOTH | CONSULT
   guests       RegistrationGuest[]
+  token         String?                  @unique // לקישור אישור וביטול ההשתתפות
+  confirmations AttendanceConfirmation[]
   @@index([memberId])
   @@index([workshopId, status])
 }
@@ -1169,4 +1185,87 @@ model OutreachMark {
   member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@id([workshopId, memberId])
+}
+
+// אישור "אני אגיע" לפני מפגש, דרך קישור התזכורת. ביטול הוא ביטול ההרשמה עצמה
+model AttendanceConfirmation {
+  registrationId Int
+  sessionId      Int
+  createdAt      DateTime @default(now())
+
+  registration Registration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  session      WorkshopSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([registrationId, sessionId])
+}
+
+model WaitlistEntry {
+  id         Int      @id @default(autoincrement())
+  workshopId Int
+  memberId   Int
+  answers    String? // JSON של תשובות שאלות ההרשמה
+  createdAt  DateTime @default(now())
+
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+  member   Member   @relation(fields: [memberId], references: [id])
+
+  @@unique([workshopId, memberId])
+}
+
+// כרטיס סדנת "בקרוב"
+model SoonCard {
+  id          Int       @id @default(autoincrement())
+  name        String
+  line2       String?
+  line3       String?
+  published   Boolean   @default(false)
+  sentAt      DateTime? // אחרי שליחת ההודעה אי אפשר להוסיף מתעניינים
+  sentChannel String?
+  sentText    String?
+  createdAt   DateTime  @default(now())
+
+  interests SoonInterest[]
+}
+
+model SoonInterest {
+  cardId    Int
+  memberId  Int
+  createdAt DateTime @default(now())
+
+  card   SoonCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  member Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, memberId])
+}
+
+// "הצביעו והשפיעו"
+model Proposal {
+  id        Int      @id @default(autoincrement())
+  name      String
+  addedDate String // YYYY-MM-DD
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  votes ProposalVote[]
+}
+
+model ProposalVote {
+  proposalId Int
+  memberId   Int
+  createdAt  DateTime @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, memberId])
+  @@index([memberId, createdAt])
+}
+
+model MemberIdea {
+  id        Int      @id @default(autoincrement())
+  memberId  Int
+  text      String
+  createdAt DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 }
