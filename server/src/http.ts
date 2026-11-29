@@ -10,8 +10,9 @@ export const asyncHandler =
   };
 
 export const idParam = (req: Request, name = 'id'): number => {
-  const n = Number(req.params[name]);
-  if (!Number.isInteger(n) || n <= 0) throw new AppError(400, 'VALIDATION', 'מזהה לא תקין');
+  const raw = String(req.params[name] ?? '');
+  const n = /^[1-9]\d{0,14}$/.test(raw) ? Number(raw) : NaN; // לא Number() לבד: הוא מקבל גם 0x5 ו-1e1
+  if (!Number.isInteger(n)) throw new AppError(400, 'VALIDATION', 'מזהה לא תקין');
   return n;
 };
 

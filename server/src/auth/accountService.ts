@@ -96,7 +96,8 @@ export async function updateAccount(id: number, input: z.infer<typeof updateUser
   if (id === by.id) throw new AppError(409, 'SELF_CHANGE', 'אי אפשר לשנות את התפקיד או להשבית את המשתמש של עצמך');
   const roleChanges = input.role !== undefined && input.role !== user.role;
   if (roleChanges || input.active === false) await assertNotLastAdmin(user);
-  const updated = await prisma.appUser.update({ where: { id }, data: input });
+  // השבתה מבטלת גם קישור הפעלה פתוח, כדי שלא יחזור לעבוד אחרי הפעלה מחדש
+  const updated = await prisma.appUser.update({ where: { id }, data: { ...input, ...(input.active === false ? { inviteTokenHash: null, inviteExpiresAt: null } : {}) } });
   if (roleChanges || input.active === false) await revokeSessions(id);
   if (roleChanges) await logEvent('ROLE_CHANGED', by, `${user.name}: ${user.role} -> ${updated.role}`);
   if (input.active !== undefined && input.active !== user.active) await logEvent(input.active ? 'USER_ENABLED' : 'USER_DISABLED', by, user.name);

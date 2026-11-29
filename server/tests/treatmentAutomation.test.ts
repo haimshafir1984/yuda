@@ -12,11 +12,11 @@ const app = createApp();
 const api = () => request(app);
 let seq = 0;
 
-/** "עוד N ימים" בשעה 10:00 */
+/** "עוד N ימים" בסוף היום, כדי שתמיד יעברו ימים מלאים בלי תלות בשעת ההרצה */
 const later = (days: number) => {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  d.setHours(10, 0, 0, 0);
+  d.setHours(23, 59, 0, 0);
   return d;
 };
 const sent = (templateKey: string) => prisma.outboxMessage.count({ where: { templateKey } });

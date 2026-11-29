@@ -1,4 +1,5 @@
 import { prisma } from '../db';
+import { canSeeMessage, redactLinks } from './messageAccess';
 import { AppError, notFound } from '../errors';
 import { getProvider } from './provider';
 import { renderText, TemplateKey } from './templates';
@@ -101,11 +102,13 @@ export async function retryFailedMessages() {
 }
 
 export async function listOutbox(query: { status?: string; memberId?: number; limit?: number }) {
-  const rows = await prisma.outboxMessage.findMany({
+  const all = await prisma.outboxMessage.findMany({
     where: { ...(query.status && { status: query.status }), ...(query.memberId && { memberId: query.memberId }) },
     orderBy: { id: 'desc' },
-    take: Math.min(query.limit ?? 100, 500),
+    take: 2000,
   });
+  // הסינון לפי הרשאה קודם להגבלת הכמות
+  const rows = all.filter(canSeeMessage).slice(0, Math.min(query.limit ?? 100, 500));
   const members = await prisma.member.findMany({
     where: { id: { in: rows.map((r) => r.memberId).filter((x): x is number => x != null) } },
     select: { id: true, firstName: true, lastName: true },
@@ -118,8 +121,8 @@ export async function listOutbox(query: { status?: string; memberId?: number; li
     channel: r.channel,
     toAddress: r.toAddress,
     templateKey: r.templateKey,
-    subject: r.subject,
-    body: r.body,
+    subject: r.subject ? redactLinks(r.subject) : r.subject,
+    body: redactLinks(r.body),
     status: r.status,
     error: r.error,
     attempts: r.attempts,
@@ -130,10 +133,11 @@ export async function listOutbox(query: { status?: string; memberId?: number; li
 
 export async function resendMessage(id: number) {
   const m = await prisma.outboxMessage.findUnique({ where: { id } });
-  if (!m) throw notFound('ההודעה');
+  if (!m || !canSeeMessage(m)) throw notFound('ההודעה');
   if (m.status === 'SENT') throw new AppError(409, 'ALREADY_SENT', 'ההודעה כבר נשלחה');
   if (m.status === 'SKIPPED' || !m.toAddress) throw new AppError(409, 'NO_ADDRESS', 'אין כתובת לשליחה. יש להשלים את פרטי החבר');
-  return deliver(id);
+  const done = await deliver(id);
+  return done && { id: done.id, status: done.status, error: done.error, attempts: done.attempts };
 }
 
 export async function listTemplates() {

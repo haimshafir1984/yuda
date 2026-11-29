@@ -97,7 +97,8 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/complaints(\/|$)/, 'socialWork'],
   [/^\/messages\/(send|send-options)$/, 'members'],
   [/^\/members\/\d+\/service-requests$/, 'requests'],
-  [/^\/members(\/|$)/, 'members'],
+  // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
+  [/^\/members(\/reports\/inactive|\/\d+(\/(preferences|activity|session-attendance|exceptions|restrictions(\/\d+)?|status|removals(\/\d+\/return)?|staff-notes|intake))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
   [/^\/(soon|proposals|workshop-settings)(\/|$)/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
@@ -107,6 +108,15 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/messages(\/|$)/, 'settings'],
   [/^\/(users|access-log)(\/|$)/, 'settings'],
 ];
+
+/**
+ * הצורה היחידה שמתקבלת: קטעים באותיות קטנות, ומזהים בספרות רגילות.
+ * Express מתאים גם לוכסן בסוף, אותיות גדולות ומזהים כמו 0x5 או %35, ואילו כללי ההרשאה לא.
+ * בלי הבדיקה הזאת הבקשה הייתה מגיעה לפעולה עם כלל הרשאה אחר.
+ */
+const CANONICAL = /^(\/([a-z]+(-[a-z]+)*|[1-9]\d{0,14}))+$/;
+const CANONICAL_EXCEPTIONS = [/^\/treatment-feedback-templates\/(START|MID|END)$/];
+export const isCanonicalPath = (path: string) => CANONICAL.test(path) || CANONICAL_EXCEPTIONS.some((re) => re.test(path));
 
 export const areaOfPath = (path: string): Area | 'staff' | null => AREA_RULES.find(([re]) => re.test(path))?.[1] ?? null;
 

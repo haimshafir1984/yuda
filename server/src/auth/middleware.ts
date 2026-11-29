@@ -4,7 +4,7 @@ import { AppError } from '../errors';
 import { resolveSession } from './accountService';
 import { isReal } from './config';
 import { AuthUser, currentUser, runWithUser } from './context';
-import { AREA_LABEL, LEVEL, MATRIX, REQUEST_SCOPE, areaOfPath, isRole, requiredLevel } from './permissions';
+import { AREA_LABEL, LEVEL, MATRIX, REQUEST_SCOPE, areaOfPath, isCanonicalPath, isRole, requiredLevel } from './permissions';
 
 export const COOKIE_NAME = 'crm_user';
 export const SESSION_COOKIE = 'crm_session';
@@ -80,7 +80,7 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
     const user = currentUser();
     if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'יש להיכנס למערכת');
 
-    const area = areaOfPath(req.path);
+    const area = isCanonicalPath(req.path) ? areaOfPath(req.path) : null;
     if (area === null) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
     if (area === 'staff') return next();
 
@@ -100,6 +100,8 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
         if (req.body?.type !== scope) throw new AppError(403, 'FORBIDDEN', 'אפשר לפתוח רק פניות מהקטגוריה שלך');
       } else {
         const type = await requestType(req.path);
+        // נתיב של פנייה מסוימת שלא נמצאה נחסם, ולא עובר
+        if (/^\/service-requests\/\d+/.test(req.path) && !type) throw new AppError(404, 'NOT_FOUND', 'הפנייה לא נמצאה');
         if (type && type !== scope) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפנייה מקטגוריה זו');
       }
     }
@@ -114,8 +116,8 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
         const workshopId = await workshopOfPath(req.path);
         if (workshopId !== null) {
           const w = await prisma.workshop.findUnique({ where: { id: workshopId }, select: { coordinatorId: true } });
-          if (w && w.coordinatorId !== user.id) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפעילות זו');
-        } else if (req.method !== 'GET') throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפעולה זו');
+          if (!w || w.coordinatorId !== user.id) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפעילות זו');
+        } else if (req.method !== 'GET' || /^\/(workshops|sessions|questions|registrations)\/\d+/.test(req.path)) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לפעולה זו');
       }
       if (area === 'members' && !(req.method === 'GET' && /^\/members(\/\d+)?$/.test(req.path)))
         throw new AppError(403, 'FORBIDDEN', 'אפשר לצפות רק בשם ובטלפון של החברים');

@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { currentActorName, currentUser } from '../auth/context';
-import { REQUEST_SCOPE } from '../auth/permissions';
+import { Area, LEVEL, MATRIX, REQUEST_SCOPE } from '../auth/permissions';
 import { pickAssignee } from '../auth/users';
 import { AppError, notFound } from '../errors';
 import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
@@ -187,8 +187,15 @@ export async function openSocialWork(id: number, input: z.infer<typeof openFromR
   return createProcess({ ...input, memberId: r.memberId, requestId: id });
 }
 
+/** פנייה לא פותחת דלת לאזור אחר: מידע מקושר מוצג רק למי שיש לו גישה לאזור שלו */
+const canView = (area: Area) => {
+  const u = currentUser();
+  return !!u && MATRIX[u.role][area] >= LEVEL.VIEW;
+};
+
 /** קישור לתהליך שפ"ח קיים של אותו חבר. השפ"ח עצמו אינו משתנה ואינו נוצר כאן */
 export async function linkTreatment(id: number, treatmentId: number) {
+  if (!canView('treatments')) throw new AppError(403, 'FORBIDDEN', 'קישור לתהליך שפ"ח מחייב הרשאה לאזור השפ"ח');
   await prisma.$transaction(async (tx) => {
     const r = await load(id, tx);
     const t = await tx.psychologicalTreatment.findUnique({ where: { id: treatmentId } });
@@ -212,8 +219,8 @@ export async function listRequestEvents(id: number) {
 export async function getRelated(id: number) {
   await load(id);
   const [socialProcesses, links] = await Promise.all([
-    listProcesses({ requestId: id, sort: 'startDate', order: 'desc' }),
-    prisma.serviceRequestTreatment.findMany({ where: { requestId: id }, orderBy: { id: 'asc' } }),
+    canView('socialWork') ? listProcesses({ requestId: id, sort: 'startDate', order: 'desc' }) : Promise.resolve([]),
+    canView('treatments') ? prisma.serviceRequestTreatment.findMany({ where: { requestId: id }, orderBy: { id: 'asc' } }) : Promise.resolve([]),
   ]);
   const treatments = await Promise.all(links.map((l) => getTreatment(l.treatmentId)));
   return { socialProcesses, treatments };
