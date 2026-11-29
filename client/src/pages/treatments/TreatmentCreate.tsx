@@ -17,11 +17,12 @@ export default function TreatmentCreate() {
   const [params] = useSearchParams();
   const presetId = Number(params.get('memberId')) || null;
   const requestId = Number(params.get('requestId')) || null;
+  const presetIntake = params.get('intakeId') ?? '';
   const [step, setStep] = useState(0);
   const [member, setMember] = useState<{ id: number; name: string } | null>(null);
   const [search, setSearch] = useState('');
   const dq = useDebounced(search);
-  const [v, setV] = useState({ approvedSessions: '30', copay: '', socialWorker: '', approval: false, track: 'PRIVATE' as Track, therapistId: '' });
+  const [v, setV] = useState({ approvedSessions: '30', copay: '', socialWorker: '', approval: false, track: 'PRIVATE' as Track, therapistId: '', intakeId: presetIntake, smatReferralDate: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -38,6 +39,11 @@ export default function TreatmentCreate() {
   const results = useQuery({ queryKey: ['members', 'treatment-picker', dq], queryFn: () => api.get<Paged<MemberRow>>('/members', { q: dq, pageSize: 6 }), enabled: !member });
   const meta = useQuery({ queryKey: ['treatment-meta'], queryFn: () => api.get<{ socialWorkers: string[] }>('/treatment-meta') });
   const therapists = useTherapists(true);
+  const intakes = useQuery({
+    queryKey: ['treatment-intakes', 'for', member?.id],
+    queryFn: () => api.get<{ items: { id: number; date: string; socialWorker: string }[] }>('/treatment-intakes', { memberId: member!.id, status: 'PENDING' }),
+    enabled: !!member,
+  });
 
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => { setV((p) => ({ ...p, [k]: val })); setErrors((p) => ({ ...p, [k]: '' })); setServerError(null); };
   const therapistOptions = (therapists.data ?? []).filter((t) => t.type === v.track);
@@ -47,10 +53,11 @@ export default function TreatmentCreate() {
     () => api.post<Treatment>('/treatments', {
       memberId: member!.id, approvedSessions: Number(v.approvedSessions), copayPerSession: Number(v.copay), socialWorker: v.socialWorker,
       yehudaApproval: v.approval, track: v.track, therapistId: v.therapistId ? Number(v.therapistId) : null,
+      intakeId: v.intakeId ? Number(v.intakeId) : null, smatReferralDate: v.track === 'SMAT' ? v.smatReferralDate || null : null,
     }),
     {
       success: 'תהליך השפ״ח נפתח',
-      silentCodes: ['OPEN_TREATMENT_EXISTS', 'APPROVAL_REQUIRED', 'VALIDATION', 'TRACK_MISMATCH', 'THERAPIST_INACTIVE'],
+      silentCodes: ['INTAKE_NOT_AVAILABLE', 'OPEN_TREATMENT_EXISTS', 'APPROVAL_REQUIRED', 'VALIDATION', 'TRACK_MISMATCH', 'THERAPIST_INACTIVE'],
       onSuccess: async (t) => {
         // פנייה שממנה נפתח התהליך: הקישור נשמר רק לאחר שהשפ"ח נוצר בכללי הפתיחה הרגילים
         if (requestId) await api.post(`/service-requests/${requestId}/link-treatment`, { treatmentId: t.id }).catch(() => undefined);
@@ -120,9 +127,13 @@ export default function TreatmentCreate() {
                   {(meta.data?.socialWorkers ?? []).map((w) => <option key={w} value={w}>{w}</option>)}
                 </Select>
               </Field>
-              <Field label="קישור לכרטיס אינטייק" hint="יתווסף כשמודול האינטייק ייבנה" className="sm:col-span-2 lg:col-span-3">
-                <Input disabled placeholder="בפיתוח עתידי" />
+              <Field label="כרטיס אינטייק" hint="אינטייקים של החבר שממתינים לאישור שפ״ח. לא חובה" className="sm:col-span-2 lg:col-span-3">
+                <Select value={v.intakeId} disabled={!member} onChange={(e) => set('intakeId', e.target.value)}>
+                  <option value="">בלי אינטייק</option>
+                  {(intakes.data?.items ?? []).map((i) => <option key={i.id} value={i.id}>אינטייק מ-{i.date.split('-').reverse().join('/')} · {i.socialWorker}</option>)}
+                </Select>
               </Field>
+              {v.track === 'SMAT' && <Field label="תאריך פנייה לסמט"><Input type="date" value={v.smatReferralDate} onChange={(e) => set('smatReferralDate', e.target.value)} /></Field>}
             </div>
             <div>
               <Checkbox label="יש אישור מיהודה (חובה לפתיחת תהליך)" checked={v.approval} onChange={(c) => set('approval', c)} />

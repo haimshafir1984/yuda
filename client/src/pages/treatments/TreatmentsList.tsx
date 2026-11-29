@@ -61,6 +61,8 @@ export default function TreatmentsList() {
         breadcrumbs={[{ label: 'שפ״ח' }]}
         actions={
           <>
+            <Button onClick={() => nav('/treatments/intakes')}>אינטייק</Button>
+            <Button onClick={() => nav('/treatments/reports')}>דוחות מטפלים</Button>
             <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/treatments/new')}>
               <Plus className="size-4" aria-hidden /> פתיחת תהליך שפ״ח חדש
             </Button>

@@ -4,3 +4,5 @@ dist
 *.db-journal
 .env.test
 prisma/backups
+# קבצים שהועלו (מידע אישי)
+uploads/

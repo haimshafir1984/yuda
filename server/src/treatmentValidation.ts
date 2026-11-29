@@ -27,6 +27,8 @@ export const treatmentCreateSchema = z.object({
   track: z.enum(TRACKS, { required_error: 'יש לבחור מסלול' }),
   therapistId: z.number().int().nullable().optional(),
   intakeRef: optStr(300),
+  intakeId: z.number().int().positive().nullish(),
+  smatReferralDate: optDate,
 });
 
 export const treatmentUpdateSchema = z.object({

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as pub from '../services/publicService';
 import * as rsvp from '../services/rsvpService';
+import * as therapistReport from '../services/therapistReportService';
+import { fileName, rawFile } from './treatmentExtras';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
 import { z } from 'zod';
@@ -65,3 +67,8 @@ publicRouter.post('/vote/idea', asyncHandler(async (req, res) => {
   const { text } = z.object({ text: z.string().trim().min(1, 'יש לכתוב את הרעיון').max(2000) }).parse(req.body);
   res.status(201).json(await vote.addIdea(await memberByPhone(req.body), text));
 }));
+
+// ----- דוח מטפל חודשי בקישור אישי -----
+publicRouter.get('/therapist-report/:token', asyncHandler(async (req, res) => res.json(await therapistReport.publicForm(String(req.params.token)))));
+publicRouter.post('/therapist-report/:token/files', rawFile, asyncHandler(async (req, res) => res.status(201).json(await therapistReport.publicUpload(String(req.params.token), req.body, fileName(req.query.name)))));
+publicRouter.post('/therapist-report/:token', asyncHandler(async (req, res) => res.status(201).json(await therapistReport.publicSubmit(String(req.params.token), therapistReport.submitSchema.parse(req.body)))));

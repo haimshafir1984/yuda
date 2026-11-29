@@ -1,9 +1,10 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db';
+import { saveFile } from '../files/fileStore';
 import { currentActorName } from '../auth/context';
 import { AppError, notFound } from '../errors';
-import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
+import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import {
   FINISH_REASONS, FREEZE_REASONS, MEETING_SUBJECTS, PAUSE_REASONS,
   assignSchema, changeTherapistSchema, exceptionSchema, extensionSchema, finishSchema, freezeSchema, noteSchema,
@@ -169,8 +170,13 @@ export async function createTreatment(input: z.infer<typeof treatmentCreateSchem
         memberId: member.id, socialWorker: input.socialWorker, track: input.track, currentTherapistId: therapist?.id ?? null,
         status, approvedSessions: input.approvedSessions, sessionCost: therapist?.pricePerSession ?? null,
         copayPerSession: input.copayPerSession, yehudaApproval: true, intakeRef: input.intakeRef ?? null, startDate: parseDateOnly(todayDateOnly()),
+        smatReferralDate: input.track === 'SMAT' ? input.smatReferralDate ?? null : null,
       },
     });
+    if (input.intakeId) {
+      const { count } = await tx.treatmentIntake.updateMany({ where: { id: input.intakeId, memberId: member.id, status: 'PENDING' }, data: { status: 'CONNECTED', treatmentId: t.id } });
+      if (!count) throw new AppError(422, 'INTAKE_NOT_AVAILABLE', 'האינטייק שנבחר אינו של החבר הזה, או שאינו ממתין לאישור');
+    }
     await tx.treatmentStatusHistory.create({ data: { treatmentId: t.id, fromStatus: null, toStatus: status, reason: 'פתיחת תהליך', source: 'MANUAL' } });
     await addEvent(tx, t.id, 'OPENED', 'נפתח תהליך שפ"ח', { actor: input.socialWorker });
     if (therapist) {
@@ -243,6 +249,25 @@ export async function signDemo(id: number) {
     if (t.status !== 'PENDING_CONTRACT') throw new AppError(409, 'INVALID_STATUS', 'ניתן לסמן חוזה כחתום רק בסטטוס "ממתין לחתימת מטופל על חוזה"');
     await changeStatus(tx, id, t.status, 'ACTIVE', 'MANUAL', 'סומן ידנית כחתום לצורך הדגמה (לא נחתם מסמך בפועל)');
     await addEvent(tx, id, 'ACTIVATED', 'הטיפול הופעל. החוזה סומן כחתום ידנית לצורך הדגמה', { details: 'פעולה ידנית. לא קיים מסמך חתום' });
+  });
+  return getTreatment(id);
+}
+
+/**
+ * החוזה החתום מתקבל: נשמר בכרטיס והטיפול עובר לפעיל. במסלול סמט החתימה קודמת לשיוך מטפל.
+ * שבוע אחר כך נפתחת לעו"סית משימה לשיחת מעקב.
+ */
+export async function activateWithSignedContract(id: number, data: unknown, name: string) {
+  const current = await loadTreatment(id);
+  const signable = (t: { status: string; track: string }) => t.status === 'PENDING_CONTRACT' || (t.track === 'SMAT' && t.status === 'PENDING_THERAPIST');
+  if (!signable(current)) throw new AppError(409, 'INVALID_STATUS', 'הכרטיס אינו ממתין לחתימת המטופל על חוזה');
+  const file = await saveFile({ data, name, category: 'SIGNED_CONTRACT', treatmentId: id, uploadedBy: currentActorName() });
+  await prisma.$transaction(async (tx) => {
+    const t = await loadTreatment(id, tx);
+    if (!signable(t)) throw new AppError(409, 'INVALID_STATUS', 'הכרטיס כבר הופעל');
+    await changeStatus(tx, id, t.status, 'ACTIVE', 'AUTO', 'התקבל חוזה חתום');
+    await addEvent(tx, id, 'ACTIVATED', 'התקבל חוזה חתום והטיפול הופעל', { details: `קובץ: ${file.name}` });
+    await tx.treatmentTask.create({ data: { treatmentId: id, title: 'שיחת מעקב אחרי פגישה ראשונה: להתקשר או לשלוח הודעה למטופל', dueDate: parseDateOnly(addDays(todayDateOnly(), 7)) } });
   });
   return getTreatment(id);
 }

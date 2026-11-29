@@ -1,0 +1,59 @@
+import express, { Router } from 'express';
+import { z } from 'zod';
+import { currentActorName } from '../auth/context';
+import { prisma } from '../db';
+import { AppError, notFound } from '../errors';
+import { MAX_FILE_BYTES, fileDto, readFile, saveFile } from '../files/fileStore';
+import { asyncHandler, idParam } from '../http';
+import * as intake from '../services/treatmentIntakeService';
+import * as reports from '../services/therapistReportService';
+import { activateWithSignedContract } from '../services/treatmentService';
+
+/** העלאה: גוף הבקשה הוא הקובץ עצמו (application/octet-stream), והשם בפרמטר name */
+export const rawFile = express.raw({ type: 'application/octet-stream', limit: MAX_FILE_BYTES });
+export const fileName = (v: unknown) => (typeof v === 'string' ? v : '');
+
+export const treatmentExtrasRouter = Router();
+const r = treatmentExtrasRouter;
+
+// ----- אינטייק -----
+r.get('/treatment-intakes', asyncHandler(async (rq, res) => res.json({ meta: intake.intakeMeta, items: await intake.listIntakes({ memberId: Number(rq.query.memberId) || undefined, status: typeof rq.query.status === 'string' && rq.query.status ? rq.query.status : undefined }) })));
+r.post('/treatment-intakes', asyncHandler(async (rq, res) => res.status(201).json(await intake.createIntake(intake.intakeSchema.parse(rq.body)))));
+r.get('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json({ meta: intake.intakeMeta, intake: await intake.getIntake(idParam(rq)) })));
+r.put('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json(await intake.updateIntake(idParam(rq), intake.intakeSchema.parse(rq.body)))));
+r.post('/treatment-intakes/:id/status', asyncHandler(async (rq, res) => res.json(await intake.setIntakeStatus(idParam(rq), intake.intakeStatusSchema.parse(rq.body).status))));
+r.post('/treatment-intakes/:id/waiver', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await intake.addWaiver(idParam(rq), rq.body, fileName(rq.query.name)))));
+
+// ----- קבצים של כרטיס שפ"ח -----
+const treatmentOrFail = async (id: number) => {
+  const t = await prisma.psychologicalTreatment.findUnique({ where: { id } });
+  if (!t) throw notFound('תהליך השפ"ח');
+  return t;
+};
+r.get('/treatments/:id/files', asyncHandler(async (rq, res) => {
+  await treatmentOrFail(idParam(rq));
+  const rows = await prisma.fileAsset.findMany({ where: { OR: [{ treatmentId: idParam(rq) }, { intake: { treatmentId: idParam(rq) } }] }, orderBy: { id: 'asc' } });
+  res.json(rows.map(fileDto));
+}));
+r.post('/treatments/:id/files', rawFile, asyncHandler(async (rq, res) => {
+  await treatmentOrFail(idParam(rq));
+  const category = z.enum(['SIGNED_CONTRACT', 'SOCIAL_REPORT']).safeParse(rq.query.category);
+  if (!category.success) throw new AppError(400, 'VALIDATION', 'סוג קובץ לא תקין');
+  res.status(201).json(await saveFile({ data: rq.body, name: fileName(rq.query.name), category: category.data, treatmentId: idParam(rq), uploadedBy: currentActorName() }));
+}));
+/** העלאת החוזה החתום מפעילה את הטיפול */
+r.post('/treatments/:id/signed-contract', rawFile, asyncHandler(async (rq, res) => res.json(await activateWithSignedContract(idParam(rq), rq.body, fileName(rq.query.name)))));
+
+r.get('/files/:id/download', asyncHandler(async (rq, res) => {
+  const f = await readFile(idParam(rq));
+  res.set({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+  res.send(f.content);
+}));
+
+// ----- דוחות מטפלים -----
+r.get('/therapist-reports', asyncHandler(async (_rq, res) => res.json(await reports.listRequests())));
+r.post('/therapist-reports/send', asyncHandler(async (rq, res) => {
+  const body = z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12) }).parse(rq.body);
+  res.json(await reports.sendMonthlyRequests(body.year, body.month));
+}));
+r.put('/therapist-reports/smat-contact', asyncHandler(async (rq, res) => res.json(await reports.setSmatContact(reports.smatContactSchema.parse(rq.body)))));

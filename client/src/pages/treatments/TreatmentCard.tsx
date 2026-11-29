@@ -9,11 +9,15 @@ import { Badge, Button, Dialog, ErrorBlock, InlineAlert, PageHeader, Spinner, Ta
 import { api } from '../../lib/api';
 import { trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import type { Treatment } from '../../lib/types';
+import { UploadButton } from '../../components/FileUpload';
+import { useQueryClient } from '@tanstack/react-query';
+import TreatmentDocsTab from './TreatmentDocsTab';
 import { ActionsTab, BasicTab, FeedbackTab, MoreTab, SocialReportsTab, TimelineTab } from './TreatmentTabs';
 
 export default function TreatmentCard() {
   const id = Number(useParams().id);
   const nav = useNavigate();
+  const qc = useQueryClient();
   const [tab, setTab] = useState('basic');
   const [editing, setEditing] = useState(false);
   const [signing, setSigning] = useState(false);
@@ -30,6 +34,7 @@ export default function TreatmentCard() {
     { value: 'social', label: 'דוחות עו״סית' },
     { value: 'feedback', label: 'משובים', future: true },
     { value: 'actions', label: 'פעולות במהלך שפ״ח' },
+    { value: 'docs', label: 'מסמכים' },
     { value: 'more', label: 'פרטים נוספים' },
   ];
 
@@ -57,7 +62,12 @@ export default function TreatmentCard() {
         }
       />
       {t.status === 'PENDING_THERAPIST' && <div className="mb-4"><InlineAlert tone="amber">התהליך ממתין להתאמת מטפל. ניתן לשייך מטפל בטאב "פעולות במהלך שפ״ח".</InlineAlert></div>}
-      {t.status === 'PENDING_CONTRACT' && <div className="mb-4"><InlineAlert tone="amber">התהליך ממתין לחתימת מטופל על חוזה. במערכת זו אין חתימה דיגיטלית, ולכן ניתן לסמן חתימה ידנית לצורך הדגמה.</InlineAlert></div>}
+      {(t.status === 'PENDING_CONTRACT' || (t.track === 'SMAT' && t.status === 'PENDING_THERAPIST')) && (
+        <div className="mb-4 space-y-2">
+          <InlineAlert tone="amber">ממתין לחוזה חתום מהמטופל. אין עדיין חתימה דיגיטלית: מחתימים מחוץ למערכת, ומעלים כאן את החוזה החתום. ההעלאה מפעילה את הטיפול.</InlineAlert>
+          <UploadButton path={`/treatments/${t.id}/signed-contract`} label="העלאת חוזה חתום" disabled={readOnly} onDone={() => void qc.invalidateQueries()} />
+        </div>
+      )}
       {t.status === 'PENDING_EXTENSION_SIGNATURE' && <div className="mb-4"><InlineAlert tone="amber">מכסת הפגישות המאושרת מוצתה, וממתינה הארכה לחתימת המטופל. בטאב "פעולות במהלך שפ״ח" ניתן לסמן את חוזה ההארכה כחתום (הדגמה).</InlineAlert></div>}
       <>
         <ReadOnlyBanner />
@@ -68,6 +78,7 @@ export default function TreatmentCard() {
         <TabsContent value="social"><SocialReportsTab t={t} /></TabsContent>
         <TabsContent value="feedback"><FeedbackTab /></TabsContent>
         <TabsContent value="actions"><ActionsTab t={t} /></TabsContent>
+        <TabsContent value="docs"><TreatmentDocsTab treatmentId={t.id} memberId={t.memberId} /></TabsContent>
         <TabsContent value="more"><MoreTab t={t} /></TabsContent>
       </Tabs>
       </>

@@ -49,6 +49,7 @@ model Member {
   soonInterests   SoonInterest[]
   proposalVotes   ProposalVote[]
   ideas           MemberIdea[]
+  treatmentIntakes TreatmentIntake[]
   @@index([phoneNormalized])
 }
 
@@ -268,7 +269,9 @@ model PsychologicalTreatment {
   interventions    SocialWorkIntervention[]
   meetings         TreatmentMeeting[]
   tasks            TreatmentTask[]
-
+  smatReferralDate String? // תאריך הפנייה לסמט
+  intakes          TreatmentIntake[]
+  files            FileAsset[]
   @@index([memberId])
   @@index([status])
 }
@@ -293,7 +296,9 @@ model TreatmentMonthlyReport {
 
   treatment PsychologicalTreatment @relation(fields: [treatmentId], references: [id])
   therapist Therapist              @relation(fields: [therapistId], references: [id])
-
+  paymentRequestFileId Int? // דרישת התשלום שצירף המטפל
+  reportedTherapistName String? // בדוח סמט: שם המטפל כפי שמילא איש הקשר
+  requestId             Int? // הגיע מקישור הדוח למטפל
   @@unique([treatmentId, therapistId, year, month])
 }
 
@@ -1268,4 +1273,71 @@ model MemberIdea {
   createdAt DateTime @default(now())
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+// אינטייק לשפ"ח
+model TreatmentIntake {
+  id                Int      @id @default(autoincrement())
+  memberId          Int
+  socialWorker      String
+  date              String // YYYY-MM-DD
+  format            String // FACE | ZOOM
+  familyBackground  String?
+  physicalHealth    String?
+  mentalHealth      String?
+  therapyHistory    String?
+  sexualAbuse       String?
+  selfHarm          String?
+  activeAddiction   String?
+  referralReason    String?
+  niDisability      Boolean?
+  rehabBasket       Boolean?
+  hmo               String?
+  therapistRequests String?
+  notes             String?
+  status            String   @default("PENDING") // PENDING | CONNECTED | NOT_APPROVED
+  treatmentId       Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  member    Member                  @relation(fields: [memberId], references: [id])
+  treatment PsychologicalTreatment? @relation(fields: [treatmentId], references: [id])
+  files     FileAsset[]
+
+  @@index([memberId])
+}
+
+// קובץ שהועלה. התוכן נשמר בדיסק מחוץ לאתר, בשם אקראי
+model FileAsset {
+  id           Int      @id @default(autoincrement())
+  category     String // INTAKE_WAIVER | SIGNED_CONTRACT | SOCIAL_REPORT | PAYMENT_REQUEST
+  originalName String
+  mime         String
+  size         Int
+  storedName   String   @unique
+  treatmentId  Int?
+  intakeId     Int?
+  requestId    Int? // קובץ שהעלה מטפל דרך קישור הדוח
+  uploadedBy   String?
+  createdAt    DateTime @default(now())
+
+  treatment PsychologicalTreatment? @relation(fields: [treatmentId], references: [id])
+  intake    TreatmentIntake?        @relation(fields: [intakeId], references: [id])
+
+  @@index([treatmentId])
+  @@index([intakeId])
+}
+
+// בקשה לדוח חודשי שנשלחה למטפל (או לאיש הקשר של סמט)
+model TherapistReportRequest {
+  id          Int       @id @default(autoincrement())
+  key         String    @unique // PRIVATE:<therapistId>:YYYY-MM או SMAT:YYYY-MM
+  kind        String // PRIVATE | SMAT
+  therapistId Int?
+  year        Int
+  month       Int
+  token       String    @unique
+  sentTo      String?
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
 }

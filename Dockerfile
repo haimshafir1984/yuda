@@ -22,6 +22,7 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     SERVER_PORT=3001 \
     DATABASE_URL=file:/data/crm.db \
+    UPLOADS_DIR=/data/uploads \
     SEED_DEMO=1
 
 VOLUME ["/data"]

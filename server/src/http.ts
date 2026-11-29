@@ -30,6 +30,9 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
     return res.status(409).json({ error: { code: 'CONFLICT', message: 'הפעולה מתנגשת עם נתון קיים' } });
   }
+  if (err && typeof err === 'object' && (err as { type?: string }).type === 'entity.too.large') {
+    return res.status(413).json({ error: { code: 'FILE_TOO_LARGE', message: 'הקובץ או הבקשה גדולים מדי' } });
+  }
   if (err instanceof SyntaxError && 'body' in err) {
     return res.status(400).json({ error: { code: 'BAD_JSON', message: 'בקשה לא תקינה' } });
   }

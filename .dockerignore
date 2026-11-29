@@ -8,3 +8,4 @@ server/prisma/backups
 .claude
 docs
 *.log
+**/uploads
