@@ -272,6 +272,10 @@ model PsychologicalTreatment {
   smatReferralDate String? // תאריך הפנייה לסמט
   intakes          TreatmentIntake[]
   files            FileAsset[]
+  tenLeftSentAt  DateTime?
+  smatReminderAt DateTime? // תזכורת שבועית לעדכן את מטפל סמט
+  checkInDate    String? // מתי להציע לעו"סית שיחת חתך עם המטפל
+  feedbacks      TreatmentFeedback[]
   @@index([memberId])
   @@index([status])
 }
@@ -299,6 +303,10 @@ model TreatmentMonthlyReport {
   paymentRequestFileId Int? // דרישת התשלום שצירף המטפל
   reportedTherapistName String? // בדוח סמט: שם המטפל כפי שמילא איש הקשר
   requestId             Int? // הגיע מקישור הדוח למטפל
+  accountingAt        DateTime? // הועבר להנהלת חשבונות באישור הדוח
+  copayDemandSentAt   DateTime?
+  copayLastReminderAt DateTime?
+  copayOverdueAt      DateTime? // 30 יום בלי תשלום
   @@unique([treatmentId, therapistId, year, month])
 }
 
@@ -1340,4 +1348,28 @@ model TherapistReportRequest {
   sentTo      String?
   submittedAt DateTime?
   createdAt   DateTime  @default(now())
+}
+
+// שאלות משוב המטופל. את השאלות מגדירה העו"סית הראשית
+model TreatmentFeedbackTemplate {
+  kind      String   @id // START | MID | END
+  questions String // JSON
+  updatedAt DateTime @updatedAt
+}
+
+model TreatmentFeedback {
+  id             Int       @id @default(autoincrement())
+  treatmentId    Int
+  kind           String
+  token          String    @unique
+  questions      String // צילום השאלות בזמן השליחה
+  answers        String?
+  sentAt         DateTime  @default(now())
+  lastReminderAt DateTime?
+  overdueAt      DateTime?
+  submittedAt    DateTime?
+
+  treatment PsychologicalTreatment @relation(fields: [treatmentId], references: [id])
+
+  @@unique([treatmentId, kind])
 }

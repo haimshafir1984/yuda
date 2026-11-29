@@ -22,6 +22,28 @@ const withLine = (body: string, line?: string) => {
   return body.includes(link) ? body : `${body}\n${line}`;
 };
 
+/** שליחה לאיש קשר שאינו חבר (מטפל): מייל אם יש, אחרת SMS. מחזיר את הכתובת, או null אם אין לאן */
+export async function sendToContact(
+  to: { name: string; email: string | null; phone: string | null },
+  templateKey: TemplateKey,
+  vars: Record<string, string | number | null | undefined>,
+  related?: { type: string; id: number },
+) {
+  const tpl = await prisma.messageTemplate.findUnique({ where: { key: templateKey } });
+  if (!tpl || !tpl.active) return null;
+  const channel = to.email ? 'EMAIL' : 'SMS';
+  const address = to.email || to.phone || null;
+  const all = { שם: to.name, ...vars };
+  const row = await prisma.outboxMessage.create({
+    data: {
+      channel, toAddress: address, templateKey: tpl.key, subject: tpl.subject ? renderText(tpl.subject, all) : null, body: renderText(tpl.body, all),
+      status: address ? 'QUEUED' : 'SKIPPED', error: address ? null : 'אין מייל או טלפון לשליחה', relatedType: related?.type, relatedId: related?.id,
+    },
+  });
+  if (address) await deliver(row.id);
+  return address;
+}
+
 /** ניסיון שליחה אחד להודעה בתור. הכישלון נשמר ולא נזרק */
 export async function deliver(id: number) {
   const msg = await prisma.outboxMessage.findUnique({ where: { id } });

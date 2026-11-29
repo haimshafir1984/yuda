@@ -8,9 +8,8 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { saveFile } from '../files/fileStore';
 import { parseDateOnly, todayDateOnly } from '../lib/dates';
-import { deliver } from '../messaging/messageService';
+import { sendToContact } from '../messaging/messageService';
 import { registerTickHook } from '../messaging/scheduler';
-import { renderText } from '../messaging/templates';
 
 /** טיפולים שמדווחים עליהם */
 const REPORTABLE = ['ACTIVE', 'ACTIVE_EXTENSION', 'PENDING_EXTENSION_SIGNATURE'];
@@ -46,21 +45,8 @@ export async function setSmatContact(input: SmatContact) {
 const link = (token: string) => `${(process.env.PUBLIC_BASE_URL ?? '').replace(/\/$/, '')}/therapist-report/${token}`;
 
 async function sendRequest(requestId: number, to: { name: string; email: string | null; phone: string | null }, vars: Record<string, string>) {
-  const channel = to.email ? 'EMAIL' : 'SMS';
-  const address = to.email || to.phone || null;
-  const tpl = await prisma.messageTemplate.findUnique({ where: { key: 'therapist.report.request' } });
-  if (!tpl?.active) return null;
-  const all = { שם: to.name, ...vars };
-  const row = await prisma.outboxMessage.create({
-    data: {
-      channel, toAddress: address, templateKey: tpl.key, subject: tpl.subject ? renderText(tpl.subject, all) : null, body: renderText(tpl.body, all),
-      status: address ? 'QUEUED' : 'SKIPPED', error: address ? null : 'אין מייל או טלפון לשליחה', relatedType: 'THERAPIST_REPORT', relatedId: requestId,
-    },
-  });
-  if (address) {
-    await deliver(row.id);
-    await prisma.therapistReportRequest.update({ where: { id: requestId }, data: { sentTo: address } });
-  }
+  const address = await sendToContact(to, 'therapist.report.request', vars, { type: 'THERAPIST_REPORT', id: requestId });
+  if (address) await prisma.therapistReportRequest.update({ where: { id: requestId }, data: { sentTo: address } });
   return address;
 }
 

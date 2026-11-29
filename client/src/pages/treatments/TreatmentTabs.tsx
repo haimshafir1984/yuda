@@ -340,25 +340,6 @@ export function SocialReportsTab({ t }: { t: Treatment }) {
 
 // ======================= טאב 4: משובים (תצוגה בלבד) =======================
 
-export function FeedbackTab() {
-  const rows = [
-    { id: 1, name: 'משוב התחלה', when: 'לאחר 5 פגישות' },
-    { id: 2, name: 'משוב אמצע', when: 'לאחר 25 פגישות' },
-    { id: 3, name: 'משוב סיום', when: 'בסיום הטיפול' },
-  ];
-  const columns: Column<(typeof rows)[number]>[] = [
-    { key: 'n', header: 'סוג משוב', cell: (r) => <span className="font-medium">{r.name}</span> },
-    { key: 'w', header: 'מועד', cell: (r) => r.when },
-    { key: 's', header: 'סטטוס', cell: () => <Badge>הפעלה בשלב הבא</Badge> },
-  ];
-  return (
-    <Card>
-      <DataTable caption="משובים" columns={columns} rows={rows} rowKey={(r) => r.id} />
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">מילוי משובים, שליחת טפסים ותזכורות יופעלו בשלב הבא. לא נשלח כאן שום משוב.</p>
-    </Card>
-  );
-}
-
 // ======================= טאב 5: פעולות =======================
 
 function Row({ children }: { children: ReactNode }) { return <div className="space-y-4">{children}</div>; }

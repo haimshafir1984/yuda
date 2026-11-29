@@ -3,6 +3,7 @@ import { asyncHandler, idParam } from '../http';
 import * as pub from '../services/publicService';
 import * as rsvp from '../services/rsvpService';
 import * as therapistReport from '../services/therapistReportService';
+import * as treatmentFeedback from '../services/treatmentFeedbackService';
 import { fileName, rawFile } from './treatmentExtras';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
@@ -72,3 +73,7 @@ publicRouter.post('/vote/idea', asyncHandler(async (req, res) => {
 publicRouter.get('/therapist-report/:token', asyncHandler(async (req, res) => res.json(await therapistReport.publicForm(String(req.params.token)))));
 publicRouter.post('/therapist-report/:token/files', rawFile, asyncHandler(async (req, res) => res.status(201).json(await therapistReport.publicUpload(String(req.params.token), req.body, fileName(req.query.name)))));
 publicRouter.post('/therapist-report/:token', asyncHandler(async (req, res) => res.status(201).json(await therapistReport.publicSubmit(String(req.params.token), therapistReport.submitSchema.parse(req.body)))));
+
+// ----- משוב מטופל בשפ"ח, בקישור אישי -----
+publicRouter.get('/treatment-feedback/:token', asyncHandler(async (req, res) => res.json(await treatmentFeedback.publicFeedback(String(req.params.token)))));
+publicRouter.post('/treatment-feedback/:token', asyncHandler(async (req, res) => res.status(201).json(await treatmentFeedback.submitFeedback(String(req.params.token), treatmentFeedback.answerSchema.parse(req.body).answers))));

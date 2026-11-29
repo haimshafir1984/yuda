@@ -40,6 +40,8 @@ import TreatmentCard from './pages/treatments/TreatmentCard';
 import TherapistReportsPage from './pages/treatments/TherapistReportsPage';
 import { IntakeCard, IntakeList } from './pages/treatments/TreatmentIntakes';
 import PublicTherapistReport from './pages/PublicTherapistReport';
+import PublicTreatmentFeedback from './pages/PublicTreatmentFeedback';
+import { FeedbackQuestionsPage, SnapshotPage } from './pages/treatments/TreatmentAutomationUi';
 import TreatmentCreate from './pages/treatments/TreatmentCreate';
 import TreatmentsList from './pages/treatments/TreatmentsList';
 import WorkshopCard from './pages/workshops/WorkshopCard';
@@ -102,6 +104,7 @@ export default function App() {
       <Route path="/form/:token" element={<PublicForm />} />
       <Route path="/rsvp/:token" element={<RsvpPage />} />
       <Route path="/therapist-report/:token" element={<PublicTherapistReport />} />
+      <Route path="/treatment-feedback/:token" element={<PublicTreatmentFeedback />} />
       <Route path="/coming-soon" element={<ComingSoonPage />} />
       <Route path="/vote" element={<PublicVotePage />} />
       <Route path="/invite/:token" element={<InvitationPage />} />
@@ -124,6 +127,8 @@ export default function App() {
           <Route path="/treatments/intakes" element={g('treatments', <IntakeList />)} />
           <Route path="/treatments/intakes/:id" element={g('treatments', <IntakeCard />)} />
           <Route path="/treatments/reports" element={g('treatments', <TherapistReportsPage />)} />
+          <Route path="/treatments/feedback-questions" element={g('treatments', <FeedbackQuestionsPage />)} />
+          <Route path="/treatments/snapshot" element={g('treatments', <SnapshotPage />)} />
           <Route path="/treatments/:id" element={g('treatments', <TreatmentCard />)} />
           <Route path="/requests" element={g('requests', <RequestsList />)} />
           <Route path="/requests/new" element={g('requests', <RequestCreate />)} />

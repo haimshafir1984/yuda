@@ -89,6 +89,7 @@ export const eventTypeLabel: Record<string, string> = {
   EXTENSION_SIGNED: 'חתימה על הארכה',
   MEETING: 'פגישה עם המטופל',
   THERAPIST_MESSAGE: 'הודעת מטפל',
+  FEEDBACK: 'משוב מטופל',
   PAUSE: 'השהיית טיפול',
   RESUME: 'חזרה לטיפול פעיל',
   FREEZE: 'הקפאת טיפול',

@@ -3,6 +3,8 @@ import { prisma } from '../src/db';
 /** מנקה את כל הטבלאות לפי סדר תלויות (בסיס נתונים נפרד לבדיקות בלבד) */
 export async function resetDb() {
   await prisma.appUser.deleteMany();
+  await prisma.treatmentFeedback.deleteMany();
+  await prisma.treatmentFeedbackTemplate.deleteMany();
   await prisma.fileAsset.deleteMany();
   await prisma.treatmentIntake.deleteMany();
   await prisma.therapistReportRequest.deleteMany();

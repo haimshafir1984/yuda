@@ -12,7 +12,8 @@ import type { Treatment } from '../../lib/types';
 import { UploadButton } from '../../components/FileUpload';
 import { useQueryClient } from '@tanstack/react-query';
 import TreatmentDocsTab from './TreatmentDocsTab';
-import { ActionsTab, BasicTab, FeedbackTab, MoreTab, SocialReportsTab, TimelineTab } from './TreatmentTabs';
+import { CheckInBanner, FeedbacksTab } from './TreatmentAutomationUi';
+import { ActionsTab, BasicTab, MoreTab, SocialReportsTab, TimelineTab } from './TreatmentTabs';
 
 export default function TreatmentCard() {
   const id = Number(useParams().id);
@@ -32,7 +33,7 @@ export default function TreatmentCard() {
     { value: 'basic', label: 'פרטים בסיסיים' },
     { value: 'timeline', label: 'ציר הזמן של הטיפול' },
     { value: 'social', label: 'דוחות עו״סית' },
-    { value: 'feedback', label: 'משובים', future: true },
+    { value: 'feedback', label: 'משובים' },
     { value: 'actions', label: 'פעולות במהלך שפ״ח' },
     { value: 'docs', label: 'מסמכים' },
     { value: 'more', label: 'פרטים נוספים' },
@@ -71,12 +72,13 @@ export default function TreatmentCard() {
       {t.status === 'PENDING_EXTENSION_SIGNATURE' && <div className="mb-4"><InlineAlert tone="amber">מכסת הפגישות המאושרת מוצתה, וממתינה הארכה לחתימת המטופל. בטאב "פעולות במהלך שפ״ח" ניתן לסמן את חוזה ההארכה כחתום (הדגמה).</InlineAlert></div>}
       <>
         <ReadOnlyBanner />
+        <CheckInBanner treatmentId={t.id} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList tabs={tabs} />
         <TabsContent value="basic"><BasicTab key={editing ? 'edit' : 'view'} t={t} editing={editing} setEditing={setEditing} /></TabsContent>
         <TabsContent value="timeline"><TimelineTab t={t} /></TabsContent>
         <TabsContent value="social"><SocialReportsTab t={t} /></TabsContent>
-        <TabsContent value="feedback"><FeedbackTab /></TabsContent>
+        <TabsContent value="feedback"><FeedbacksTab treatmentId={t.id} /></TabsContent>
         <TabsContent value="actions"><ActionsTab t={t} /></TabsContent>
         <TabsContent value="docs"><TreatmentDocsTab treatmentId={t.id} memberId={t.memberId} /></TabsContent>
         <TabsContent value="more"><MoreTab t={t} /></TabsContent>

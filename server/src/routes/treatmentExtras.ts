@@ -5,7 +5,10 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { MAX_FILE_BYTES, fileDto, readFile, saveFile } from '../files/fileStore';
 import { asyncHandler, idParam } from '../http';
+import { answerCheckIn } from '../services/treatmentAutomation';
+import * as feedback from '../services/treatmentFeedbackService';
 import * as intake from '../services/treatmentIntakeService';
+import { snapshot, snapshotCsv } from '../services/treatmentSnapshotService';
 import * as reports from '../services/therapistReportService';
 import { activateWithSignedContract } from '../services/treatmentService';
 
@@ -57,3 +60,30 @@ r.post('/therapist-reports/send', asyncHandler(async (rq, res) => {
   res.json(await reports.sendMonthlyRequests(body.year, body.month));
 }));
 r.put('/therapist-reports/smat-contact', asyncHandler(async (rq, res) => res.json(await reports.setSmatContact(reports.smatContactSchema.parse(rq.body)))));
+
+// ----- משובי מטופל -----
+r.get('/treatment-feedback-templates', asyncHandler(async (_rq, res) => res.json(await feedback.listTemplates())));
+r.put('/treatment-feedback-templates/:kind', asyncHandler(async (rq, res) => res.json(await feedback.saveTemplate(String(rq.params.kind), feedback.templateSchema.parse(rq.body).questions))));
+r.get('/treatments/:id/feedbacks', asyncHandler(async (rq, res) => res.json(await feedback.treatmentFeedbacks(idParam(rq)))));
+
+// ----- שיחת חתך עם המטפל -----
+r.get('/treatments/:id/check-in', asyncHandler(async (rq, res) => {
+  const t = await treatmentOrFail(idParam(rq));
+  const today = new Date().toLocaleDateString('en-CA');
+  res.json({ date: t.checkInDate, due: t.track === 'PRIVATE' && ['ACTIVE', 'ACTIVE_EXTENSION'].includes(t.status) && !!t.checkInDate && t.checkInDate <= today });
+}));
+r.post('/treatments/:id/check-in', asyncHandler(async (rq, res) => {
+  const body = z.object({ answer: z.enum(['WILL_CALL', 'NOT_NEEDED', 'SNOOZE']), days: z.number().int().min(1).max(365).optional() })
+    .refine((b) => b.answer !== 'SNOOZE' || !!b.days, { message: 'יש להזין בעוד כמה ימים להזכיר', path: ['days'] }).parse(rq.body);
+  await treatmentOrFail(idParam(rq));
+  res.json(await answerCheckIn(idParam(rq), body.answer, body.days));
+}));
+
+// ----- דוח תמונת מצב חודשי -----
+const period = (query: unknown) => z.object({ year: z.coerce.number().int().min(2000).max(2100), month: z.coerce.number().int().min(1).max(12) }).parse(query);
+r.get('/treatment-snapshot', asyncHandler(async (rq, res) => { const p = period(rq.query); res.json(await snapshot(p.year, p.month)); }));
+r.get('/treatment-snapshot/export', asyncHandler(async (rq, res) => {
+  const p = period(rq.query);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename="treatments-${p.year}-${String(p.month).padStart(2, '0')}.csv"` });
+  res.send(await snapshotCsv(p.year, p.month));
+}));

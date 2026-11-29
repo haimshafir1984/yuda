@@ -1,6 +1,8 @@
 import { Router } from 'express';
+import { prisma } from '../db';
 import { SOCIAL_WORKER_ROLES, assignableNames } from '../auth/users';
 import { asyncHandler, idParam } from '../http';
+import * as automation from '../services/treatmentAutomation';
 import * as svc from '../services/treatmentService';
 import {
   assignSchema, changeTherapistSchema, exceptionSchema, extensionSchema, finishSchema, freezeSchema, noteSchema, pauseSchema,
@@ -39,11 +41,19 @@ r.get('/treatments/:id/history', asyncHandler(async (req, res) => res.json(await
 r.post('/treatments/:id/assign-therapist', asyncHandler(async (req, res) => res.json(await svc.assignTherapist(idParam(req), assignSchema.parse(req.body)))));
 r.post('/treatments/:id/change-therapist', asyncHandler(async (req, res) => res.json(await svc.changeTherapist(idParam(req), changeTherapistSchema.parse(req.body)))));
 r.post('/treatments/:id/sign-demo', asyncHandler(async (req, res) => res.json(await svc.signDemo(idParam(req)))));
-r.post('/treatments/:id/pause', asyncHandler(async (req, res) => res.json(await svc.pauseTreatment(idParam(req), pauseSchema.parse(req.body)))));
+r.post('/treatments/:id/pause', asyncHandler(async (req, res) => {
+  const t = await svc.pauseTreatment(idParam(req), pauseSchema.parse(req.body));
+  await automation.afterPause(t.id);
+  res.json(t);
+}));
 r.post('/treatments/:id/resume', asyncHandler(async (req, res) => res.json(await svc.resumeTreatment(idParam(req)))));
 r.post('/treatments/:id/freeze', asyncHandler(async (req, res) => res.json(await svc.freezeTreatment(idParam(req), freezeSchema.parse(req.body)))));
 r.post('/treatments/:id/unfreeze', asyncHandler(async (req, res) => res.json(await svc.unfreezeTreatment(idParam(req)))));
-r.post('/treatments/:id/finish', asyncHandler(async (req, res) => res.json(await svc.finishTreatment(idParam(req), finishSchema.parse(req.body)))));
+r.post('/treatments/:id/finish', asyncHandler(async (req, res) => {
+  const t = await svc.finishTreatment(idParam(req), finishSchema.parse(req.body));
+  await automation.afterFinish(t.id);
+  res.json(t);
+}));
 r.post('/treatments/:id/extensions', asyncHandler(async (req, res) => res.status(201).json(await svc.addExtension(idParam(req), extensionSchema.parse(req.body)))));
 r.post('/treatments/:id/notes', asyncHandler(async (req, res) => res.status(201).json(await svc.addNote(idParam(req), noteSchema.parse(req.body)))));
 r.post('/treatments/:id/exceptions', asyncHandler(async (req, res) => res.status(201).json(await svc.addException(idParam(req), exceptionSchema.parse(req.body)))));
@@ -53,7 +63,13 @@ r.post('/treatments/:id/reports', asyncHandler(async (req, res) => res.status(20
 r.put('/treatment-reports/:id', asyncHandler(async (req, res) => res.json(await svc.updateReport(idParam(req), reportSchema.parse(req.body)))));
 r.delete('/treatment-reports/:id', asyncHandler(async (req, res) => { await svc.deleteReport(idParam(req)); res.status(204).end(); }));
 r.post('/treatment-reports/:id/submit', asyncHandler(async (req, res) => res.json(await svc.submitReport(idParam(req)))));
-r.post('/treatment-reports/:id/approve', asyncHandler(async (req, res) => res.json(await svc.approveReport(idParam(req)))));
+r.post('/treatment-reports/:id/approve', asyncHandler(async (req, res) => {
+  const result = await svc.approveReport(idParam(req));
+  await automation.afterApproval(result.report.id);
+  // מוחזר המצב שאחרי האוטומציות (סטטוס התשלום)
+  const report = await prisma.treatmentMonthlyReport.findUniqueOrThrow({ where: { id: result.report.id }, include: { therapist: true } });
+  res.json({ treatment: await svc.getTreatment(result.treatment.id), report: svc.reportDto(report) });
+}));
 r.patch('/treatment-reports/:id/payment', asyncHandler(async (req, res) => res.json(await svc.setPayment(idParam(req), paymentSchema.parse(req.body)))));
 
 // דוחות עו"סית
