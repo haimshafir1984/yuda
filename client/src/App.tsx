@@ -19,6 +19,7 @@ import PublicForm from './pages/forms/PublicForm';
 import PartnershipsPage from './pages/partners/PartnershipsPage';
 import SocialEventsPage from './pages/partners/SocialEventsPage';
 import LoginPage from './pages/LoginPage';
+import { AccountPage, ActivatePage, RealLogin } from './pages/account/RealAuthPages';
 import MemberCard from './pages/members/MemberCard';
 import MemberCreate from './pages/members/MemberCreate';
 import MembersList from './pages/members/MembersList';
@@ -55,7 +56,9 @@ const flagged = () => { try { return sessionStorage.getItem(PICK_FLAG) === '1'; 
 function AuthGate() {
   const { me, loading } = useAuth();
   const qc = useQueryClient();
-  const needsAuto = !loading && !me?.user && !flagged();
+  const real = me?.authMode === 'real';
+  // כניסה אוטומטית רק כשהשרת אומר במפורש שזו הדגמה
+  const needsAuto = !loading && me?.authMode === 'demo' && !me.user && !flagged();
   const auto = useMutation({
     mutationFn: async () => {
       const users = await api.get<{ id: number; role: string }[]>('/auth/demo-users');
@@ -66,7 +69,7 @@ function AuthGate() {
   });
   useEffect(() => { if (needsAuto && auto.isIdle) auto.mutate(); }, [needsAuto, auto]);
   if (loading || (needsAuto && !auto.isError)) return <Spinner />;
-  if (!me?.user) return <LoginPage />;
+  if (!me?.user) return real ? <RealLogin /> : <LoginPage />;
   return <Outlet />;
 }
 
@@ -98,6 +101,7 @@ export default function App() {
   return (
     <Routes>
       {/* דפים ציבוריים, בלי כניסת צוות: הרישום המדומה ודף האירועים של החבר */}
+      <Route path="/activate/:token" element={<ActivatePage />} />
       <Route path="/register/:id" element={<PublicRegister />} />
       <Route path="/my-events" element={<MyEvents />} />
       <Route path="/join" element={<JoinPage />} />
@@ -151,6 +155,7 @@ export default function App() {
           <Route path="/forms/:id" element={g('forms', <FormCard />)} />
           <Route path="/partnerships" element={g('socialWork', <PartnershipsPage />)} />
           <Route path="/social-events" element={g('socialWork', <SocialEventsPage />)} />
+          <Route path="/account" element={<AccountPage />} />
           <Route path="/settings" element={g('settings', <SettingsPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

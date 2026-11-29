@@ -1,12 +1,15 @@
 import { NextFunction, Request, Response } from 'express';
 import { prisma } from '../db';
 import { AppError } from '../errors';
+import { resolveSession } from './accountService';
+import { isReal } from './config';
 import { AuthUser, currentUser, runWithUser } from './context';
 import { AREA_LABEL, LEVEL, MATRIX, REQUEST_SCOPE, areaOfPath, isRole, requiredLevel } from './permissions';
 
 export const COOKIE_NAME = 'crm_user';
+export const SESSION_COOKIE = 'crm_session';
 
-const readCookie = (req: Request, name: string): string | undefined => {
+export const readCookie = (req: Request, name: string): string | undefined => {
   const raw = req.headers.cookie;
   if (!raw) return undefined;
   for (const part of raw.split(';')) {
@@ -18,18 +21,30 @@ const readCookie = (req: Request, name: string): string | undefined => {
 
 const authDisabled = () => process.env.AUTH_DISABLED === '1';
 
-/** מזהה את המשתמש מ-cookie (או מכותרת x-demo-user, לבדיקות וכלים) ומפעיל את שאר הבקשה בהקשר שלו */
-export async function attachUser(req: Request, _res: Response, next: NextFunction) {
+/** במצב הדגמה: cookie עם מזהה משתמש (או הכותרת x-demo-user, לבדיקות וכלים) */
+async function demoUser(req: Request): Promise<AuthUser | null> {
+  const raw = (req.headers['x-demo-user'] as string | undefined) ?? readCookie(req, COOKIE_NAME);
+  const id = raw ? Number(raw) : NaN;
+  if (Number.isInteger(id) && id > 0) {
+    const row = await prisma.appUser.findUnique({ where: { id } });
+    if (row && row.active && isRole(row.role)) return { id: row.id, name: row.name, role: row.role };
+  }
+  return authDisabled() ? { id: 0, name: '', role: 'DEMO_ADMIN', synthetic: true } : null;
+}
+
+/** במצב אמיתי: סשן בלבד. עוגיית ההדגמה, הכותרת x-demo-user ו-AUTH_DISABLED לא משפיעים */
+async function sessionUser(req: Request): Promise<AuthUser | null> {
+  const token = readCookie(req, SESSION_COOKIE);
+  return token ? resolveSession(token) : null;
+}
+
+export async function attachUser(req: Request, res: Response, next: NextFunction) {
   try {
-    const raw = (req.headers['x-demo-user'] as string | undefined) ?? readCookie(req, COOKIE_NAME);
-    const id = raw ? Number(raw) : NaN;
-    let user: AuthUser | null = null;
-    if (Number.isInteger(id) && id > 0) {
-      const row = await prisma.appUser.findUnique({ where: { id } });
-      if (row && row.active && isRole(row.role)) user = { id: row.id, name: row.name, role: row.role };
-    }
-    if (!user && authDisabled()) user = { id: 0, name: '', role: 'DEMO_ADMIN', synthetic: true };
-    runWithUser(user, () => next());
+    const user = isReal() ? await sessionUser(req) : await demoUser(req);
+    runWithUser(user, () => {
+      res.locals.captureUser?.();
+      next();
+    });
   } catch (e) {
     next(e);
   }

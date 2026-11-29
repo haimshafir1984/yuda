@@ -96,6 +96,11 @@ client/
 - **תכניות אישיות וייעוץ קצר** (`/plans`) מחליפים את ליווי העו"ס. הליווי הישן, שמתואר בהמשך, נשמר כארכיון לקריאה בלבד, וסעיפים שמתארים עריכה בו, מעקב כרטיס תכנית או תזכורת 24 שעות אינם עדכניים.
 - מצב מלא, החלטות לאישור ומה נשאר: [docs/remaining-work.md](docs/remaining-work.md).
 
+## כניסה אמיתית (29.11.2026)
+
+- ברירת המחדל היא הדגמה בלי סיסמאות. כניסה אמיתית: `AUTH_MODE=real`. ההגדרות ב-`server/.env.example`, וההוראות ב-[docs/going-live.md](docs/going-live.md).
+- `npm run create-admin -w server -- "שם מלא" name@example.org` ו-`npm run backup -w server`.
+
 ## שפ"ח: אוטומציות, משובים ודוח (29.11.2026)
 
 - `/treatments/snapshot`, `/treatments/feedback-questions`. משוב למטופל: `/treatment-feedback/:token`.

@@ -1,4 +1,5 @@
 import { prisma } from '../db';
+import { isReal } from './config';
 import { ROLE_LABEL, Role, isRole } from './permissions';
 
 /** משתמשי הדגמה. שלוש העו"סיות הן אותם עובדים שכבר מופיעים בנתוני ההדגמה (פניות, ליווי, שפ"ח) */
@@ -32,6 +33,7 @@ export async function ensureDefaultUsers(): Promise<number> {
 
 /** בעלייה: יוצרים משתמשי הדגמה חסרים, כדי שתמיד אפשר להיכנס */
 export async function ensureUsersOnStartup() {
+  if (isReal()) return; // במצב אמיתי לא נוצרים משתמשי הדגמה. המנהל הראשון נוצר בפקודה create-admin
   await ensureDefaultUsers(); // מוסיף גם תפקידים חדשים שנוספו אחרי ההקמה (לפי שם, בלי לשנות קיימים)
 }
 

@@ -618,6 +618,22 @@ model AppUser {
   role      String
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  // חשבון אמיתי (במצב הדגמה כל אלה ריקים)
+  email           String?   @unique
+  phone           String?
+  passwordHash    String?
+  totpSecret      String? // מוצפן ב-APP_SECRET
+  totpEnabledAt   DateTime?
+  totpLastStep    Int? // קוד שנוצל לא ישמש שוב
+  recoveryCodes   String? // JSON של hash
+  failedAttempts  Int       @default(0)
+  lockedUntil     DateTime?
+  lastLoginAt     DateTime?
+  inviteTokenHash String?   @unique
+  inviteExpiresAt DateTime?
+
+  sessions Session[]
 }
 
 // ======================= מנוע הודעות ומתזמן =======================
@@ -1372,4 +1388,38 @@ model TreatmentFeedback {
   treatment PsychologicalTreatment @relation(fields: [treatmentId], references: [id])
 
   @@unique([treatmentId, kind])
+}
+
+// המזהה הוא hash של הטוקן שבעוגייה: מי שקורא את המסד לא יכול להתחזות
+model Session {
+  id         String    @id
+  userId     Int
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?
+
+  user AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// יומן גישה. אין בקוד עדכון או מחיקה. userId בלי קשר, כדי שהרשומה תישאר תמיד
+model AccessLog {
+  id       Int      @id @default(autoincrement())
+  at       DateTime @default(now())
+  userId   Int?
+  userName String?
+  role     String?
+  method   String?
+  path     String?
+  status   Int?
+  ip       String?
+  event    String?
+  detail   String?
+
+  @@index([at])
+  @@index([userId, at])
 }

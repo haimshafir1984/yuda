@@ -6,3 +6,5 @@ dist
 prisma/backups
 # קבצים שהועלו (מידע אישי)
 uploads/
+.env.local
+.env.production

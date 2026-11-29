@@ -7,6 +7,8 @@ export interface AuthUser {
   role: Role;
   /** true כשההרשאות כבויות (AUTH_DISABLED=1) ואין משתמש מזוהה: פועלים כמנהל כללי ללא שם */
   synthetic?: boolean;
+  /** במצב אמיתי: מזהה הסשן */
+  sessionId?: string;
 }
 
 const storage = new AsyncLocalStorage<{ user: AuthUser | null }>();

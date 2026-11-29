@@ -1,3 +1,4 @@
+import { authMode, configErrors } from './auth/config';
 import { ensureUsersOnStartup } from './auth/users';
 import { createApp } from './app';
 import { ensureDefaultTemplates } from './messaging/templates';
@@ -9,6 +10,12 @@ const port = Number(process.env.SERVER_PORT ?? 3001);
 const host = process.env.HOST ?? (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
 
 async function main() {
+  const problems = configErrors();
+  if (problems.length) {
+    for (const problem of problems) console.error(`Configuration error: ${problem}`);
+    process.exit(1);
+  }
+  console.log(`Auth mode: ${authMode()}${authMode() === 'demo' ? ' (no passwords, demo data only)' : ''}`);
   // מסד חדש בלי משתמשים: יוצרים את משתמשי ההדגמה, כדי שתמיד אפשר להיכנס
   await ensureUsersOnStartup().catch(() => undefined);
   await ensureDefaultTemplates().catch(() => undefined);

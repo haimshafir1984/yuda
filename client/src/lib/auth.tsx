@@ -12,6 +12,8 @@ export interface Me {
   user: { id: number; name: string; role: string; roleLabel: string } | null;
   permissions: Record<Area, Level> | null;
   authDisabled: boolean;
+  /** demo: בחירת משתמש בלי סיסמה. real: כניסה אמיתית */
+  authMode: 'demo' | 'real';
 }
 
 interface AuthValue {

@@ -1,55 +1,108 @@
-import { Router } from 'express';
+import { Request, Response, Router } from 'express';
 import { z } from 'zod';
-import { COOKIE_NAME } from '../auth/middleware';
+import * as accounts from '../auth/accountService';
+import { readAccessLog } from '../auth/accessLog';
+import { authMode, cookieSecure, isReal } from '../auth/config';
 import { currentUser } from '../auth/context';
-import { AREA_LABEL, MATRIX, ROLES, ROLE_LABEL, permissionsOf } from '../auth/permissions';
+import { rateLimit } from '../auth/hardening';
+import { COOKIE_NAME, SESSION_COOKIE, readCookie } from '../auth/middleware';
+import { AREA_LABEL, MATRIX, ROLES, ROLE_LABEL, Role, permissionsOf } from '../auth/permissions';
 import { listDemoUsers } from '../auth/users';
 import { prisma } from '../db';
 import { AppError } from '../errors';
-import { asyncHandler } from '../http';
+import { asyncHandler, idParam } from '../http';
 
 export const authRouter = Router();
+export const loginLimiter = rateLimit('login', 20);
+
+const userView = (u: { id: number; name: string; role: Role }) => ({ user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLE_LABEL[u.role] }, permissions: permissionsOf(u.role), authDisabled: false, authMode: authMode() });
 
 const me = () => {
   const u = currentUser();
-  if (!u) return { user: null, permissions: null, authDisabled: process.env.AUTH_DISABLED === '1' };
-  return {
-    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLE_LABEL[u.role] },
-    permissions: permissionsOf(u.role),
-    authDisabled: !!u.synthetic,
-  };
+  if (!u) return { user: null, permissions: null, authDisabled: !isReal() && process.env.AUTH_DISABLED === '1', authMode: authMode() };
+  return { ...userView(u), authDisabled: !!u.synthetic };
 };
 
-/** רשימת משתמשי ההדגמה למסך הכניסה (ציבורי, אין בה מידע אישי) */
-authRouter.get('/demo-users', asyncHandler(async (_req, res) => res.json(await listDemoUsers())));
+const demoOnly = () => {
+  if (isReal()) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
+};
+const realOnly = () => {
+  if (!isReal()) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
+};
+
+/** רשימת משתמשי ההדגמה למסך הכניסה (במצב הדגמה בלבד) */
+authRouter.get('/demo-users', asyncHandler(async (_req, res) => {
+  demoOnly();
+  res.json(await listDemoUsers());
+}));
 
 authRouter.get('/me', (_req, res) => res.json(me()));
 
-/** כניסה להדגמה בלי סיסמה: בוחרים משתמש קיים */
+const sessionCookie = () => ({ httpOnly: true, secure: cookieSecure(), sameSite: 'strict' as const, path: '/' });
+
+/** הדגמה: בוחרים משתמש. מצב אמיתי: מייל, סיסמה וקוד */
 authRouter.post(
   '/login',
-  asyncHandler(async (req, res) => {
+  loginLimiter,
+  asyncHandler(async (req: Request, res: Response) => {
+    if (isReal()) {
+      const { token, user } = await accounts.login(accounts.loginSchema.parse(req.body), { ip: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null });
+      res.cookie(SESSION_COOKIE, token, sessionCookie()); // בלי תאריך תפוגה: נמחק בסגירת הדפדפן
+      return res.json(userView(user));
+    }
     const { userId } = z.object({ userId: z.number({ required_error: 'יש לבחור משתמש' }).int() }).parse(req.body);
     const user = await prisma.appUser.findUnique({ where: { id: userId } });
     if (!user || !user.active) throw new AppError(404, 'USER_NOT_FOUND', 'המשתמש לא נמצא');
     res.cookie(COOKIE_NAME, String(user.id), { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 3600 * 1000 });
-    res.json({
-      user: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABEL[user.role as keyof typeof ROLE_LABEL] ?? user.role },
-      permissions: permissionsOf(user.role as keyof typeof ROLE_LABEL),
-      authDisabled: false,
-    });
+    res.json(userView({ id: user.id, name: user.name, role: user.role as Role }));
   }),
 );
 
-authRouter.post('/logout', (_req, res) => {
+authRouter.post('/logout', asyncHandler(async (req, res) => {
+  if (isReal()) {
+    const token = readCookie(req, SESSION_COOKIE);
+    if (token) await accounts.logout(token, currentUser());
+    res.clearCookie(SESSION_COOKIE, sessionCookie());
+  }
   res.clearCookie(COOKIE_NAME, { path: '/' });
   res.json({ ok: true });
-});
+}));
 
-/** מטריצת ההרשאות לתצוגה במסך ההגדרות (ציבורי: אין בה מידע אישי) */
+// ----- הפעלת חשבון מקישור אישי -----
+const token = (req: Request) => String(req.params.token);
+authRouter.get('/activate/:token', loginLimiter, asyncHandler(async (req, res) => { realOnly(); res.json(await accounts.activationInfo(token(req))); }));
+authRouter.post('/activate/:token/password', loginLimiter, asyncHandler(async (req, res) => {
+  realOnly();
+  res.json(await accounts.activatePassword(token(req), z.object({ password: z.string().max(200) }).parse(req.body).password));
+}));
+authRouter.post('/activate/:token/confirm', loginLimiter, asyncHandler(async (req, res) => {
+  realOnly();
+  res.json(await accounts.activateConfirm(token(req), z.object({ code: z.string().trim().max(10) }).parse(req.body).code));
+}));
+
+authRouter.post('/password', loginLimiter, asyncHandler(async (req, res) => {
+  realOnly();
+  const u = currentUser();
+  if (!u?.sessionId) throw new AppError(401, 'UNAUTHENTICATED', 'יש להיכנס למערכת');
+  res.json(await accounts.changePassword(u.id, accounts.passwordChangeSchema.parse(req.body), u.sessionId));
+}));
+
+/** מטריצת ההרשאות לתצוגה במסך ההגדרות (אין בה מידע אישי) */
 authRouter.get('/roles', (_req, res) =>
   res.json({
     areas: AREA_LABEL,
-    roles: ROLES.map((r) => ({ role: r, label: ROLE_LABEL[r], permissions: MATRIX[r] })),
+    roles: ROLES.filter((r) => !isReal() || r !== 'DEMO_ADMIN').map((r) => ({ role: r, label: ROLE_LABEL[r], permissions: MATRIX[r] })),
   }),
 );
+
+// ----- ניהול משתמשים ויומן גישה (אחרי אכיפת ההרשאות: ניהול באזור ההגדרות) -----
+export const adminRouter = Router();
+const actor = () => currentUser()!;
+adminRouter.get('/users', asyncHandler(async (_req, res) => res.json(await accounts.listAccounts())));
+adminRouter.post('/users', asyncHandler(async (req, res) => { realOnly(); res.status(201).json(await accounts.createAccount(accounts.createUserSchema.parse(req.body), actor())); }));
+adminRouter.patch('/users/:id', asyncHandler(async (req, res) => { realOnly(); res.json(await accounts.updateAccount(idParam(req), accounts.updateUserSchema.parse(req.body), actor())); }));
+adminRouter.post('/users/:id/invite', asyncHandler(async (req, res) => { realOnly(); res.json(await accounts.reissueInvite(idParam(req), actor())); }));
+adminRouter.get('/access-log', asyncHandler(async (req, res) => {
+  const q = z.object({ userId: z.coerce.number().int().positive().optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), onlyDenied: z.enum(['true', 'false']).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
+  res.json(await readAccessLog({ ...q, onlyDenied: q.onlyDenied === 'true' }));
+}));

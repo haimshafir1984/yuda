@@ -503,6 +503,11 @@ async function seedRequirementGaps(members: Map<string, number>) {
 }
 
 async function main() {
+  // נתוני ההדגמה לעולם לא נכנסים למערכת אמיתית
+  if (process.env.AUTH_MODE === 'real') {
+    console.log('AUTH_MODE=real: demo seed skipped');
+    return;
+  }
   await ensureDefaultTemplates();
   await ensureDefaultUsers(); // משתמשי הדגמה לכניסה לפי תפקיד (העו"סיות הן אותן עובדות שבנתוני ההדגמה)
   const members = await seedMembers();

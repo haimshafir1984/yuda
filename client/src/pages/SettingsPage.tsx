@@ -3,6 +3,7 @@ import { Badge, Card, Column, DataTable, ErrorBlock, FutureNotice, InlineAlert, 
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import MessagingPanel from './MessagingPanel';
+import { AccessLogPanel, UsersAdmin } from './account/UsersAdmin';
 
 interface DemoUser { id: number; name: string; role: string; roleLabel: string }
 interface RolesInfo { areas: Record<string, string>; roles: { role: string; label: string; permissions: Record<string, number> }[] }
@@ -11,8 +12,10 @@ const LEVEL_LABEL = ['אין גישה', 'צפייה', 'עריכה', 'ניהול'
 const LEVEL_TONE = ['gray', 'blue', 'teal', 'green'] as const;
 
 export default function SettingsPage() {
-  const { me } = useAuth();
-  const users = useQuery({ queryKey: ['auth', 'demo-users'], queryFn: () => api.get<DemoUser[]>('/auth/demo-users') });
+  const { me, can } = useAuth();
+  const real = me?.authMode === 'real';
+  const manage = can('settings', 3);
+  const users = useQuery({ queryKey: ['auth', 'demo-users'], queryFn: () => api.get<DemoUser[]>('/auth/demo-users'), enabled: !real });
   const roles = useQuery({ queryKey: ['auth', 'roles'], queryFn: () => api.get<RolesInfo>('/auth/roles') });
 
   const userCols: Column<DemoUser>[] = [
@@ -33,6 +36,8 @@ export default function SettingsPage() {
     <>
       <PageHeader title="הגדרות" breadcrumbs={[{ label: 'הגדרות' }]} />
       <div className="space-y-5">
+        {real && manage && <UsersAdmin />}
+        {real && manage && <AccessLogPanel />}
         <Card>
           <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תפקידים והרשאות</h2>
           {roles.isLoading ? <Spinner /> : roles.error ? <ErrorBlock error={roles.error} onRetry={() => roles.refetch()} /> : <DataTable caption="מטריצת הרשאות" columns={matrixCols} rows={roles.data!.roles} rowKey={(r) => r.role} />}
@@ -41,11 +46,15 @@ export default function SettingsPage() {
             <p>אישור סטטוס תשלום, ניהול מטפלים ופרסום סדנה דורשים הרשאת ניהול.</p>
           </div>
         </Card>
-        <Card>
-          <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">משתמשי הדגמה</h2>
-          {users.isLoading ? <Spinner /> : users.error ? <ErrorBlock error={users.error} /> : <DataTable caption="משתמשי הדגמה" columns={userCols} rows={users.data!} rowKey={(u) => u.id} />}
-        </Card>
-        <InlineAlert tone="amber">הכניסה להדגמה היא בלי סיסמה. הרשאות נאכפות בשרת, אך אין עדיין סיסמאות, אימות או הצפנה. לפני נתונים אמיתיים יש להוסיף אותם.</InlineAlert>
+        {!real && (
+          <>
+            <Card>
+              <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">משתמשי הדגמה</h2>
+              {users.isLoading ? <Spinner /> : users.error ? <ErrorBlock error={users.error} /> : <DataTable caption="משתמשי הדגמה" columns={userCols} rows={users.data!} rowKey={(u) => u.id} />}
+            </Card>
+            <InlineAlert tone="amber">הכניסה להדגמה היא בלי סיסמה. הרשאות נאכפות בשרת, אך אין עדיין סיסמאות, אימות או הצפנה. לפני נתונים אמיתיים יש להוסיף אותם.</InlineAlert>
+          </>
+        )}
         <MessagingPanel />
         <FutureNotice title="הגדרות נוספות" text="שעות תזכורת, ספי התראה וחיבור ספק שליחה אמיתי יתווספו בשלב הבא." />
       </div>

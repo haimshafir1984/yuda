@@ -2,9 +2,12 @@ import cors from 'cors';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import { accessLogger } from './auth/accessLog';
+import { isReal } from './auth/config';
+import { rateLimit, sameOrigin, securityHeaders } from './auth/hardening';
 import { attachUser, requireAccess } from './auth/middleware';
 import { errorHandler } from './http';
-import { authRouter } from './routes/auth';
+import { adminRouter, authRouter } from './routes/auth';
 import { meRouter } from './routes/me';
 import { membersRouter } from './routes/members';
 import { publicRouter } from './routes/public';
@@ -22,16 +25,24 @@ import { workshopsRouter } from './routes/workshops';
 
 export function createApp() {
   const app = express();
-  app.use(cors());
+  app.disable('x-powered-by');
+  // מאחורי פרוקסי (למשל Dokploy) כתובת הלקוח מגיעה בכותרת. מגדירים רק כשבאמת יש פרוקסי
+  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+  app.use(securityHeaders);
+  if (!isReal()) app.use(cors()); // במצב אמיתי הלקוח והשרת באותו מקור בלבד
+  app.use('/api', accessLogger);
+  app.use('/api', sameOrigin);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   // זיהוי המשתמש לכל בקשה. הנתיבים הציבוריים (כניסה, דף החבר, רישום ציבורי) לפני אכיפת ההרשאות
   app.use('/api', attachUser);
   app.use('/api/auth', authRouter);
-  app.use('/api/me', meRouter);
-  app.use('/api/public', publicRouter);
+  // דף "האירועים שלי" משתמש בקוד הדגמה קבוע, ולכן סגור במצב אמיתי עד שיהיה שולח קודים
+  app.use('/api/me', (_req, res, next) => (isReal() ? res.status(503).json({ error: { code: 'NOT_AVAILABLE', message: 'הדף עדיין לא זמין' } }) : next()), meRouter);
+  app.use('/api/public', rateLimit('public', 60), publicRouter);
   app.use('/api', requireAccess);
+  app.use('/api', adminRouter);
   app.use('/api', careRouter);
   app.use('/api', formsRouter);
   app.use('/api', familyRouter);

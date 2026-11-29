@@ -105,6 +105,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
   [/^\/(service-meta|treatment-meta|workshop-coordinators)$/, 'staff'],
   [/^\/messages(\/|$)/, 'settings'],
+  [/^\/(users|access-log)(\/|$)/, 'settings'],
 ];
 
 export const areaOfPath = (path: string): Area | 'staff' | null => AREA_RULES.find(([re]) => re.test(path))?.[1] ?? null;
@@ -116,6 +117,10 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'PUT', re: /^\/therapists\/\d+$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/publish$/ },
   { method: 'PUT', re: /^\/care-meta\/quota$/ },
+  // ניהול משתמשים ויומן הגישה: גם צפייה דורשת ניהול
+  { method: 'GET', re: /^\/(users|access-log)$/ },
+  { method: 'POST', re: /^\/users(\/\d+\/invite)?$/ },
+  { method: 'PATCH', re: /^\/users\/\d+$/ },
   { method: 'PUT', re: /^\/treatment-feedback-templates\/[A-Z]+$/ },
   { method: 'PUT', re: /^\/therapist-reports\/smat-contact$/ },
   { method: 'PUT', re: /^\/workshop-settings$/ },
