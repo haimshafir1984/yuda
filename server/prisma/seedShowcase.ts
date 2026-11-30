@@ -10,6 +10,10 @@ import * as forms from '../src/forms/formsService';
 import * as intake from '../src/intake/intakeService';
 import { questionnaireSchema } from '../src/intake/questionnaire';
 import * as complaints from '../src/services/complaintService';
+import * as expenseOrders from '../src/services/expenseOrderService';
+import * as expenses from '../src/services/expenseService';
+import { ensureFinanceDefaults } from '../src/services/financeDefaults';
+import * as financeSettings from '../src/services/financeSettingsService';
 import * as mediation from '../src/services/mediationService';
 import * as partners from '../src/services/partnershipService';
 import { ensureTherapistVendors } from '../src/services/therapistVendors';
@@ -282,8 +286,59 @@ async function seedVendors(prisma: PrismaClient) {
   }
 }
 
+// ---------- הוצאות ----------
+
+async function seedExpenses(prisma: PrismaClient) {
+  await ensureFinanceDefaults();
+  const sub = async (category: string, name: string) => (await prisma.expenseSubcategory.findFirstOrThrow({ where: { category, name } })).id;
+  const vendor = async (name: string) => (await prisma.vendor.findFirstOrThrow({ where: { name } })).id;
+  const body = (await prisma.financialBody.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
+  const bakery = await vendor('מאפייה לדוגמה');
+  const transport = await vendor('הסעות לדוגמה');
+
+  const line = async (description: string, input: object, paidDaysAgo?: number) => {
+    if (await prisma.expense.findFirst({ where: { description } })) return;
+    const e = await expenses.createExpense(expenses.expenseSchema.parse({ ...input, description, bodyId: body }));
+    if (paidDaysAgo !== undefined) await expenses.markPaid(e.id, expenses.paySchema.parse({ paidDate: iso(-paidDaysAgo), method: 'CHECK', bodyId: body }));
+  };
+  const general = { payeeType: 'VENDOR', vendorId: bakery, subcategoryId: await sub('GENERAL', 'כיבוד (שאינו משויך לאירוע)') };
+  const due = (days: number) => ({ dueDate: iso(days), month: iso(days).slice(0, 7) });
+  await line('כיבוד חודשי, שולם (הדגמה)', { ...general, amount: 420, ...due(-35) }, 33);
+  await line('כיבוד לצוות, בלי חשבונית (הדגמה)', { ...general, amount: 260, ...due(-25) });
+  await line('הסעה לטיול (הדגמה)', { payeeType: 'VENDOR', vendorId: transport, subcategoryId: await sub('GENERAL', 'נסיעות'), amount: 1800, ...due(40) });
+
+  for (const r of [
+    { subcategoryId: await sub('GENERAL', 'שכירות'), payeeName: 'משכיר לדוגמה', amount: 6500, everyMonths: 1 },
+    { subcategoryId: await sub('GENERAL', 'מים'), payeeName: 'תאגיד מים לדוגמה', amount: null, everyMonths: 2 },
+  ]) {
+    if (await prisma.recurringExpense.findFirst({ where: { payeeName: r.payeeName } })) continue;
+    await financeSettings.createRecurring(financeSettings.recurringSchema.parse({ ...r, startMonth: iso(0).slice(0, 7), bodyId: body }));
+    await financeSettings.generateYear(Number(iso(0).slice(0, 4)));
+  }
+
+  // הזמנות: אחת ממתינה לאישור, ואחת שנדחתה
+  const activity = await prisma.workshop.findFirst({ where: { name: 'יוגה עדינה לנשים' }, include: { sessions: { orderBy: { date: 'asc' } } } });
+  const pending = 'כיבוד למפגש (הדגמה)';
+  if (activity?.sessions.length && !(await prisma.expenseOrder.findFirst({ where: { details: pending } }))) {
+    // אם הפעילות כבר לא פתוחה לדיווח (הנתונים ישנים), מדלגים
+    const sessions = activity.sessions.map((s) => s.date.toISOString().slice(0, 10));
+    if (expenseOrders.openForReport(sessions)) {
+      const o = await expenseOrders.createOrder(expenseOrders.orderSchema.parse({
+        kind: 'VENDOR_ACTIVITY', subcategoryId: await sub('ACTIVITY', 'כיבוד, אוכל ושתיה לסדנה / אירוע'), workshopId: activity.id,
+        lines: [{ sessionId: activity.sessions[0].id, amount: 240 }], vendorId: bakery, details: pending, arrangement: 'VENDOR_WILL_SEND', arrangementEmail: 'bakery@example.com',
+      }));
+      await prisma.expenseOrder.update({ where: { id: o.id }, data: { ordererName: 'צוות הדגמה' } });
+    }
+  }
+
+  // שכר מטפלים: שורות מדוחות שכבר אושרו בנתוני ההדגמה
+  const reports = await prisma.treatmentMonthlyReport.findMany({ where: { status: 'APPROVED', sessionsHeld: { gt: 0 } }, orderBy: { id: 'desc' }, take: 3 });
+  for (const r of reports) await prisma.$transaction((tx) => expenses.createTherapistExpense(r.id, tx));
+}
+
 export async function seedShowcase(prisma: PrismaClient, members: Members) {
   await seedVendors(prisma);
+  await seedExpenses(prisma);
   await seedFamily(prisma, members);
   await seedSocialEvents(prisma);
   await seedIntake(prisma);

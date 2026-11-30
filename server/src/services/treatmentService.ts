@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { saveFile } from '../files/fileStore';
 import { linkTherapistToVendor } from './therapistVendors';
+import { createTherapistExpense } from './expenseService';
 import { currentActorName } from '../auth/context';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
@@ -506,6 +507,8 @@ export async function approveReport(reportId: number) {
       throw new AppError(409, 'ALREADY_APPROVED', 'הדיווח כבר אושר');
     }
     const r = await tx.treatmentMonthlyReport.findUniqueOrThrow({ where: { id: reportId }, include: { therapist: true } });
+    // אישור הדוח יוצר את שורת ההוצאה למטפל
+    await createTherapistExpense(reportId, tx);
     await addEvent(tx, r.treatmentId, 'REPORT_APPROVED', `אושר דיווח חודשי ${monthLabel(r.year, r.month)}: ${r.sessionsHeld} פגישות`, { actor: r.therapist.fullName });
     // הערת המטפל בדיווח החודשי מתועדת גם בפעולות התהליך ("הודעות מטפל")
     if (r.notes) await addEvent(tx, r.treatmentId, 'THERAPIST_MESSAGE', `הודעת מטפל (${monthLabel(r.year, r.month)}): ${r.notes}`, { actor: r.therapist.fullName });

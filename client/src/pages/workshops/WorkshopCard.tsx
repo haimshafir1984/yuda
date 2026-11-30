@@ -1,3 +1,4 @@
+import WorkshopFinanceTab from '../finance/WorkshopFinanceTab';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useEditState } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
@@ -9,7 +10,7 @@ import { RemindersTab, WaitlistTab } from './WorkshopExtraTabs';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, Dialog, ErrorBlock, Field, FutureNotice, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { fmtDate, fmtDateRange, fmtMoney, genderLabel, kindLabel, priceTypeLabel, registrationModeLabel, statusLabel, activityText } from '../../lib/format';
 import type { RegistrantRow, Workshop } from '../../lib/types';
@@ -227,7 +228,7 @@ export default function WorkshopCard() {
     { value: 'family', label: 'קשר משפחתי' },
     { value: 'waitlist', label: 'רשימת המתנה' },
     { value: 'reminders', label: 'תזכורות' },
-    { value: 'finance', label: 'כספים', future: true },
+    { value: 'finance', label: 'כספים' },
     ...(w.status === 'FINISHED' ? [{ value: 'summary', label: 'סיכום ומסקנות' }] : []),
   ];
   const activeTab = tabs.some((t) => t.value === tab) ? tab : 'general';
@@ -284,7 +285,7 @@ export default function WorkshopCard() {
         <TabsContent value="family"><FamilyPanel workshopId={w.id} /></TabsContent>
         <TabsContent value="waitlist"><WaitlistTab workshopId={w.id} /></TabsContent>
         <TabsContent value="reminders"><RemindersTab workshopId={w.id} /></TabsContent>
-        <TabsContent value="finance"><FutureNotice title="כספים" text="בפיתוח עתידי. מחיר הסדנה נשמר בפרטים הכלליים, ללא סליקה או הנהלת חשבונות." /></TabsContent>
+        <TabsContent value="finance"><WorkshopFinanceTab workshopId={w.id} /></TabsContent>
         <TabsContent value="summary"><SummaryTab w={w} /></TabsContent>
       </Tabs>
       </>

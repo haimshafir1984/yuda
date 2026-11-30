@@ -6,9 +6,10 @@ import { FileInfo, UploadButton } from '../../components/FileUpload';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Spinner } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { useEditState } from '../../lib/auth';
+import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDateTime, fmtMoney, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import type { TreatmentStatus } from '../../lib/types';
+import { ExpenseLine, ExpenseTable } from '../finance/financeShared';
 import { Patient, VendorBadges, VendorDetail, VendorEditor, VendorFileLink, VendorMeta, VendorTherapist, isTherapyKind } from './vendorShared';
 
 const FILE_LABEL: Record<string, string> = { VENDOR_CONTRACT: 'חוזה חתום', THERAPIST_CV: 'קורות חיים', THERAPIST_CERTIFICATE: 'תעודה' };
@@ -83,14 +84,26 @@ export default function VendorCard() {
           </>
         )}
 
-        <Card className="p-4 text-sm">
-          <h2 className="text-base font-semibold">כרטסת</h2>
-          <p className="text-slate-500">שורות ההוצאה והסטטוס שלהן יופיעו כאן כשייבנה אזור ההוצאות.</p>
-        </Card>
+        <Ledger vendorId={v.id} />
       </div>
       {editing && <VendorEditor meta={meta} current={v} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
       {therapist && <TherapistEditor vendorId={v.id} current={therapist === 'new' ? null : therapist} onClose={() => setTherapist(null)} />}
     </>
+  );
+}
+
+/** שורות ההוצאה של הספק. מוצגות למי שיש לו גישה לכספים */
+function Ledger({ vendorId }: { vendorId: number }) {
+  const finance = useAuth().can('finance', 1);
+  const q = useQuery({ queryKey: ['vendor-ledger', vendorId], queryFn: () => api.get<{ items: ExpenseLine[]; total: number; unpaid: number }>(`/finance/vendors/${vendorId}/expenses`), enabled: finance });
+  if (!finance) return <Card className="p-4 text-sm"><h2 className="text-base font-semibold">כרטסת</h2><p className="text-slate-500">הכרטסת מוצגת למי שיש לו גישה לכספים.</p></Card>;
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  return (
+    <Card>
+      <h2 className="border-b border-slate-200 p-3 text-base font-semibold">כרטסת · סה״כ {fmtMoney(q.data.total)}, מתוך זה טרם שולם {fmtMoney(q.data.unpaid)}</h2>
+      <ExpenseTable caption="כרטסת הספק" lines={q.data.items} hide={['payee']} empty="עדיין אין שורות הוצאה לספק" />
+    </Card>
   );
 }
 

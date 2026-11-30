@@ -1349,15 +1349,21 @@ model FileAsset {
   createdAt    DateTime @default(now())
   vendorId     Int? // קובץ של כרטיס ספק: מורידים רק דרך נתיבי הספקים
   therapistId  Int? // קורות חיים ותעודות של מטפל
+  expenseId    Int? // חשבונית של שורת הוצאה
+  orderId      Int? // חשבונית שצורפה להזמנת הוצאה
 
   treatment PsychologicalTreatment? @relation(fields: [treatmentId], references: [id])
   intake    TreatmentIntake?        @relation(fields: [intakeId], references: [id])
   vendor    Vendor?                 @relation(fields: [vendorId], references: [id])
   therapist Therapist?              @relation(fields: [therapistId], references: [id])
+  expense   Expense?                @relation(fields: [expenseId], references: [id])
+  order     ExpenseOrder?           @relation(fields: [orderId], references: [id])
 
   @@index([treatmentId])
   @@index([intakeId])
   @@index([vendorId])
+  @@index([expenseId])
+  @@index([orderId])
 }
 
 // בקשה לדוח חודשי שנשלחה למטפל (או לאיש הקשר של סמט)
@@ -1474,4 +1480,132 @@ model VendorContact {
   vendor Vendor @relation(fields: [vendorId], references: [id])
 
   @@index([vendorId])
+}
+
+// ======================= הוצאות =======================
+// קישורים לחבר, לפעילות, לטיפול ולמשתמש נשמרים כמזהים בלבד: שורת כספים לא נמחקת עם הרשומה
+
+model FinancialBody {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique
+  active Boolean @default(true)
+}
+
+model ExpenseSubcategory {
+  id        Int     @id @default(autoincrement())
+  category  String // GENERAL | ACTIVITY | TREATMENT | ASSISTANCE
+  groupName String?
+  name      String
+  systemKey String? @unique // תת קטגוריה שהמערכת משתמשת בה בעצמה
+  active    Boolean @default(true)
+
+  @@unique([category, name])
+}
+
+model ExpenseOrder {
+  id               Int       @id @default(autoincrement())
+  kind             String // VENDOR_ACTIVITY | GENERAL | REIMBURSEMENT | VOLUNTEER_GRANT | ASSISTANCE
+  status           String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  ordererId        Int?
+  ordererName      String
+  subcategoryId    Int
+  workshopId       Int?
+  memberId         Int?
+  vendorId         Int?
+  newVendorName    String?
+  newVendorContact String?
+  newVendorPhone   String?
+  businessName     String?
+  details          String?
+  arrangement      String? // ATTACHED | VENDOR_WILL_SEND
+  arrangementEmail String?
+  arrangementNote  String?
+  approvedByText   String? // "מי אישר", כפי שכתב המזמין
+  rejectReason     String?
+  decidedByName    String?
+  decidedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  lines ExpenseOrderLine[]
+  files FileAsset[]
+
+  @@index([status])
+  @@index([ordererId])
+}
+
+model ExpenseOrderLine {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  sessionId Int?
+  month     String? // YYYY-MM, במלגה חודשית
+  amount    Float
+
+  order ExpenseOrder @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+}
+
+model Expense {
+  id                Int       @id @default(autoincrement())
+  month             String // חודש השיוך YYYY-MM
+  dueDate           String // תאריך התשלום שנקבע במקור YYYY-MM-DD
+  paidDate          String? // תאריך התשלום בפועל. ריק = טרם שולם
+  amount            Float? // ריק בהוצאה קבועה בסכום משתנה, עד שממלאים
+  subcategoryId     Int
+  volunteerAreaId   Int? // במלגה תמורת התנדבות: תחום ההתנדבות. שיוך נוסף, לא נספר פעמיים
+  description       String?
+  workshopId        Int?
+  sessionId         Int?
+  memberId          Int?
+  treatmentId       Int?
+  therapistReportId Int?      @unique
+  orderId           Int?
+  recurringId       Int?
+  needsReview       Boolean   @default(false) // שורה שנוצרה אוטומטית ומחכה למעבר של מנהלת הכספים
+  payeeType         String // VENDOR | MEMBER | STAFF
+  vendorId          Int?
+  payeeName         String
+  ordererName       String?
+  bodyId            Int?
+  method            String? // TRANSFER | CHECK | CASH | REIMBURSEMENT | BARTER | IN_KIND
+  payerName         String? // בהחזר הוצאות: מי שילם
+  checkNumber       String?
+  notes             String?
+  cancelledAt       DateTime?
+  cancelReason      String?
+  createdByName     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  files FileAsset[]
+
+  @@unique([recurringId, month])
+  @@index([dueDate])
+  @@index([vendorId])
+  @@index([workshopId])
+}
+
+model RecurringExpense {
+  id            Int     @id @default(autoincrement())
+  subcategoryId Int
+  description   String?
+  vendorId      Int?
+  payeeName     String
+  bodyId        Int?
+  method        String?
+  amount        Float? // ריק = סכום משתנה
+  everyMonths   Int     @default(1) // 1 = כל חודש, 2 = אחת לחודשיים
+  startMonth    String // YYYY-MM
+  dayOfMonth    Int     @default(18)
+  active        Boolean @default(true)
+}
+
+// מרצה מרשימת הספקים והמחיר למפגש, בכרטיס פעילות
+model WorkshopFacilitator {
+  id          Int    @id @default(autoincrement())
+  workshopId  Int
+  vendorId    Int
+  sessionRate Float?
+
+  @@unique([workshopId, vendorId])
 }

@@ -16,6 +16,7 @@ import { stageARouter } from './routes/stageA';
 import { intakeRouter } from './routes/intake';
 import { careRouter } from './routes/care';
 import { familyRouter } from './routes/family';
+import { financeRouter } from './routes/finance';
 import { formsRouter } from './routes/forms';
 import { messagesRouter } from './routes/messages';
 import { treatmentExtrasRouter } from './routes/treatmentExtras';
@@ -50,6 +51,7 @@ export function createApp() {
   app.use('/api', workshopExtrasRouter);
   app.use('/api', treatmentExtrasRouter);
   app.use('/api', vendorsRouter);
+  app.use('/api', financeRouter);
   app.use('/api', intakeRouter);
   app.use('/api', stageARouter); // לפני membersRouter: /members/reports/inactive לא נתפס כ-/members/:id
   app.use('/api/members', membersRouter);

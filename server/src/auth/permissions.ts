@@ -31,7 +31,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   INTAKE_COORDINATOR: 'רכז קבלה',
 };
 
-export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family' | 'vendors';
+export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family' | 'vendors' | 'finance' | 'orders';
 export const AREA_LABEL: Record<Area, string> = {
   members: 'חברים',
   workshops: 'סדנאות ואירועים',
@@ -43,35 +43,38 @@ export const AREA_LABEL: Record<Area, string> = {
   forms: 'שאלונים ומשובים',
   family: 'קשר משפחתי',
   vendors: 'ספקים',
+  finance: 'כספים (הוצאות)',
+  orders: 'הזמנת הוצאות',
 };
 
 /** 0 אין גישה, 1 צפייה, 2 עריכה, 3 ניהול (כולל אישורים) */
 export type Level = 0 | 1 | 2 | 3;
 export const LEVEL = { NONE: 0, VIEW: 1, EDIT: 2, MANAGE: 3 } as const;
 
-const m = (members: Level, workshops: Level, treatments: Level, requests: Level, socialWork: Level, settings: Level, intake: Level, forms: Level, family: Level = 0, vendors: Level = 0): Record<Area, Level> => ({
-  members, workshops, treatments, requests, socialWork, settings, intake, forms, family, vendors,
+const m = (members: Level, workshops: Level, treatments: Level, requests: Level, socialWork: Level, settings: Level, intake: Level, forms: Level, family: Level = 0, vendors: Level = 0, finance: Level = 0, orders: Level = 0): Record<Area, Level> => ({
+  members, workshops, treatments, requests, socialWork, settings, intake, forms, family, vendors, finance, orders,
 });
 
 /**
  * לפי טבלת ההרשאות באפיון. המנהל הכללי ורכזי התחומים לא רואים מידע סוציאלי אישי
- * (שפ"ח, פניות, תכניות אישיות, ייעוץ, תלונות, הערות עו"ס). מתוך הכספים נבנו בינתיים רק הספקים.
+ * (שפ"ח, פניות, תכניות אישיות, ייעוץ, תלונות, הערות עו"ס). מתוך הכספים נבנו הספקים וההוצאות.
+ * כספים: מנהל כללי ומנהלת כספים. הזמנת הוצאות: גם מי שמנהל פעילויות (רכזי תחומים ורכז פעילות ספציפית).
  * ספקים: ניהול = כל הספקים. עריכה (עו"סיות) = ספקי טיפול בלבד. רכזי תחומים: "הספקים של האירועים שלו"
  * מסומן באפיון לבדיקה ועוד אין קשר בין ספק לאירוע, ולכן בינתיים אין להם גישה.
  */
 export const MATRIX: Record<Role, Record<Area, Level>> = {
   // שאלונים: כל איש צוות יוצר טיוטה (2). הפצה, נעילה ותוצאות: ניהול (3). האפיון משאיר את זה לאישור
-  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה שאלונים משפחה ספקים
-  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3, 3, 3, 3),
-  GENERAL_MANAGER: m(3, 3, 0, 0, 0, 3, 3, 3, 0, 3),
-  FINANCE_MANAGER: m(0, 1, 0, 0, 0, 0, 0, 2, 0, 3),
+  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה שאלונים משפחה ספקים כספים הזמנות
+  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3),
+  GENERAL_MANAGER: m(3, 3, 0, 0, 0, 3, 3, 3, 0, 3, 3, 3),
+  FINANCE_MANAGER: m(0, 1, 0, 0, 0, 0, 0, 2, 0, 3, 3, 3),
   LEAD_SOCIAL_WORKER: m(2, 1, 3, 3, 3, 1, 1, 3, 3, 2),
   SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0, 0, 2, 2, 2),
   NURSE: m(1, 0, 0, 2, 0, 0, 0, 2),
-  IDENTITY_COORDINATOR: m(2, 3, 0, 0, 0, 0, 1, 3),
-  WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0, 1, 3),
+  IDENTITY_COORDINATOR: m(2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 2),
+  WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 2),
   MEDIATOR: m(2, 2, 0, 2, 0, 0, 0, 2, 2),
-  PROGRAM_COORDINATOR: m(1, 2, 0, 0, 0, 0, 0, 2),
+  PROGRAM_COORDINATOR: m(1, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2),
   INTAKE_COORDINATOR: m(1, 1, 0, 0, 0, 0, 3, 2),
 };
 
@@ -107,6 +110,8 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
   [/^\/service-requests(\/|$)/, 'requests'],
   [/^\/(vendors|vendor-uploads|vendor-domains)(\/|$)/, 'vendors'],
+  [/^\/finance(\/|$)/, 'finance'],
+  [/^\/expense-orders(\/|$)/, 'orders'],
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
   [/^\/(service-meta|treatment-meta|workshop-coordinators)$/, 'staff'],
   [/^\/messages(\/|$)/, 'settings'],

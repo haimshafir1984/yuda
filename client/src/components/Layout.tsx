@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -22,6 +22,8 @@ const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForR
   { to: '/partnerships', label: 'שיתופי פעולה', icon: HandHeart, area: 'socialWork' },
   { to: '/intake', label: 'קבלת חברים', icon: UserPlus, area: 'intake' },
   { to: '/vendors', label: 'ספקים', icon: Store, area: 'vendors' },
+  { to: '/finance', label: 'כספים', icon: Wallet, area: 'finance' },
+  { to: '/expense-orders', label: 'הזמנת הוצאות', icon: Receipt, area: 'orders' },
   { to: '/forms', label: 'שאלונים ומשובים', icon: ClipboardCheck, area: 'forms' },
   { to: '/settings', label: 'הגדרות', icon: Settings, area: 'settings' },
 ];
