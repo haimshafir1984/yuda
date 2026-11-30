@@ -3,7 +3,7 @@ import { ReactNode, createContext, useContext, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from './api';
 
-export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family';
+export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family' | 'vendors';
 /** 0 אין גישה, 1 צפייה, 2 עריכה, 3 ניהול */
 export type Level = 0 | 1 | 2 | 3;
 export const LEVEL = { VIEW: 1, EDIT: 2, MANAGE: 3 } as const;
@@ -65,6 +65,7 @@ export const AREA_PREFIX: [string, Area][] = [
   ['/bureaucracy', 'socialWork'],
   ['/partnerships', 'socialWork'],
   ['/social-events', 'socialWork'],
+  ['/vendors', 'vendors'],
 ];
 export const areaOfPathname = (pathname: string): Area | null => AREA_PREFIX.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))?.[1] ?? null;
 

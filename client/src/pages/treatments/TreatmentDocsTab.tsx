@@ -24,6 +24,7 @@ export default function TreatmentDocsTab({ treatmentId, memberId }: { treatmentI
       </Card>
       <Card className="space-y-3 p-4 text-sm">
         <h2 className="text-base font-semibold">מסמכים</h2>
+        <p><Link className="text-teal-700 underline" to={`/treatments/${treatmentId}/contract`}>הסכם טיפול להדפסה</Link></p>
         {!files.data.length && <p className="text-slate-500">עדיין לא הועלו מסמכים.</p>}
         <ul className="divide-y divide-slate-100">
           {files.data.map((f) => (

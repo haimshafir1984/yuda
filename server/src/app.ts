@@ -20,6 +20,7 @@ import { formsRouter } from './routes/forms';
 import { messagesRouter } from './routes/messages';
 import { treatmentExtrasRouter } from './routes/treatmentExtras';
 import { treatmentsRouter } from './routes/treatments';
+import { vendorsRouter } from './routes/vendors';
 import { workshopExtrasRouter } from './routes/workshopExtras';
 import { workshopsRouter } from './routes/workshops';
 
@@ -48,6 +49,7 @@ export function createApp() {
   app.use('/api', familyRouter);
   app.use('/api', workshopExtrasRouter);
   app.use('/api', treatmentExtrasRouter);
+  app.use('/api', vendorsRouter);
   app.use('/api', intakeRouter);
   app.use('/api', stageARouter); // לפני membersRouter: /members/reports/inactive לא נתפס כ-/members/:id
   app.use('/api/members', membersRouter);

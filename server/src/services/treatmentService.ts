@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { saveFile } from '../files/fileStore';
+import { linkTherapistToVendor } from './therapistVendors';
 import { currentActorName } from '../auth/context';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
@@ -35,8 +36,13 @@ export async function listTherapists(activeOnly = false) {
 }
 
 export async function createTherapist(input: z.infer<typeof therapistSchema>) {
-  const t = await prisma.therapist.create({
-    data: { fullName: input.fullName, phone: input.phone ?? null, email: input.email ?? null, type: input.type, pricePerSession: input.pricePerSession, active: input.active ?? true },
+  // כל מטפל שייך לכרטיס ספק
+  const t = await prisma.$transaction(async (tx) => {
+    const created = await tx.therapist.create({
+      data: { fullName: input.fullName, phone: input.phone ?? null, email: input.email ?? null, type: input.type, pricePerSession: input.pricePerSession, active: input.active ?? true },
+    });
+    await linkTherapistToVendor(created.id, tx);
+    return created;
   });
   return therapistDto(t);
 }
@@ -49,6 +55,8 @@ export async function updateTherapist(id: number, input: z.infer<typeof therapis
     where: { id },
     data: { fullName: input.fullName, phone: input.phone ?? null, email: input.email ?? null, type: input.type, pricePerSession: input.pricePerSession, active: input.active ?? existing.active },
   });
+  // בכרטיס של מטפל יחיד שם הספק הוא שם המטפל
+  if (t.vendorId !== null) await prisma.vendor.updateMany({ where: { id: t.vendorId, kind: 'THERAPIST' }, data: { name: t.fullName } });
   return therapistDto(t);
 }
 

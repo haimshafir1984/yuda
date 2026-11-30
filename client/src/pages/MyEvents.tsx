@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input } from '../components/ui';
@@ -47,7 +48,7 @@ export default function MyEvents() {
     <div className="min-h-screen bg-slate-50">
       <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">דף הדגמה (POC): קוד האימות מוצג על המסך ואינו נשלח בהודעה</div>
       <main className="mx-auto max-w-2xl px-4 py-8">
-        <p className="mb-4 text-center text-lg font-bold text-teal-700">החצר של יודה</p>
+        <BrandLogo className="mx-auto mb-4 size-28" />
         <Card className="space-y-4 p-6">
           <h1 className="text-xl font-bold text-slate-900">האירועים והסדנאות שאני רשום/ה אליהם</h1>
           <p className="text-sm text-slate-600">כאן מופיעים כל האירועים והסדנאות שנרשמתם אליהם, וניתן גם לבטל השתתפות.</p>

@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAction } from '../components/toast';
 import { Badge, Button, Card, Column, DataTable, ErrorBlock, InlineAlert, Spinner } from '../components/ui';
@@ -32,10 +33,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <main className="mx-auto max-w-2xl px-4 py-10">
-        <div className="mb-6 flex items-center justify-center gap-2">
-          <span className="grid size-10 place-items-center rounded-lg bg-teal-600 text-lg font-bold text-white" aria-hidden>י</span>
-          <h1 className="text-2xl font-bold text-slate-900">החצר של יודה</h1>
-        </div>
+        <h1 className="mb-6"><BrandLogo className="mx-auto size-36" /></h1>
         <Card>
           <div className="border-b border-slate-200 p-4">
             <h2 className="font-semibold text-slate-900">כניסה להדגמה</h2>

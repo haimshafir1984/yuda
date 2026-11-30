@@ -66,6 +66,7 @@ export default function TreatmentCard() {
       {(t.status === 'PENDING_CONTRACT' || (t.track === 'SMAT' && t.status === 'PENDING_THERAPIST')) && (
         <div className="mb-4 space-y-2">
           <InlineAlert tone="amber">ממתין לחוזה חתום מהמטופל. אין עדיין חתימה דיגיטלית: מחתימים מחוץ למערכת, ומעלים כאן את החוזה החתום. ההעלאה מפעילה את הטיפול.</InlineAlert>
+          <p className="text-sm"><Link className="text-teal-700 underline" to={`/treatments/${t.id}/contract`}>הסכם טיפול להדפסה, עם פרטי התהליך</Link></p>
           <UploadButton path={`/treatments/${t.id}/signed-contract`} label="העלאת חוזה חתום" disabled={readOnly} onDone={() => void qc.invalidateQueries()} />
         </div>
       )}

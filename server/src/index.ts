@@ -1,6 +1,7 @@
 import { authMode, configErrors } from './auth/config';
 import { ensureUsersOnStartup } from './auth/users';
 import { createApp } from './app';
+import { ensureTherapistVendors } from './services/therapistVendors';
 import { ensureDefaultTemplates } from './messaging/templates';
 import { startScheduler } from './messaging/scheduler';
 import './messaging/workshopMessages';
@@ -19,6 +20,8 @@ async function main() {
   // מסד חדש בלי משתמשים: יוצרים את משתמשי ההדגמה, כדי שתמיד אפשר להיכנס
   await ensureUsersOnStartup().catch(() => undefined);
   await ensureDefaultTemplates().catch(() => undefined);
+  // מטפלים שנוצרו לפני אזור הספקים מקבלים כרטיס ספק
+  await ensureTherapistVendors().catch((e) => console.error('Linking therapists to vendor cards failed:', e instanceof Error ? e.message : e));
   createApp().listen(port, host, () => {
     console.log(`CRM server listening on http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     startScheduler();

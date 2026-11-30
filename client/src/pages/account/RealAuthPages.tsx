@@ -1,4 +1,5 @@
 /** כניסה אמיתית, הפעלת חשבון מקישור אישי, והחלפת סיסמה */
+import BrandLogo from '../../components/BrandLogo';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -10,10 +11,7 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="min-h-screen bg-slate-50">
       <main className="mx-auto max-w-md px-4 py-10">
-        <div className="mb-6 flex items-center justify-center gap-2">
-          <span className="grid size-10 place-items-center rounded-lg bg-teal-600 text-lg font-bold text-white" aria-hidden>י</span>
-          <p className="text-2xl font-bold text-slate-900">החצר של יודה</p>
-        </div>
+        <BrandLogo className="mx-auto mb-6 size-36" />
         <Card className="space-y-4 p-5">
           <h1 className="text-lg font-bold text-slate-900">{title}</h1>
           {children}

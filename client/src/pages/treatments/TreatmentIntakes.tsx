@@ -118,6 +118,7 @@ function IntakeForm({ meta, intake }: { meta: Meta; intake: Intake }) {
           <h2 className="text-base font-semibold">כתב ויתור סודיות חתום</h2>
           {waiver.map((x) => <p key={x.id}><FileLink id={x.id} name={x.name} /></p>)}
           {!waiver.length && <p className="text-slate-500">אין עדיין חתימה דיגיטלית במערכת: מחתימים מחוץ למערכת ומעלים כאן את המסמך החתום.</p>}
+          <p><Link className="text-teal-700 underline" to={`/treatments/intakes/${intake.id}/waiver`}>טופס ויתור סודיות להדפסה, עם פרטי החבר</Link></p>
           <UploadButton path={`/treatment-intakes/${intake.id}/waiver`} label="העלאת כתב ויתור חתום" disabled={readOnly} onDone={() => void qc.invalidateQueries({ queryKey: ['treatment-intake'] })} />
         </Card>
         <Card className="grid gap-3 p-4 md:grid-cols-3">

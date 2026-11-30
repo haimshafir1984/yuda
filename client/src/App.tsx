@@ -44,7 +44,10 @@ import PublicTherapistReport from './pages/PublicTherapistReport';
 import PublicTreatmentFeedback from './pages/PublicTreatmentFeedback';
 import { FeedbackQuestionsPage, SnapshotPage } from './pages/treatments/TreatmentAutomationUi';
 import TreatmentCreate from './pages/treatments/TreatmentCreate';
+import TreatmentDocumentPage from './pages/treatments/TreatmentDocumentPage';
 import TreatmentsList from './pages/treatments/TreatmentsList';
+import VendorCard from './pages/vendors/VendorCard';
+import VendorsList from './pages/vendors/VendorsList';
 import WorkshopCard from './pages/workshops/WorkshopCard';
 import WorkshopCreate from './pages/workshops/WorkshopCreate';
 import WorkshopsList from './pages/workshops/WorkshopsList';
@@ -90,7 +93,7 @@ const Guard = ({ area, children }: { area: Area; children: ReactNode }) => {
 function Home() {
   const { can } = useAuth();
   const first = (
-    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake'], ['family', '/family'], ['forms', '/forms']] as [Area, string][]
+    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake'], ['family', '/family'], ['vendors', '/vendors'], ['forms', '/forms']] as [Area, string][]
   ).find(([area]) => can(area));
   return first ? <Navigate to={first[1]} replace /> : <NoAccess />;
 }
@@ -115,6 +118,10 @@ export default function App() {
       <Route path="/meeting/:token" element={<InvitationPage />} />
       <Route path="/questionnaire/:token" element={<QuestionnairePage />} />
       <Route element={<AuthGate />}>
+        {/* מסמכים להדפסה: בלי תפריט וכותרת */}
+        <Route path="/treatments/:id/contract" element={g('treatments', <TreatmentDocumentPage kind="treatment" />)} />
+        <Route path="/treatments/:id/extensions/:extensionId/contract" element={g('treatments', <TreatmentDocumentPage kind="extension" />)} />
+        <Route path="/treatments/intakes/:id/waiver" element={g('treatments', <TreatmentDocumentPage kind="waiver" />)} />
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/members" element={g('members', <MembersList />)} />
@@ -153,6 +160,8 @@ export default function App() {
           <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />
           <Route path="/forms" element={g('forms', <FormsPage />)} />
           <Route path="/forms/:id" element={g('forms', <FormCard />)} />
+          <Route path="/vendors" element={g('vendors', <VendorsList />)} />
+          <Route path="/vendors/:id" element={g('vendors', <VendorCard />)} />
           <Route path="/partnerships" element={g('socialWork', <PartnershipsPage />)} />
           <Route path="/social-events" element={g('socialWork', <SocialEventsPage />)} />
           <Route path="/account" element={<AccountPage />} />

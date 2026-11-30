@@ -25,7 +25,9 @@ const cleanName = (name: string) => path.basename(name.replace(/\\/g, '/')).repl
 export interface SaveInput {
   data: unknown;
   name: string;
-  category: 'INTAKE_WAIVER' | 'SIGNED_CONTRACT' | 'SOCIAL_REPORT' | 'PAYMENT_REQUEST';
+  category: 'INTAKE_WAIVER' | 'SIGNED_CONTRACT' | 'SOCIAL_REPORT' | 'PAYMENT_REQUEST' | 'VENDOR_CONTRACT' | 'THERAPIST_CV' | 'THERAPIST_CERTIFICATE';
+  vendorId?: number | null;
+  therapistId?: number | null;
   treatmentId?: number | null;
   intakeId?: number | null;
   requestId?: number | null;
@@ -44,7 +46,7 @@ export async function saveFile(input: SaveInput) {
   const row = await prisma.fileAsset.create({
     data: {
       category: input.category, originalName: cleanName(input.name), mime: type.mime, size: data.length, storedName,
-      treatmentId: input.treatmentId ?? null, intakeId: input.intakeId ?? null, requestId: input.requestId ?? null, uploadedBy: input.uploadedBy ?? null,
+      treatmentId: input.treatmentId ?? null, intakeId: input.intakeId ?? null, requestId: input.requestId ?? null, vendorId: input.vendorId ?? null, therapistId: input.therapistId ?? null, uploadedBy: input.uploadedBy ?? null,
     },
   });
   return fileDto(row);

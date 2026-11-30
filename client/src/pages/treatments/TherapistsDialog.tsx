@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, Input, Ltr, Select, Spinner } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
@@ -11,9 +12,8 @@ export const useTherapists = (activeOnly = false) =>
   useQuery({ queryKey: ['therapists', activeOnly], queryFn: () => api.get<Therapist[]>('/therapists', { activeOnly }) });
 
 interface Form { id?: number; fullName: string; phone: string; email: string; type: Track; pricePerSession: string; active: boolean }
-const empty = (): Form => ({ fullName: '', phone: '', email: '', type: 'PRIVATE', pricePerSession: '', active: true });
 
-/** ניהול מטפלים בסיסי (לא מודול ספקים מלא) */
+/** עריכה מהירה של מטפלים קיימים. כרטיס הספק המלא נמצא באזור הספקים */
 export default function TherapistsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const q = useTherapists();
   const [form, setForm] = useState<Form | null>(null);
@@ -86,11 +86,13 @@ export default function TherapistsDialog({ open, onOpenChange }: { open: boolean
         </div>
       ) : (
         <div className="space-y-3">
-          <Button variant="primary" size="sm" onClick={() => { setErrors({}); setForm(empty()); }}>
-            <Plus className="size-4" aria-hidden /> הוסף מטפל
-          </Button>
+          <p className="text-sm text-slate-600">
+            מטפל חדש פותחים באזור הספקים, עם חוזה חתום:{' '}
+            <Link className="text-teal-700 underline" to="/vendors?new=THERAPIST">כרטיס מטפל חדש</Link>.
+            {' '}מטפל של סמט מוסיפים בתוך כרטיס הספק של סמט.
+          </p>
           {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
-            <DataTable caption="מטפלים" columns={columns} rows={q.data ?? []} rowKey={(t) => t.id} empty={<EmptyState title="אין מטפלים" text="הוסיפו מטפל כדי לשייך אותו לתהליכי שפ״ח." />} />
+            <DataTable caption="מטפלים" columns={columns} rows={q.data ?? []} rowKey={(t) => t.id} empty={<EmptyState title="אין מטפלים" text="פתחו כרטיס מטפל באזור הספקים כדי לשייך אותו לתהליכי שפ״ח." />} />
           )}
         </div>
       )}

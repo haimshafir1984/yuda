@@ -69,6 +69,9 @@ export async function resetDb() {
   await prisma.treatmentTherapistHistory.deleteMany();
   await prisma.psychologicalTreatment.deleteMany();
   await prisma.therapist.deleteMany();
+  await prisma.vendorContact.deleteMany();
+  await prisma.vendor.deleteMany();
+  await prisma.vendorDomain.deleteMany();
   await prisma.registrationAnswer.deleteMany();
   await prisma.attendance.deleteMany();
   await prisma.memberRestriction.deleteMany();

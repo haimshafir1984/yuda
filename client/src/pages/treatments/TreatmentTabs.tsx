@@ -466,6 +466,7 @@ function PendingExtensions({ t }: { t: Treatment }) {
     { key: 'd', header: 'תאריך', cell: (e) => fmtDate(e.extensionDate) },
     { key: 's', header: 'פגישות נוספות', cell: (e) => e.additionalSessions },
     { key: 'c', header: 'השתתפות עצמית לפגישה', cell: (e) => fmtMoney(e.copayPerSession) },
+    { key: 'doc', header: 'הסכם', cell: (e) => <Link className="text-teal-700 underline" to={`/treatments/${t.id}/extensions/${e.id}/contract`}>להדפסה</Link> },
     { key: 'a', header: 'פעולה', cell: (e) => <Button size="sm" variant="primary" loading={sign.isPending && sign.variables === e.id} onClick={() => sign.mutate(e.id)}>סמן חוזה הארכה כחתום (הדגמה)</Button> },
   ];
   return (

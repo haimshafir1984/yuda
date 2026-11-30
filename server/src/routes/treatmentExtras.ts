@@ -6,6 +6,7 @@ import { AppError, notFound } from '../errors';
 import { MAX_FILE_BYTES, fileDto, readFile, saveFile } from '../files/fileStore';
 import { asyncHandler, idParam } from '../http';
 import { answerCheckIn } from '../services/treatmentAutomation';
+import * as documents from '../services/treatmentDocumentService';
 import * as feedback from '../services/treatmentFeedbackService';
 import * as intake from '../services/treatmentIntakeService';
 import { snapshot, snapshotCsv } from '../services/treatmentSnapshotService';
@@ -26,6 +27,11 @@ r.get('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json({ meta:
 r.put('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json(await intake.updateIntake(idParam(rq), intake.intakeSchema.parse(rq.body)))));
 r.post('/treatment-intakes/:id/status', asyncHandler(async (rq, res) => res.json(await intake.setIntakeStatus(idParam(rq), intake.intakeStatusSchema.parse(rq.body).status))));
 r.post('/treatment-intakes/:id/waiver', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await intake.addWaiver(idParam(rq), rq.body, fileName(rq.query.name)))));
+
+// ----- מסמכים להדפסה: הנתונים המשתנים בהסכמים ובטופס ויתור הסודיות -----
+r.get('/treatments/:id/contract', asyncHandler(async (rq, res) => res.json(await documents.treatmentAgreement(idParam(rq)))));
+r.get('/treatments/:id/extensions/:extensionId/contract', asyncHandler(async (rq, res) => res.json(await documents.extensionAgreement(idParam(rq), idParam(rq, 'extensionId')))));
+r.get('/treatment-intakes/:id/waiver-document', asyncHandler(async (rq, res) => res.json(await documents.waiverForm(idParam(rq)))));
 
 // ----- קבצים של כרטיס שפ"ח -----
 const treatmentOrFail = async (id: number) => {
@@ -48,6 +54,9 @@ r.post('/treatments/:id/files', rawFile, asyncHandler(async (rq, res) => {
 r.post('/treatments/:id/signed-contract', rawFile, asyncHandler(async (rq, res) => res.json(await activateWithSignedContract(idParam(rq), rq.body, fileName(rq.query.name)))));
 
 r.get('/files/:id/download', asyncHandler(async (rq, res) => {
+  // קובץ של כרטיס ספק יורד רק דרך נתיבי הספקים, שבודקים את ההרשאה לאותו ספק
+  const meta = await prisma.fileAsset.findUnique({ where: { id: idParam(rq) }, select: { vendorId: true, category: true } });
+  if (meta && (meta.vendorId !== null || /^(VENDOR_|THERAPIST_)/.test(meta.category))) throw notFound('הקובץ');
   const f = await readFile(idParam(rq));
   res.set({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` });
   res.send(f.content);

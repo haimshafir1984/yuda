@@ -13,6 +13,7 @@ export function areaOfMessage(m: MessageRef): Area {
   const key = m.templateKey ?? '';
   // שפ"ח קודם לכל: תבנית טיפולית נשארת טיפולית גם אם נשלחה ידנית בהקשר אחר
   if (/^(treatment|therapist)\./.test(key) || m.relatedType === 'TREATMENT' || m.relatedType === 'THERAPIST_REPORT') return 'treatments';
+  if (/^vendor\./.test(key) || m.relatedType === 'VENDOR') return 'vendors';
   if (/^intake\./.test(key) || m.candidateId !== null) return 'intake';
   if (/^(registration|workshop)\./.test(key) || ['REGISTRATION', 'WORKSHOP', 'SOON'].includes(m.relatedType ?? '')) return 'workshops';
   return 'socialWork';

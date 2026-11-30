@@ -231,7 +231,10 @@ model Therapist {
   pricePerSession Float
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
+  vendorId        Int? // כרטיס הספק: של המטפל עצמו, או של הספק מרובה המטפלים
 
+  vendor     Vendor?                  @relation(fields: [vendorId], references: [id])
+  files      FileAsset[]
   treatments PsychologicalTreatment[]
   history    TreatmentTherapistHistory[]
   reports    TreatmentMonthlyReport[]
@@ -1344,12 +1347,17 @@ model FileAsset {
   requestId    Int? // קובץ שהעלה מטפל דרך קישור הדוח
   uploadedBy   String?
   createdAt    DateTime @default(now())
+  vendorId     Int? // קובץ של כרטיס ספק: מורידים רק דרך נתיבי הספקים
+  therapistId  Int? // קורות חיים ותעודות של מטפל
 
   treatment PsychologicalTreatment? @relation(fields: [treatmentId], references: [id])
   intake    TreatmentIntake?        @relation(fields: [intakeId], references: [id])
+  vendor    Vendor?                 @relation(fields: [vendorId], references: [id])
+  therapist Therapist?              @relation(fields: [therapistId], references: [id])
 
   @@index([treatmentId])
   @@index([intakeId])
+  @@index([vendorId])
 }
 
 // בקשה לדוח חודשי שנשלחה למטפל (או לאיש הקשר של סמט)
@@ -1422,4 +1430,48 @@ model AccessLog {
 
   @@index([at])
   @@index([userId, at])
+}
+
+// ======================= ספקים =======================
+
+model VendorDomain {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique
+  active Boolean @default(true)
+
+  vendors Vendor[]
+}
+
+model Vendor {
+  id               Int       @id @default(autoincrement())
+  name             String
+  kind             String // REGULAR | THERAPIST | MULTI_THERAPIST
+  domainId         Int? // בספק מסוג מטפל התחום הוא תמיד "טיפול" ולכן ריק
+  description      String?
+  redFlag          Boolean   @default(false)
+  blackFlag        Boolean   @default(false)
+  guidelinesSentAt DateTime?
+  createdByName    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  domain     VendorDomain?   @relation(fields: [domainId], references: [id])
+  contacts   VendorContact[]
+  therapists Therapist[]
+  files      FileAsset[]
+
+  @@index([kind])
+}
+
+model VendorContact {
+  id       Int     @id @default(autoincrement())
+  vendorId Int
+  name     String
+  role     String?
+  phone    String?
+  email    String?
+
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId])
 }

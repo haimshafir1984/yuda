@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
@@ -38,7 +39,7 @@ export default function PublicTherapistReport() {
     <div className="min-h-screen bg-slate-50">
       <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">דף הדגמה (POC): אין להזין מידע אמיתי</div>
       <main className="mx-auto max-w-2xl px-4 py-8">
-        <p className="mb-4 text-center text-lg font-bold text-teal-700">החצר של יודה</p>
+        <BrandLogo className="mx-auto mb-4 size-28" />
         {q.isLoading ? <Spinner /> : q.error || !q.data ? <ErrorBlock error={q.error} /> : (
           <Card className="space-y-4 p-5">
             <h1 className="text-xl font-bold">דוח חודשי: {q.data.month}</h1>

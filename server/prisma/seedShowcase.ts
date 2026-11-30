@@ -12,6 +12,7 @@ import { questionnaireSchema } from '../src/intake/questionnaire';
 import * as complaints from '../src/services/complaintService';
 import * as mediation from '../src/services/mediationService';
 import * as partners from '../src/services/partnershipService';
+import { ensureTherapistVendors } from '../src/services/therapistVendors';
 
 type Members = Map<string, number>;
 
@@ -265,7 +266,24 @@ async function seedSocialCases(prisma: PrismaClient, members: Members) {
   }
 }
 
+// ---------- ספקים ----------
+
+async function seedVendors(prisma: PrismaClient) {
+  await ensureTherapistVendors(); // כרטיסי ספק למטפלים שבנתוני ההדגמה
+  const list = [
+    { domain: 'כיבוד', name: 'מאפייה לדוגמה', description: 'כיבוד לאירועים', contact: { name: 'איש קשר לדוגמה', role: 'הזמנות', phone: '050-0000011', email: 'bakery@example.com' } },
+    { domain: 'הסעות', name: 'הסעות לדוגמה', description: 'הסעות לטיולים', contact: { name: 'סדרן לדוגמה', role: 'סדרן', phone: '050-0000012', email: null }, redFlag: true },
+    { domain: 'הנחיית סדנאות', name: 'מנחה לדוגמה', description: 'הנחיית סדנאות יצירה', contact: { name: 'מנחה לדוגמה', role: null, phone: '050-0000013', email: 'guide@example.com' } },
+  ];
+  for (const v of list) {
+    const domain = await prisma.vendorDomain.upsert({ where: { name: v.domain }, create: { name: v.domain }, update: {} });
+    if (await prisma.vendor.findFirst({ where: { name: v.name } })) continue;
+    await prisma.vendor.create({ data: { name: v.name, kind: 'REGULAR', domainId: domain.id, description: v.description, redFlag: v.redFlag ?? false, createdByName: 'צוות הדגמה', contacts: { create: [v.contact] } } });
+  }
+}
+
 export async function seedShowcase(prisma: PrismaClient, members: Members) {
+  await seedVendors(prisma);
   await seedFamily(prisma, members);
   await seedSocialEvents(prisma);
   await seedIntake(prisma);
