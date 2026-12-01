@@ -1,3 +1,4 @@
+import { hasAnyRole } from '../auth/roles';
 import { prisma } from '../db';
 import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
@@ -17,7 +18,7 @@ export const workshopsRouter = Router();
 
 /** משתמשים שאפשר להגדיר כאחראים על פעילות ספציפית */
 workshopsRouter.get('/workshop-coordinators', asyncHandler(async (_req, res) => {
-  const rows = await prisma.appUser.findMany({ where: { active: true, role: 'PROGRAM_COORDINATOR' }, orderBy: { id: 'asc' } });
+  const rows = await prisma.appUser.findMany({ where: { active: true, ...hasAnyRole(['PROGRAM_COORDINATOR']) }, orderBy: { id: 'asc' } });
   res.json(rows.map((u) => ({ id: u.id, name: u.name })));
 }));
 

@@ -4,7 +4,7 @@ import { useAction } from '../components/toast';
 import { Badge, Button, Card, Column, DataTable, ErrorBlock, InlineAlert, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 
-interface DemoUser { id: number; name: string; role: string; roleLabel: string }
+interface DemoUser { id: number; name: string; role: string; roles: string[]; roleLabel: string }
 
 const roleTone = (role: string) => (role === 'GENERAL_MANAGER' ? 'teal' : role.includes('SOCIAL') ? 'green' : role === 'NURSE' || role === 'MEDIATOR' ? 'blue' : 'gray') as 'teal' | 'green' | 'blue' | 'gray';
 
@@ -24,7 +24,7 @@ export default function LoginPage() {
       header: 'כניסה',
       cell: (u) => (
         <Button variant="primary" size="sm" loading={login.isPending && login.variables === u.id} onClick={() => login.mutate(u.id)} aria-label={`כניסה בשם ${u.name}, ${u.roleLabel}`}>
-          כניסה כ{u.roleLabel}
+          {u.roles.length > 1 ? 'כניסה ובחירת תפקיד' : `כניסה כ${u.roleLabel}`}
         </Button>
       ),
     },

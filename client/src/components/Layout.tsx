@@ -1,11 +1,9 @@
 import clsx from 'clsx';
-import { useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { api } from '../lib/api';
 import { Area, useAuth } from '../lib/auth';
-import { useAction } from './toast';
+import { RoleSwitcher, useLogout } from './RolePicker';
 import Automations from './Automations';
 
 const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForRoles?: string[] }[] = [
@@ -41,22 +39,9 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const { me, can } = useAuth();
-  const qc = useQueryClient();
   const nav = NAV.filter((n) => can(n.area) && !n.hideForRoles?.includes(me?.user?.role ?? ''));
-  // החלפת משתמש: מנקים את הנתונים של המשתמש הקודם ומציגים את מסך הכניסה
   const real = me?.authMode === 'real';
-  // בהדגמה: הסימון "להציג את מסך הבחירה" נשמר לפני ההתנתקות. אם הוא נשמר אחריה, הכניסה האוטומטית מקדימה אותו והמסך נתקע
-  const logout = useAction(() => {
-    if (!real) { try { sessionStorage.setItem('crm-pick-user', '1'); } catch { /* ignore */ } }
-    return api.post('/auth/logout');
-  }, {
-    onSuccess: () => {
-      // במצב אמיתי טוענים את הדף מחדש, כדי ששום מידע של המשתמש לא יישאר בזיכרון
-      if (real) return window.location.assign('/');
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
-      void qc.invalidateQueries({ queryKey: ['auth', 'me'] });
-    },
-  });
+  const logout = useLogout();
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
 
@@ -89,17 +74,15 @@ export default function Layout() {
         </button>
         <div className="flex items-center gap-2">
           <img src="/brand/logo.jpg" alt="" className="size-10 rounded-md" />
-          <span className="text-lg font-bold text-slate-900">החצר של יודה</span>
+          <span className="hidden text-lg font-bold text-slate-900 sm:inline">החצר של יודה</span>
         </div>
         {me?.user && (
           <div className="ms-auto flex items-center gap-2 text-sm">
-            <span className="hidden text-slate-600 sm:inline">
-              {me.user.name} <span className="text-slate-400">·</span> {me.user.roleLabel}
-            </span>
+            <RoleSwitcher user={me.user} />
             {real && <Link to="/account" className="rounded-md px-2 py-1.5 text-teal-700 hover:underline">החשבון שלי</Link>}
             {!me.authDisabled && (
-              <button type="button" onClick={() => logout.mutate(undefined)} className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
-                <LogOut className="size-4" aria-hidden /> {real ? 'התנתקות' : 'החלפת משתמש'}
+              <button type="button" onClick={() => logout.mutate(undefined)} aria-label={real ? 'התנתקות' : 'החלפת משתמש'} className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
+                <LogOut className="size-4" aria-hidden /> <span className="hidden sm:inline">{real ? 'התנתקות' : 'החלפת משתמש'}</span>
               </button>
             )}
           </div>

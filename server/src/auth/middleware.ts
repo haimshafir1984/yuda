@@ -4,10 +4,13 @@ import { AppError } from '../errors';
 import { resolveSession } from './accountService';
 import { isReal } from './config';
 import { AuthUser, currentUser, runWithUser } from './context';
-import { AREA_LABEL, LEVEL, MATRIX, REQUEST_SCOPE, areaOfPath, isCanonicalPath, isRole, requiredLevel } from './permissions';
+import { AREA_LABEL, LEVEL, MATRIX, REQUEST_SCOPE, areaOfPath, isCanonicalPath, requiredLevel } from './permissions';
+import { activeRole, rolesOf, withRoles } from './roles';
 
 export const COOKIE_NAME = 'crm_user';
 export const SESSION_COOKIE = 'crm_session';
+/** הדגמה: התפקיד שנבחר, בצורה "מזהה משתמש:תפקיד", כדי שלא יעבור למשתמש אחר */
+export const ROLE_COOKIE = 'crm_role';
 
 export const readCookie = (req: Request, name: string): string | undefined => {
   const raw = req.headers.cookie;
@@ -26,8 +29,13 @@ async function demoUser(req: Request): Promise<AuthUser | null> {
   const raw = (req.headers['x-demo-user'] as string | undefined) ?? readCookie(req, COOKIE_NAME);
   const id = raw ? Number(raw) : NaN;
   if (Number.isInteger(id) && id > 0) {
-    const row = await prisma.appUser.findUnique({ where: { id } });
-    if (row && row.active && isRole(row.role)) return { id: row.id, name: row.name, role: row.role };
+    const row = await prisma.appUser.findUnique({ where: { id }, include: withRoles });
+    const roles = row?.active ? rolesOf(row) : [];
+    if (row && roles.length) {
+      const [owner, picked] = (readCookie(req, ROLE_COOKIE) ?? '').split(':');
+      const chosen = (req.headers['x-demo-role'] as string | undefined) ?? (owner === String(row.id) ? picked : undefined);
+      return { id: row.id, name: row.name, roles, ...activeRole(roles, chosen) };
+    }
   }
   return authDisabled() ? { id: 0, name: '', role: 'DEMO_ADMIN', synthetic: true } : null;
 }
@@ -79,6 +87,7 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
   try {
     const user = currentUser();
     if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'יש להיכנס למערכת');
+    if (user.rolePending) throw new AppError(403, 'ROLE_REQUIRED', 'יש לבחור באיזה תפקיד עובדים');
 
     const area = isCanonicalPath(req.path) ? areaOfPath(req.path) : null;
     if (area === null) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');

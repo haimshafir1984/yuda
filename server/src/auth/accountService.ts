@@ -7,6 +7,7 @@ import { sessionIdleMs, sessionMaxMs } from './config';
 import { decrypt, encrypt, hashPassword, matchTotp, newTotpSecret, otpauthUri, randomToken, sha256, verifyPassword } from './crypto';
 import { logEvent } from './accessLog';
 import { AuthUser } from './context';
+import { activeRole, hasAnyRole, roleLabels, rolesOf, withRoles } from './roles';
 import { ROLES, ROLE_LABEL, Role, isRole } from './permissions';
 
 export const MIN_PASSWORD = 12;
@@ -40,13 +41,16 @@ const invite = () => {
 };
 const activationLink = (token: string) => `${base()}/activate/${token}`;
 
-export const accountDto = (u: AppUser) => ({
+type Account = AppUser & { extraRoles: { role: string }[] };
+
+export const accountDto = (u: Account) => ({
   id: u.id,
   name: u.name,
   email: u.email,
   phone: u.phone,
   role: u.role,
-  roleLabel: isRole(u.role) ? ROLE_LABEL[u.role] : u.role,
+  roles: rolesOf(u),
+  roleLabel: roleLabels(rolesOf(u)),
   active: u.active,
   status: !u.active ? 'DISABLED' : u.totpEnabledAt ? 'READY' : 'PENDING',
   locked: !!u.lockedUntil && u.lockedUntil > new Date(),
@@ -60,23 +64,33 @@ export const createUserSchema = z.object({
   email: z.string().trim().toLowerCase().email('כתובת מייל לא תקינה').max(200),
   phone: z.string().trim().max(30).nullish().transform((v) => v || null),
   role: z.enum(REAL_ROLES as [Role, ...Role[]], { errorMap: () => ({ message: 'יש לבחור תפקיד' }) }),
+  /** תפקידים נוספים של אותו אדם */
+  extraRoles: z.array(z.enum(REAL_ROLES as [Role, ...Role[]])).max(REAL_ROLES.length).default([]),
 });
-export const updateUserSchema = z.object({ role: z.enum(REAL_ROLES as [Role, ...Role[]]).optional(), active: z.boolean().optional() });
+export const updateUserSchema = z.object({
+  role: z.enum(REAL_ROLES as [Role, ...Role[]]).optional(),
+  extraRoles: z.array(z.enum(REAL_ROLES as [Role, ...Role[]])).max(REAL_ROLES.length).optional(),
+  active: z.boolean().optional(),
+});
 
-export const listAccounts = async () => (await prisma.appUser.findMany({ where: { role: { not: 'DEMO_ADMIN' } }, orderBy: { id: 'asc' } })).map(accountDto);
+/** בלי כפילות, ובלי התפקיד הראשי */
+const extrasOf = (role: string, list: Role[]) => [...new Set(list)].filter((r) => r !== role).map((r) => ({ role: r }));
+
+export const listAccounts = async () => (await prisma.appUser.findMany({ where: { role: { not: 'DEMO_ADMIN' } }, include: withRoles, orderBy: { id: 'asc' } })).map(accountDto);
 
 export async function createAccount(input: z.infer<typeof createUserSchema>, by: AuthUser | null) {
   // השם משמש לשיוך רשומות, ולכן חייב להיות ייחודי ולא משתנה
   if (await prisma.appUser.findFirst({ where: { OR: [{ name: input.name }, { email: input.email }] } }))
     throw new AppError(409, 'USER_EXISTS', 'כבר קיים משתמש עם השם או המייל האלה');
   const { token, data } = invite();
-  const user = await prisma.appUser.create({ data: { ...input, ...data } });
-  await logEvent('USER_CREATED', by, `${user.name} (${user.role})`);
+  const { extraRoles, ...fields } = input;
+  const user = await prisma.appUser.create({ data: { ...fields, ...data, extraRoles: { create: extrasOf(input.role, extraRoles) } }, include: withRoles });
+  await logEvent('USER_CREATED', by, `${user.name} (${rolesOf(user).join(', ')})`);
   return { user: accountDto(user), activationLink: activationLink(token) };
 }
 
 async function managed(id: number) {
-  const user = await prisma.appUser.findUnique({ where: { id } });
+  const user = await prisma.appUser.findUnique({ where: { id }, include: withRoles });
   if (!user || user.role === 'DEMO_ADMIN') throw notFound('המשתמש');
   return user;
 }
@@ -85,21 +99,33 @@ const revokeSessions = (userId: number, exceptId?: string) =>
   prisma.session.updateMany({ where: { userId, revokedAt: null, ...(exceptId ? { id: { not: exceptId } } : {}) }, data: { revokedAt: new Date() } });
 
 /** תמיד נשאר לפחות מנהל אחד שיכול להיכנס */
-async function assertNotLastAdmin(user: AppUser) {
-  if (user.role !== ADMIN_ROLE || !user.active) return;
-  const others = await prisma.appUser.count({ where: { role: ADMIN_ROLE, active: true, id: { not: user.id }, totpEnabledAt: { not: null } } });
+async function assertNotLastAdmin(user: Account) {
+  if (!rolesOf(user).includes(ADMIN_ROLE) || !user.active) return;
+  const others = await prisma.appUser.count({ where: { ...hasAnyRole([ADMIN_ROLE]), active: true, id: { not: user.id }, totpEnabledAt: { not: null } } });
   if (!others) throw new AppError(409, 'LAST_ADMIN', 'זה המנהל הפעיל היחיד, ולכן אי אפשר להשבית אותו או לשנות את תפקידו');
 }
 
 export async function updateAccount(id: number, input: z.infer<typeof updateUserSchema>, by: AuthUser) {
   const user = await managed(id);
   if (id === by.id) throw new AppError(409, 'SELF_CHANGE', 'אי אפשר לשנות את התפקיד או להשבית את המשתמש של עצמך');
-  const roleChanges = input.role !== undefined && input.role !== user.role;
-  if (roleChanges || input.active === false) await assertNotLastAdmin(user);
+  const before = rolesOf(user);
+  const primary = input.role ?? (user.role as Role);
+  const extras = extrasOf(primary, input.extraRoles ?? user.extraRoles.map((x) => x.role as Role));
+  const after = [primary, ...extras.map((x) => x.role)];
+  const roleChanges = before.join() !== after.join();
+  const losesAdmin = before.includes(ADMIN_ROLE) && !after.includes(ADMIN_ROLE);
+  if (losesAdmin || input.active === false) await assertNotLastAdmin(user);
   // השבתה מבטלת גם קישור הפעלה פתוח, כדי שלא יחזור לעבוד אחרי הפעלה מחדש
-  const updated = await prisma.appUser.update({ where: { id }, data: { ...input, ...(input.active === false ? { inviteTokenHash: null, inviteExpiresAt: null } : {}) } });
+  const updated = await prisma.appUser.update({
+    where: { id },
+    data: {
+      role: primary, active: input.active, extraRoles: { deleteMany: {}, create: extras },
+      ...(input.active === false ? { inviteTokenHash: null, inviteExpiresAt: null } : {}),
+    },
+    include: withRoles,
+  });
   if (roleChanges || input.active === false) await revokeSessions(id);
-  if (roleChanges) await logEvent('ROLE_CHANGED', by, `${user.name}: ${user.role} -> ${updated.role}`);
+  if (roleChanges) await logEvent('ROLE_CHANGED', by, `${user.name}: ${before.join(', ')} -> ${after.join(', ')}`);
   if (input.active !== undefined && input.active !== user.active) await logEvent(input.active ? 'USER_ENABLED' : 'USER_DISABLED', by, user.name);
   return accountDto(updated);
 }
@@ -217,7 +243,9 @@ export async function login(input: z.infer<typeof loginSchema>, meta: { ip: stri
   if (!count) throw wrong();
   const token = randomToken();
   await prisma.session.create({ data: { id: sha256(token), userId: user.id, expiresAt: new Date(now + sessionMaxMs()), ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) ?? null } });
-  const authUser: AuthUser = { id: user.id, name: user.name, role: user.role as Role };
+  // כל כניסה מתחילה בלי בחירה: מי שיש לו כמה תפקידים בוחר מחדש
+  const roles = rolesOf(await prisma.appUser.findUniqueOrThrow({ where: { id: user.id }, include: withRoles }));
+  const authUser: AuthUser = { id: user.id, name: user.name, roles, ...activeRole(roles, null) };
   await logEvent(recovery ? 'LOGIN_RECOVERY_CODE' : 'LOGIN', authUser, undefined, meta.ip);
   return { token, user: authUser };
 }
@@ -225,7 +253,7 @@ export async function login(input: z.infer<typeof loginSchema>, meta: { ip: stri
 /** מזהה משתמש מסשן. מנתק אחרי חוסר פעילות או אחרי משך מרבי */
 export async function resolveSession(token: string, now = new Date()): Promise<(AuthUser & { sessionId: string }) | null> {
   const id = sha256(token);
-  const s = await prisma.session.findUnique({ where: { id }, include: { user: true } });
+  const s = await prisma.session.findUnique({ where: { id }, include: { user: { include: withRoles } } });
   if (!s || s.revokedAt) return null;
   if (s.expiresAt <= now || now.getTime() - s.lastSeenAt.getTime() > sessionIdleMs()) {
     await prisma.session.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: now } });
@@ -234,7 +262,14 @@ export async function resolveSession(token: string, now = new Date()): Promise<(
   const u = s.user;
   if (!u.active || !u.totpEnabledAt || !isRole(u.role) || u.role === 'DEMO_ADMIN') return null;
   if (now.getTime() - s.lastSeenAt.getTime() > 30_000) await prisma.session.update({ where: { id }, data: { lastSeenAt: now } });
-  return { id: u.id, name: u.name, role: u.role, sessionId: id };
+  const roles = rolesOf(u).filter((r) => r !== 'DEMO_ADMIN');
+  return { id: u.id, name: u.name, roles, ...activeRole(roles, s.activeRole), sessionId: id };
+}
+
+/** מעבר בין התפקידים של המשתמש, בתוך הסשן שלו */
+export async function selectSessionRole(user: AuthUser, role: Role) {
+  await prisma.session.update({ where: { id: user.sessionId! }, data: { activeRole: role } });
+  await logEvent('ROLE_SELECTED', { ...user, role }, role);
 }
 
 export async function logout(token: string, by: AuthUser | null) {

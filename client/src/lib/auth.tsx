@@ -9,7 +9,9 @@ export type Level = 0 | 1 | 2 | 3;
 export const LEVEL = { VIEW: 1, EDIT: 2, MANAGE: 3 } as const;
 
 export interface Me {
-  user: { id: number; name: string; role: string; roleLabel: string } | null;
+  /** role הוא התפקיד הפעיל. כשעוד לא נבחר (roleRequired) הוא ריק ואין הרשאות */
+  user: { id: number; name: string; role: string; roleLabel: string; roles: { role: string; label: string }[] } | null;
+  roleRequired?: boolean;
   permissions: Record<Area, Level> | null;
   authDisabled: boolean;
   /** demo: בחירת משתמש בלי סיסמה. real: כניסה אמיתית */
@@ -71,7 +73,7 @@ export const AREA_PREFIX: [string, Area][] = [
 ];
 export const areaOfPathname = (pathname: string): Area | null => AREA_PREFIX.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))?.[1] ?? null;
 
-// ---------- מצב צפייה בלבד: לפי האזור, או לפי שיוך הרשומה (עו"סית עורכת רק את שלה) ----------
+// ---------- מצב צפייה בלבד: לפי ההרשאה באזור ----------
 const ReadOnlyContext = createContext<{ readOnly: boolean; reason?: string }>({ readOnly: false });
 
 export function ReadOnlyScope({ readOnly, reason, children }: { readOnly: boolean; reason?: string; children: ReactNode }) {

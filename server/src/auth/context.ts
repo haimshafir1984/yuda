@@ -4,7 +4,12 @@ import type { Role } from './permissions';
 export interface AuthUser {
   id: number;
   name: string;
+  /** התפקיד הפעיל. כל ההרשאות לפיו */
   role: Role;
+  /** כל התפקידים של המשתמש */
+  roles?: Role[];
+  /** יש כמה תפקידים ועוד לא נבחר אחד: אין גישה לשום אזור */
+  rolePending?: boolean;
   /** true כשההרשאות כבויות (AUTH_DISABLED=1) ואין משתמש מזוהה: פועלים כמנהל כללי ללא שם */
   synthetic?: boolean;
   /** במצב אמיתי: מזהה הסשן */

@@ -42,8 +42,8 @@ export default function SettingsPage() {
           <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תפקידים והרשאות</h2>
           {roles.isLoading ? <Spinner /> : roles.error ? <ErrorBlock error={roles.error} onRetry={() => roles.refetch()} /> : <DataTable caption="מטריצת הרשאות" columns={matrixCols} rows={roles.data!.roles} rowKey={(r) => r.role} />}
           <div className="space-y-2 border-t border-slate-100 p-3 text-xs text-slate-600">
-            <p>עו"סית (תפקיד רגיל) רואה הכל, ועורכת רק פניות, תהליכי ליווי ושפ"ח המשויכים אליה או שאינם משויכים. אחות ומגשר רואים רק פניות מהקטגוריה שלהם (בריאות או גישור).</p>
-            <p>אישור סטטוס תשלום, ניהול מטפלים ופרסום סדנה דורשים הרשאת ניהול.</p>
+            <p>עו"סית (תפקיד רגיל) רואה ופועלת בפניות, בתהליכי הליווי ובשפ"ח, גם ברשומות של עו"סית אחרת. אחות ומגשר רואים רק פניות מהקטגוריה שלהם (בריאות או גישור).</p>
+            <p>אישור סטטוס תשלום ופרסום סדנה דורשים הרשאת ניהול. כרטיס מטפל פותחים ומעדכנים באזור הספקים, וגם עו"סיות יכולות.</p>
           </div>
         </Card>
         {!real && (

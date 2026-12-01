@@ -5,7 +5,8 @@ import { readAccessLog } from '../auth/accessLog';
 import { authMode, cookieSecure, isReal } from '../auth/config';
 import { currentUser } from '../auth/context';
 import { rateLimit } from '../auth/hardening';
-import { COOKIE_NAME, SESSION_COOKIE, readCookie } from '../auth/middleware';
+import { COOKIE_NAME, ROLE_COOKIE, SESSION_COOKIE, readCookie } from '../auth/middleware';
+import { activeRole, rolesOf, withRoles } from '../auth/roles';
 import { AREA_LABEL, MATRIX, ROLES, ROLE_LABEL, Role, permissionsOf } from '../auth/permissions';
 import { listDemoUsers } from '../auth/users';
 import { prisma } from '../db';
@@ -15,7 +16,17 @@ import { asyncHandler, idParam } from '../http';
 export const authRouter = Router();
 export const loginLimiter = rateLimit('login', 20);
 
-const userView = (u: { id: number; name: string; role: Role }) => ({ user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLE_LABEL[u.role] }, permissions: permissionsOf(u.role), authDisabled: false, authMode: authMode() });
+/** כשעוד לא נבחר תפקיד אין הרשאות, והלקוח מציג מסך בחירה */
+const userView = (u: { id: number; name: string; role: Role; roles?: Role[]; rolePending?: boolean }) => ({
+  user: {
+    id: u.id, name: u.name, role: u.rolePending ? '' : u.role, roleLabel: u.rolePending ? '' : ROLE_LABEL[u.role],
+    roles: (u.roles ?? [u.role]).map((role) => ({ role, label: ROLE_LABEL[role] })),
+  },
+  roleRequired: !!u.rolePending,
+  permissions: u.rolePending ? null : permissionsOf(u.role),
+  authDisabled: false,
+  authMode: authMode(),
+});
 
 const me = () => {
   const u = currentUser();
@@ -51,10 +62,12 @@ authRouter.post(
       return res.json(userView(user));
     }
     const { userId } = z.object({ userId: z.number({ required_error: 'יש לבחור משתמש' }).int() }).parse(req.body);
-    const user = await prisma.appUser.findUnique({ where: { id: userId } });
+    const user = await prisma.appUser.findUnique({ where: { id: userId }, include: withRoles });
     if (!user || !user.active) throw new AppError(404, 'USER_NOT_FOUND', 'המשתמש לא נמצא');
     res.cookie(COOKIE_NAME, String(user.id), { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 3600 * 1000 });
-    res.json(userView({ id: user.id, name: user.name, role: user.role as Role }));
+    res.clearCookie(ROLE_COOKIE, { path: '/' });
+    const roles = rolesOf(user);
+    res.json(userView({ id: user.id, name: user.name, roles, ...activeRole(roles, null) }));
   }),
 );
 
@@ -65,7 +78,20 @@ authRouter.post('/logout', asyncHandler(async (req, res) => {
     res.clearCookie(SESSION_COOKIE, sessionCookie());
   }
   res.clearCookie(COOKIE_NAME, { path: '/' });
+  res.clearCookie(ROLE_COOKIE, { path: '/' });
   res.json({ ok: true });
+}));
+
+/** בחירת התפקיד הפעיל, או מעבר לתפקיד אחר. רק מהתפקידים של המשתמש עצמו */
+authRouter.post('/role', asyncHandler(async (req, res) => {
+  const user = currentUser();
+  if (!user || user.synthetic) throw new AppError(401, 'UNAUTHENTICATED', 'יש להיכנס למערכת');
+  const { role } = z.object({ role: z.string().max(40) }).parse(req.body);
+  const chosen = user.roles?.find((r) => r === role);
+  if (!chosen) throw new AppError(403, 'FORBIDDEN', 'התפקיד הזה לא שייך למשתמש שלך');
+  if (isReal()) await accounts.selectSessionRole(user, chosen);
+  else res.cookie(ROLE_COOKIE, `${user.id}:${chosen}`, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 3600 * 1000 });
+  res.json(userView({ ...user, role: chosen, rolePending: false }));
 }));
 
 // ----- הפעלת חשבון מקישור אישי -----

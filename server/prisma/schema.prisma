@@ -633,6 +633,8 @@ model AppUser {
   failedAttempts  Int       @default(0)
   lockedUntil     DateTime?
   lastLoginAt     DateTime?
+
+  extraRoles UserRole[] // תפקידים נוספים מעבר ל-role
   inviteTokenHash String?   @unique
   inviteExpiresAt DateTime?
 
@@ -1414,6 +1416,7 @@ model Session {
   revokedAt  DateTime?
   ip         String?
   userAgent  String?
+  activeRole String? // למשתמש עם כמה תפקידים: התפקיד שנבחר בסשן הזה
 
   user AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1608,4 +1611,15 @@ model WorkshopFacilitator {
   sessionRate Float?
 
   @@unique([workshopId, vendorId])
+}
+
+// תפקיד נוסף של משתמש. התפקיד הראשי נשאר ב-AppUser.role
+model UserRole {
+  id     Int    @id @default(autoincrement())
+  userId Int
+  role   String
+
+  user AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
 }

@@ -6,6 +6,7 @@
  */
 import { createAccount, createUserSchema, reissueInvite } from '../auth/accountService';
 import { configErrors, isReal } from '../auth/config';
+import { rolesOf, withRoles } from '../auth/roles';
 import { prisma } from '../db';
 
 async function main() {
@@ -15,8 +16,8 @@ async function main() {
   if (problems.length) throw new Error(problems.join('\n'));
   if (!name || !email) throw new Error('שימוש: create-admin "שם מלא" name@example.org');
 
-  const existing = await prisma.appUser.findUnique({ where: { email: email.trim().toLowerCase() } });
-  if (existing && existing.role !== 'GENERAL_MANAGER') throw new Error('המייל שייך למשתמש שאינו מנהל');
+  const existing = await prisma.appUser.findUnique({ where: { email: email.trim().toLowerCase() }, include: withRoles });
+  if (existing && !rolesOf(existing).includes('GENERAL_MANAGER')) throw new Error('המייל שייך למשתמש שאינו מנהל');
   const result = existing
     ? await reissueInvite(existing.id, null)
     : await createAccount(createUserSchema.parse({ name, email, role: 'GENERAL_MANAGER' }), null);

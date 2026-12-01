@@ -52,7 +52,7 @@ describe('כניסה בלי סיסמה', () => {
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
     const users = await request(app).get('/api/auth/demo-users');
     expect(users.status).toBe(200);
-    expect(users.body).toHaveLength(12);
+    expect(users.body).toHaveLength(13);
     expect(users.body.find((u: { name: string }) => u.name === NAMES.ronit).roleLabel).toBe('עו"סית');
     expect((await request(app).get('/api/health')).status).toBe(200);
   });
@@ -77,7 +77,7 @@ describe('כניסה בלי סיסמה', () => {
 
   it('ensureDefaultUsers בטוח להרצה חוזרת', async () => {
     expect(await ensureDefaultUsers()).toBe(0);
-    expect(await prisma.appUser.count()).toBe(12);
+    expect(await prisma.appUser.count()).toBe(13);
   });
 });
 
@@ -240,7 +240,7 @@ describe('רישום מבצע הפעולה ורשימות עובדים', () => {
 
   it('רשימות השיוך מגיעות מהמשתמשים', async () => {
     const staff = (await as('ronit').get('/api/service-meta')).body.staff as string[];
-    expect(staff).toEqual([NAMES.lead, NAMES.ronit, NAMES.shira, NAMES.nurse, NAMES.mediator]);
+    expect(staff).toEqual([NAMES.lead, NAMES.ronit, NAMES.shira, NAMES.nurse, NAMES.mediator, 'גלית רון']); // מגשרת בתפקיד נוסף
     const sw = (await as('ronit').get('/api/treatment-meta')).body.socialWorkers as string[];
     expect(sw).toEqual([NAMES.lead, NAMES.ronit, NAMES.shira]);
     // גם מנהל סדנאות (בלי הרשאה לפניות) יכול לקבל את הרשימה לצורך התצוגה

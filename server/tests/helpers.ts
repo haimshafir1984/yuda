@@ -4,6 +4,7 @@ import { prisma } from '../src/db';
 export async function resetDb() {
   await prisma.session.deleteMany();
   await prisma.accessLog.deleteMany();
+  await prisma.userRole.deleteMany();
   await prisma.appUser.deleteMany();
   await prisma.treatmentFeedback.deleteMany();
   await prisma.treatmentFeedbackTemplate.deleteMany();

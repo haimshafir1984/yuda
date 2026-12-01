@@ -8,7 +8,7 @@ import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { fmtDateTime } from '../../lib/format';
 
-interface Account { id: number; name: string; email: string | null; phone: string | null; role: string; roleLabel: string; active: boolean; status: 'DISABLED' | 'READY' | 'PENDING'; locked: boolean; lastLoginAt: string | null }
+interface Account { id: number; name: string; email: string | null; phone: string | null; role: string; roles: string[]; roleLabel: string; active: boolean; status: 'DISABLED' | 'READY' | 'PENDING'; locked: boolean; lastLoginAt: string | null }
 interface Roles { roles: { role: string; label: string }[] }
 const STATUS = { READY: ['פעיל', 'green'], PENDING: ['ממתין להפעלה', 'amber'], DISABLED: ['מושבת', 'gray'] } as const;
 
@@ -30,15 +30,17 @@ export function UsersAdmin() {
   const [creating, setCreating] = useState(false);
   const [link, setLink] = useState<{ link: string; name: string } | null>(null);
   const [confirm, setConfirm] = useState<{ user: Account; what: 'reset' | 'disable' } | null>(null);
-  const update = useAction((v: { id: number; role?: string; active?: boolean }) => api.patch(`/users/${v.id}`, { role: v.role, active: v.active }), { success: 'המשתמש עודכן', onSuccess: () => setConfirm(null) });
+  const [editing, setEditing] = useState<Account | null>(null);
+  const update = useAction((v: { id: number; role?: string; extraRoles?: string[]; active?: boolean }) => api.patch(`/users/${v.id}`, { role: v.role, extraRoles: v.extraRoles, active: v.active }), { success: 'המשתמש עודכן', onSuccess: () => { setConfirm(null); setEditing(null); } });
   const reissue = useAction((u: Account) => api.post<{ activationLink: string }>(`/users/${u.id}/invite`).then((r) => ({ link: r.activationLink, name: u.name })), { onSuccess: (r) => { setConfirm(null); setLink(r); } });
 
   const cols: Column<Account>[] = [
     { key: 'n', header: 'שם', cell: (u) => <div><span className="font-medium">{u.name}</span>{u.email && <div className="text-xs text-slate-500"><Ltr>{u.email}</Ltr></div>}</div> },
-    { key: 'r', header: 'תפקיד', cell: (u) => (
-      <Select aria-label={`תפקיד של ${u.name}`} className="!w-48 !py-1" disabled={u.id === me?.user?.id} value={u.role} onChange={(e) => update.mutate({ id: u.id, role: e.target.value })}>
-        {roles.data?.roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
-      </Select>
+    { key: 'r', header: 'תפקידים', cell: (u) => (
+      <span className="flex flex-wrap items-center gap-1">
+        <span>{u.roleLabel}</span>
+        {u.id !== me?.user?.id && <Button size="sm" onClick={() => setEditing(u)} aria-label={`שינוי התפקידים של ${u.name}`}>שינוי</Button>}
+      </span>
     ) },
     { key: 's', header: 'מצב', cell: (u) => <span className="flex gap-1"><Badge tone={STATUS[u.status][1]}>{STATUS[u.status][0]}</Badge>{u.locked && <Badge tone="red">נעול זמנית</Badge>}</span> },
     { key: 'l', header: 'כניסה אחרונה', cell: (u) => (u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '—') },
@@ -58,6 +60,7 @@ export function UsersAdmin() {
       </div>
       {users.isLoading ? <Spinner /> : users.error ? <ErrorBlock error={users.error} onRetry={() => users.refetch()} /> : <DataTable caption="משתמשים" columns={cols} rows={users.data!} rowKey={(u) => u.id} />}
       {creating && <CreateDialog roles={roles.data?.roles ?? []} onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); setLink(r); }} />}
+      {editing && <RolesDialog user={editing} roles={roles.data?.roles ?? []} saving={update.isPending} onClose={() => setEditing(null)} onSave={(v) => update.mutate({ id: editing.id, ...v })} />}
       {link && <LinkDialog {...link} onClose={() => setLink(null)} />}
       <ConfirmDialog
         open={!!confirm}
@@ -72,8 +75,44 @@ export function UsersAdmin() {
   );
 }
 
+interface RoleChoice { role: string; extraRoles: string[] }
+
+/** תפקיד ראשי, ותפקידים נוספים למי שממלא יותר מאחד */
+function RoleFields({ roles, value, onChange, error }: { roles: Roles['roles']; value: RoleChoice; onChange: (v: RoleChoice) => void; error?: string }) {
+  const toggle = (role: string, on: boolean) => onChange({ role: value.role, extraRoles: on ? [...value.extraRoles, role] : value.extraRoles.filter((r) => r !== role) });
+  return (
+    <>
+      <Field label="תפקיד ראשי" required error={error}>
+        <Select value={value.role} onChange={(e) => onChange({ role: e.target.value, extraRoles: value.extraRoles.filter((r) => r !== e.target.value) })}>
+          <option value="">בחירה...</option>
+          {roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+        </Select>
+      </Field>
+      <fieldset>
+        <legend className="mb-1 text-sm font-medium text-slate-700">תפקידים נוספים (לא חובה)</legend>
+        <p className="mb-2 text-xs text-slate-500">מי שיש לו יותר מתפקיד אחד בוחר אחרי הכניסה באיזה תפקיד הוא עכשיו. ההרשאות בכל רגע הן של התפקיד שנבחר בלבד.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {roles.filter((r) => r.role !== value.role).map((r) => <Checkbox key={r.role} label={r.label} checked={value.extraRoles.includes(r.role)} onChange={(on) => toggle(r.role, on)} />)}
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
+function RolesDialog({ user, roles, saving, onClose, onSave }: { user: Account; roles: Roles['roles']; saving: boolean; onClose: () => void; onSave: (v: RoleChoice) => void }) {
+  const [v, setV] = useState<RoleChoice>({ role: user.role, extraRoles: user.roles.filter((r) => r !== user.role) });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`התפקידים של ${user.name}`} footer={<><Button variant="primary" loading={saving} disabled={!v.role} onClick={() => onSave(v)}>שמירה</Button><Button onClick={onClose}>חזרה</Button></>}>
+      <div className="space-y-3">
+        <RoleFields roles={roles} value={v} onChange={setV} />
+        <InlineAlert tone="amber">שינוי ברשימת התפקידים מנתק את המשתמש, והוא יצטרך להיכנס שוב.</InlineAlert>
+      </div>
+    </Dialog>
+  );
+}
+
 function CreateDialog({ roles, onClose, onCreated }: { roles: Roles['roles']; onClose: () => void; onCreated: (r: { link: string; name: string }) => void }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', role: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', role: '', extraRoles: [] as string[] });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useAction(() => api.post<{ activationLink: string }>('/users', f), {
     silentCodes: ['VALIDATION', 'USER_EXISTS'],
@@ -86,7 +125,7 @@ function CreateDialog({ roles, onClose, onCreated }: { roles: Roles['roles']; on
         <Field label="שם מלא" required error={errors.name} hint="משמש לשיוך רשומות, ואי אפשר לשנות אותו אחר כך"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="מייל" required error={errors.email}><Input type="email" ltr value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="טלפון"><Input type="tel" ltr value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
-        <Field label="תפקיד" required error={errors.role}><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="">בחירה...</option>{roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}</Select></Field>
+        <RoleFields roles={roles} value={f} onChange={(v) => setF({ ...f, ...v })} error={errors.role} />
         {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
       </div>
     </Dialog>
@@ -96,7 +135,7 @@ function CreateDialog({ roles, onClose, onCreated }: { roles: Roles['roles']; on
 interface LogRow { id: number; at: string; userName: string | null; method: string | null; path: string | null; status: number | null; ip: string | null; event: string | null; detail: string | null }
 const EVENTS: Record<string, string> = {
   LOGIN: 'כניסה', LOGIN_RECOVERY_CODE: 'כניסה עם קוד שחזור', LOGIN_FAILED: 'כניסה שנכשלה', LOGOUT: 'התנתקות', USER_CREATED: 'נוצר משתמש', ACTIVATED: 'חשבון הופעל',
-  ROLE_CHANGED: 'שונה תפקיד', USER_DISABLED: 'משתמש הושבת', USER_ENABLED: 'משתמש הופעל מחדש', INVITE_REISSUED: 'אופסה כניסה', PASSWORD_CHANGED: 'הוחלפה סיסמה',
+  ROLE_CHANGED: 'שונו תפקידים', ROLE_SELECTED: 'נבחר תפקיד', USER_DISABLED: 'משתמש הושבת', USER_ENABLED: 'משתמש הופעל מחדש', INVITE_REISSUED: 'אופסה כניסה', PASSWORD_CHANGED: 'הוחלפה סיסמה',
 };
 
 export function AccessLogPanel() {

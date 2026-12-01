@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ReactNode, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
+import { RolePickerPage } from './components/RolePicker';
 import { Card, EmptyState, Spinner } from './components/ui';
 import { api } from './lib/api';
 import { Area, useAuth } from './lib/auth';
@@ -75,6 +76,7 @@ function AuthGate() {
   useEffect(() => { if (needsAuto && auto.isIdle) auto.mutate(); }, [needsAuto, auto]);
   if (loading || (needsAuto && !auto.isError)) return <Spinner />;
   if (!me?.user) return real ? <RealLogin /> : <LoginPage />;
+  if (me.roleRequired) return <RolePickerPage user={me.user} />;
   return <Outlet />;
 }
 
