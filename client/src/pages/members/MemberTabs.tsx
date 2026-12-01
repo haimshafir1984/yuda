@@ -325,7 +325,7 @@ export function ExceptionsTab({ memberId }: { memberId: number }) {
 
   const columns: Column<AnyException>[] = [
     { key: 'w', header: 'שם הסדנה / התהליך', cell: (r) => r.title },
-    { key: 'd', header: 'תאריך', cell: (r) => (r.type === 'ABSENCE' ? fmtDate(r.date) : fmtDateTime(r.date)) },
+    { key: 'd', header: 'תאריך', cell: (r) => (r.type === 'ABSENCE' || r.type === 'MANUAL' ? fmtDate(r.date) : fmtDateTime(r.date)) },
     { key: 't', header: 'סוג חריגה', cell: (r) => <Badge tone={exceptionLabel[r.type].tone}>{exceptionLabel[r.type].text}</Badge> },
     { key: 'x', header: 'פרטים נוספים', cell: (r) => r.details ?? '—' },
     { key: 'a', header: 'פעולה', cell: (r) => (r.treatmentId ? <Button size="sm" onClick={() => nav(`/treatments/${r.treatmentId}`)}>פתח כרטיס שפ״ח</Button> : null) },

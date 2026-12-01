@@ -61,7 +61,6 @@ type RegistrableWorkshop = { id: number; kind: string };
 /** הגבלות: כללית, לפי סוג פעילות, או לפעילות ספציפית */
 async function assertNoRestriction(db: Prisma.TransactionClient, memberId: number, workshop: RegistrableWorkshop) {
   const workshopId = workshop.id;
-  const label = workshop.kind === 'EVENT' ? 'האירוע' : 'הסדנה';
   const restrictions = await db.memberRestriction.findMany({
     where: { memberId, removedAt: null, OR: [{ workshopId: null, kind: null }, { workshopId }, { kind: workshop.kind }] },
   });
@@ -70,7 +69,7 @@ async function assertNoRestriction(db: Prisma.TransactionClient, memberId: numbe
   const byKind = restrictions.find((r) => r.kind === workshop.kind);
   if (byKind) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ל${kindWord(workshop.kind)}`, { reason: byKind.reason });
   const specific = restrictions.find((r) => r.workshopId === workshopId);
-  if (specific) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ל${label} זה`, { reason: specific.reason });
+  if (specific) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ${workshop.kind === 'EVENT' ? 'לאירוע זה' : 'לסדנה זו'}`, { reason: specific.reason });
 }
 
 /** לרשימת ההמתנה: חבר קיים ולא מורחק, לא רשום כבר, ובלי הגבלות */

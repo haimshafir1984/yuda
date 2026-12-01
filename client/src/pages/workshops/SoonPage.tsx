@@ -84,7 +84,7 @@ function SendDialog({ card, onClose }: { card: SoonCard; onClose: () => void }) 
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const send = useAction(() => api.post<{ result: { sent: number; notSent: number } }>(`/soon/${card.id}/send`, { channel, text }), {
-    success: (r) => `נשלחו ${r.result.sent}${r.result.notSent ? `, ${r.result.notSent} לא נשלחו` : ''}`, silentCodes: ['VALIDATION'], onSuccess: onClose, onError: (e: ApiError) => setErrors(e.fields),
+    success: (r) => `${r.result.sent === 1 ? 'נשלחה הודעה אחת' : `נשלחו ${r.result.sent} הודעות`}${r.result.notSent ? `, ${r.result.notSent} לא נשלחו` : ''}`, silentCodes: ['VALIDATION'], onSuccess: onClose, onError: (e: ApiError) => setErrors(e.fields),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`הודעה ל-${card.interested.length} מתעניינים`} footer={<><Button variant="primary" loading={send.isPending} onClick={() => send.mutate(undefined)}>שליחה</Button><Button onClick={onClose}>חזרה</Button></>}>

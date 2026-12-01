@@ -194,7 +194,7 @@ export default function CandidateCard() {
                   <span>נשלחה {fmtDateTime(i.sentAt)}</span>
                   {i.response === 'SIGNED' && <Badge tone="green">נבחר מועד</Badge>}
                   {i.response === 'NOTE' && <Badge tone="amber">המועמד כתב הערה</Badge>}
-                  {!i.response && <Badge>טרם הגיב</Badge>}
+                  {!i.response && (i.scheduledByStaff ? <Badge tone="green">המועד נקבע על ידי הרכז</Badge> : <Badge>טרם הגיב</Badge>)}
                   <Button size="sm" onClick={() => copy(i.link)}><Copy className="size-3.5" aria-hidden /> העתק קישור אישי</Button>
                 </div>
                 <p className="mt-1 text-slate-600">מועדים שהוצעו: {i.offered.join(' | ')}</p>

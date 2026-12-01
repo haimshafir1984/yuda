@@ -94,7 +94,7 @@ export default function SendMessageDialog({
       {result ? (
         <div className="space-y-3">
           <InlineAlert tone={result.skipped ? 'amber' : 'green'}>
-            <span className="block">נשלחו {result.sent} הודעות{result.skipped ? `, ${result.skipped} לא נשלחו` : ''}. ההודעות מופיעות בתיבת היוצאות (הגדרות). בהדגמה אין שליחה אמיתית.</span>
+            <span className="block">{result.sent === 1 ? 'נשלחה הודעה אחת' : `נשלחו ${result.sent} הודעות`}{result.skipped ? `, ${result.skipped} לא נשלחו` : ''}. ההודעות מופיעות בתיבת היוצאות (הגדרות). בהדגמה אין שליחה אמיתית.</span>
           </InlineAlert>
           {result.results.filter((r) => r.status !== 'SENT').map((r) => (
             <p key={r.memberId} className="text-sm text-slate-700">{r.memberName}: {r.error ?? r.status}</p>

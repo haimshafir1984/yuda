@@ -103,7 +103,7 @@ export interface CandidateFull extends Candidate {
   sharedPhoneMember: { id: number; fullName: string } | null;
   previous: { id: number; submittedAt: string; status: string; outcomeCode: string | null } | null;
   events: { id: number; type: string; description: string; fromStatus: string | null; toStatus: string | null; performedBy: string | null; createdAt: string }[];
-  invitations: { id: number; kind: 'GROUP' | 'PERSONAL'; sentAt: string; respondedAt: string | null; response: string | null; note: string | null; chosen: string | null; link: string; offered: string[] }[];
+  invitations: { id: number; kind: 'GROUP' | 'PERSONAL'; sentAt: string; respondedAt: string | null; response: string | null; note: string | null; chosen: string | null; scheduledByStaff: boolean; link: string; offered: string[] }[];
   signups: { id: number; sessionId: number; sessionName: string; sessionDate: string; startTime: string | null; attended: boolean | null; decision: string | null }[];
   questionnaires: { id: number; sentAt: string; filledAt: string | null; link: string; answers: Record<string, unknown> | null }[];
   meetings: { id: number; scheduledAt: string | null; heldAt: string | null; noShow: boolean; decision: string | null; decisionNote: string | null }[];

@@ -87,7 +87,7 @@ export function QuestionsTab({ workshop }: { workshop: Workshop }) {
           <Plus className="size-4" aria-hidden /> הוסף שאלה
         </Button>
       </div>
-      <DataTable caption="שאלות הרשמה" columns={columns} rows={q.data ?? []} rowKey={(r) => r.id} empty={<EmptyState title="אין שאלות הרשמה" text="ניתן להוסיף שאלות טקסט חופשי או בחירה יחידה, שיוצגו בעת ההרשמה." />} />
+      <DataTable caption="שאלות הרשמה" columns={columns} rows={q.data ?? []} rowKey={(r) => r.id} empty={<EmptyState title="אין שאלות הרשמה" text="ניתן להוסיף שאלות טקסט חופשי, בחירה יחידה, בחירה מרובה או העלאת קובץ, שיוצגו בעת ההרשמה." />} />
 
       <Dialog
         open={!!form}
@@ -548,7 +548,7 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
         open={confirmAbsent}
         onOpenChange={setConfirmAbsent}
         title='סימון "לא הגיע"'
-        description={att.data ? `${att.data.summary.unmarked} נרשמים שעוד לא סומנו יירשמו כ"לא הגיע", והדבר ייספר בחריגות שלהם. כדאי לעשות את זה אחרי שסימנתם את כל מי שהגיע.` : ''}
+        description={att.data ? `${att.data.summary.unmarked === 1 ? 'נרשם אחד שעוד לא סומן יירשם כ"לא הגיע", והדבר ייספר בחריגות שלו' : `${att.data.summary.unmarked} נרשמים שעוד לא סומנו יירשמו כ"לא הגיע", והדבר ייספר בחריגות שלהם`}. כדאי לעשות את זה אחרי שסימנתם את כל מי שהגיע.` : ''}
         confirmLabel="סימון"
         loading={markAbsent.isPending}
         onConfirm={() => markAbsent.mutate(undefined)}

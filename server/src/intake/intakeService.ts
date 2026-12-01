@@ -37,6 +37,16 @@ const sessionStart = (date: Date, startTime: string | null) => {
   return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), h || 0, m || 0);
 };
 const token = () => randomBytes(16).toString('hex');
+/** האם נקבע מועד לפגישה בין ההזמנה הזאת להזמנה האישית הבאה */
+const meetingScheduledAfter = (
+  c: { events: { type: string; createdAt: Date }[]; invitations: { kind: string; sentAt: Date }[] },
+  inv: { sentAt: Date },
+) => {
+  const next = c.invitations.filter((x) => x.kind === 'PERSONAL' && x.sentAt > inv.sentAt).map((x) => x.sentAt.getTime());
+  const until = next.length ? Math.min(...next) : Infinity;
+  return c.events.some((e) => e.type === 'MEETING_SCHEDULED' && e.createdAt >= inv.sentAt && e.createdAt.getTime() < until);
+};
+
 const parseLocal = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
   if (!m) return null;
@@ -291,6 +301,8 @@ export async function getCandidate(id: number) {
       response: i.response,
       note: i.note,
       chosen: i.chosen,
+      // הרכז קבע מועד בעצמו: המועמד לא הגיב להזמנה, אבל כבר לא מחכים לו
+      scheduledByStaff: i.kind === 'PERSONAL' && !i.response && meetingScheduledAfter(c, i),
       link: `${baseUrl()}/${i.kind === 'GROUP' ? 'invite' : 'meeting'}/${i.token}`,
       offered:
         i.kind === 'GROUP'

@@ -129,7 +129,7 @@ export default function WorkshopCreate() {
             )}
           </div>
           <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
-          <Checkbox label={`ה${label} משויך לביטוח לאומי`} checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
+          <Checkbox label={`ה${label} ${kind === 'EVENT' ? 'משויך' : 'משויכת'} לביטוח לאומי`} checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
           <div><Checkbox label="אירוע פנימי: לא מתפרסם באתר (למשל חמישי בחצר)" checked={v.isInternal} onChange={(c) => set('isInternal', c)} /></div>
           <div className="flex gap-2">
             <Button type="submit" variant="primary" loading={create.isPending}>שמירה ומעבר לכרטיס</Button>

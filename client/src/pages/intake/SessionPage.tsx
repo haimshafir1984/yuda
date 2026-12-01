@@ -24,7 +24,7 @@ export default function SessionPage() {
   const [removing, setRemoving] = useState(false);
 
   const attendance = useAction((v: { row: Row; attended: boolean }) => api.post(`/intake/signups/${v.row.id}/attendance`, { attended: v.attended }));
-  const sendQ = useAction(() => api.post<{ sent: number }>(`/intake/sessions/${id}/send-questionnaires`), { success: (r) => (r.sent ? `נשלחו ${r.sent} שאלוני היכרות` : 'אין למי לשלוח: יש לסמן קודם מי הגיע') });
+  const sendQ = useAction(() => api.post<{ sent: number }>(`/intake/sessions/${id}/send-questionnaires`), { success: (r) => (r.sent ? (r.sent === 1 ? 'נשלח שאלון היכרות אחד' : `נשלחו ${r.sent} שאלוני היכרות`) : 'אין למי לשלוח: יש לסמן קודם מי הגיע') });
   const decide = useAction(() => api.post(`/intake/signups/${deciding!.row.id}/decision`, { decision: deciding!.decision, slots: slots.filter(Boolean) }), {
     success: 'ההחלטה נרשמה', silentCodes: ['VALIDATION'], onSuccess: () => { setDeciding(null); setError(''); },
     onError: (e: ApiError) => setError(e.code === 'VALIDATION' ? e.fields.slots ?? e.message : e.message),

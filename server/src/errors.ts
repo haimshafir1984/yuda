@@ -9,4 +9,7 @@ export class AppError extends Error {
   }
 }
 
-export const notFound = (what: string) => new AppError(404, 'NOT_FOUND', `${what} לא נמצא`);
+/** מילים בלשון נקבה שמופיעות בראש שם של רשומה, לצורך "לא נמצאה" */
+const FEMININE = new Set(['הסדנה', 'ההזמנה', 'ההרשמה', 'הפעילות', 'התכנית', 'הפנייה', 'ההפניה', 'השאלה', 'ההשתבצות', 'ההודעה', 'התבנית', 'התלונה', 'שורת', 'הרשומה', 'ההוצאה', 'ההגבלה', 'ההרחקה', 'הפגישה', 'הפעולה', 'ההארכה', 'ההצעה', 'המשימה']);
+
+export const notFound = (what: string) => new AppError(404, 'NOT_FOUND', `${what} לא ${FEMININE.has(what.split(' ')[0]) ? 'נמצאה' : 'נמצא'}`);
