@@ -17,6 +17,10 @@ export const publicRouter = Router();
 
 publicRouter.get('/workshops/:id', asyncHandler(async (req, res) => res.json(await pub.getPublicWorkshop(idParam(req)))));
 
+// הטלפון בכותרת ולא בכתובת, כדי שלא יישמר ביומנים
+publicRouter.post('/workshops/:id/answer-files', rawFile, asyncHandler(async (req, res) =>
+  res.status(201).json(await pub.publicUploadAnswer(idParam(req), String(req.headers['x-phone'] ?? ''), req.body, fileName(req.query.name)))));
+
 publicRouter.post(
   '/workshops/:id/check',
   asyncHandler(async (req, res) => {

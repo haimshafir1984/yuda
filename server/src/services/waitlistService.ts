@@ -9,8 +9,8 @@ import { AnswerInput, assertNotRestricted, registerMember, validateAnswers } fro
 
 const LIVE = ['PUBLISHED', 'ONGOING'];
 
-export const waitlistOpen = (w: { waitlistEnabled: boolean; registrationOpen: boolean; status: string }) =>
-  w.waitlistEnabled && !w.registrationOpen && LIVE.includes(w.status);
+export const waitlistOpen = (w: { waitlistEnabled: boolean; registrationOpen: boolean; status: string; isInternal?: boolean }) =>
+  !w.isInternal && w.waitlistEnabled && !w.registrationOpen && LIVE.includes(w.status);
 
 async function loadWorkshop(id: number) {
   const w = await prisma.workshop.findUnique({ where: { id }, include: { questions: { include: { options: true }, orderBy: { sortOrder: 'asc' } } } });

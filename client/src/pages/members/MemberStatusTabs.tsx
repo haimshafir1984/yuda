@@ -16,7 +16,7 @@ export function StatusTab({ member }: { member: Member }) {
   const [adding, setAdding] = useState(false);
   const [returning, setReturning] = useState<Removal | null>(null);
   const [returnNote, setReturnNote] = useState('');
-  const blank = { kind: 'TEMPORARY', date: todayStr(), reason: '', description: '', endDate: '', condition: '' };
+  const blank = { kind: 'TEMPORARY', date: todayStr(), reason: '', description: '', endDate: '', condition: '', handledBy: '' };
   const [f, setF] = useState(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -86,7 +86,8 @@ export function StatusTab({ member }: { member: Member }) {
           {f.kind === 'CONDITIONAL' && <Field label="התנאי לחזרה" required error={errors.condition} hint="למשל: טיפול לפחות X זמן. החזרה תלויה בחבר."><Input value={f.condition} onChange={(e) => setF({ ...f, condition: e.target.value })} /></Field>}
           <Field label="הסיבה" required error={errors.reason}><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
           <Field label="תיאור מהלך ההרחקה" error={errors.description}><Textarea className="min-h-24" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-          <p className="text-xs text-slate-500">איש הצוות שמטפל נרשם אוטומטית לפי המשתמש המחובר. החבר לא יוכל להירשם לפעילויות עד שיוחזר.</p>
+          <Field label="איש הצוות שטיפל" hint="אם ריק: המשתמש המחובר"><Input value={f.handledBy} onChange={(e) => setF({ ...f, handledBy: e.target.value })} /></Field>
+          <InlineAlert tone="amber">החבר לא יוכל להירשם או להשתתף עד שיוחזר. ההרשמות שלו לפעילויות שעוד לא הסתיימו יבוטלו, והוא ייצא מרשימות ההמתנה. בהחזרה צריך לרשום אותו מחדש.</InlineAlert>
           {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
         </div>
       </Dialog>

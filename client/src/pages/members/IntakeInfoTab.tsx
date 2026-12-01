@@ -7,18 +7,19 @@ import { fmtDate } from '../../lib/format';
 import { CandidateFull, candidateStatusLabel, howHeardOptions } from '../../lib/intake';
 
 /** "פרטי קבלה" בכרטיס חבר: קישור לכרטיס המועמדות שממנו נוצר החבר, ותמצית ההצטרפות */
-export default function IntakeInfoTab({ memberId }: { memberId: number }) {
+export default function IntakeInfoTab({ memberId, joinDate }: { memberId: number; joinDate: string }) {
   const can = useCan('intake', 1);
   const q = useQuery({ queryKey: ['member-intake', memberId], queryFn: () => api.get<CandidateFull | null>(`/members/${memberId}/intake`) });
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   const c = q.data;
-  if (!c) return <Card><EmptyState title="אין כרטיס מועמדות" text="החבר נוצר ישירות במערכת ולא דרך תהליך הקבלה." /></Card>;
+  if (!c) return <Card><EmptyState title="אין כרטיס מועמדות" text={`תאריך הצטרפות: ${fmtDate(joinDate)}. החבר נוצר ישירות במערכת ולא דרך תהליך הקבלה.`} /></Card>;
   const filled = c.questionnaires.find((x) => x.filledAt);
   return (
     <Card className="space-y-3 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="green">{candidateStatusLabel[c.status]}</Badge>
+        <span className="text-sm font-medium text-slate-800">תאריך הצטרפות: {fmtDate(joinDate)}</span>
         <span className="text-sm text-slate-600">הבקשה הוגשה {fmtDate(c.submittedAt)}</span>
         {c.signups[0] && <span className="text-sm text-slate-600">ראיון קבוצתי: {c.signups[0].sessionName}</span>}
         {filled && <Badge tone="teal">מולא שאלון היכרות</Badge>}

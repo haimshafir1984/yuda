@@ -54,7 +54,7 @@ export default function WorkshopsList() {
       ),
     },
     { key: 'kind', header: 'סוג', cell: (w) => kindLabel[w.kind] },
-    { key: 'start', header: 'תאריך התחלה', sortKey: 'startDate', cell: (w) => (w.startDate ? <div>{fmtDate(w.startDate)}<div className="text-xs text-slate-500">{fmtTimeRange(w.startTime, w.endTime)}</div></div> : 'טרם נקבע') },
+    { key: 'start', header: 'תאריך התחלה', sortKey: 'startDate', cell: (w) => (w.startDate ? <div>{fmtDate(w.startDate)}<div className="text-xs text-slate-500">{fmtTimeRange(w.startTime, w.endTime)}</div></div> : 'מועד טרם נקבע') },
     { key: 'end', header: 'תאריך סיום', cell: (w) => (w.endDate && w.endDate !== w.startDate ? fmtDate(w.endDate) : '—') },
     { key: 'fac', header: 'מנחה', cell: (w) => w.facilitator ?? '—' },
     { key: 'status', header: 'סטטוס', sortKey: 'status', cell: (w) => (

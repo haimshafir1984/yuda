@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { useCan } from '../lib/auth';
 import { fmtDateTime } from '../lib/format';
 
-interface Template { id: number; key: string; name: string; subject: string | null; body: string; active: boolean }
+interface Template { id: number; key: string; name: string; subject: string | null; preview: string | null; body: string; active: boolean }
 interface OutboxRow { id: number; memberName: string | null; channel: string; toAddress: string | null; templateKey: string | null; body: string; status: string; error: string | null; attempts: number; createdAt: string }
 interface JobRow { id: number; type: string; runAt: string; status: string; attempts: number; lastError: string | null }
 
@@ -19,8 +19,9 @@ const VARS = ['שם', 'שם מלא', 'פעילות', 'תאריך', 'שעה'];
 function TemplateDialog({ t, onClose }: { t: Template; onClose: () => void }) {
   const [subject, setSubject] = useState(t.subject ?? '');
   const [body, setBody] = useState(t.body);
+  const [preview, setPreview] = useState(t.preview ?? '');
   const [active, setActive] = useState(t.active);
-  const save = useAction(() => api.put(`/messages/templates/${t.id}`, { subject: subject || null, body, active }), { success: 'התבנית נשמרה', onSuccess: onClose, silentCodes: ['VALIDATION'] });
+  const save = useAction(() => api.put(`/messages/templates/${t.id}`, { subject: subject || null, preview: preview || null, body, active }), { success: 'התבנית נשמרה', onSuccess: onClose, silentCodes: ['VALIDATION'] });
   return (
     <Dialog
       open
@@ -36,6 +37,7 @@ function TemplateDialog({ t, onClose }: { t: Template; onClose: () => void }) {
     >
       <div className="space-y-3">
         <Field label="נושא (למייל בלבד)"><input className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
+        <Field label="תקציר המייל" hint="שורת התצוגה המקדימה. תישלח כשיחובר ספק מייל"><input className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" value={preview} onChange={(e) => setPreview(e.target.value)} /></Field>
         <Field label="נוסח ההודעה"><Textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
         <Checkbox label="תבנית פעילה (כבויה: ההודעה לא תישלח)" checked={active} onChange={setActive} />
       </div>

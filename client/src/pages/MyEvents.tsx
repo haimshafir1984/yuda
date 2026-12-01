@@ -1,7 +1,7 @@
 import BrandLogo from '../components/BrandLogo';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input } from '../components/ui';
+import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { fmtDateRange, kindLabel } from '../lib/format';
 
@@ -12,6 +12,30 @@ interface Lookup { name: string; events: EventRow[]; demoCode: string }
  * דף החבר "האירועים והסדנאות שאני רשום אליהם". צפייה בטלפון בלבד, וביטול דורש קוד חד-פעמי.
  * בהדגמה אין שליחת הודעות: הקוד מוצג על המסך.
  */
+/** עדכון מייל וערוץ מועדף. לפי האפיון נדרש קוד חד-פעמי. הפרטים הקיימים לא מוצגים */
+function UpdateDetails({ phone, demoCode }: { phone: string; demoCode: string }) {
+  const [email, setEmail] = useState('');
+  const [channel, setChannel] = useState('');
+  const [code, setCode] = useState('');
+  const save = useMutation({ mutationFn: () => api.post('/me/update', { phone, code, email, preferredChannel: channel || undefined }) });
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="font-semibold text-slate-900">עדכון פרטים</h2>
+      <Field label="מייל חדש (לא חובה)"><Input ltr type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+      <fieldset className="flex gap-5 text-sm">
+        <legend className="mb-1 font-medium text-slate-700">איך לשלוח לך הודעות?</legend>
+        {[['SMS', 'SMS לטלפון'], ['EMAIL', 'מייל']].map(([k, l]) => (
+          <label key={k} className="inline-flex items-center gap-2"><input type="radio" name="channel" className="size-4 accent-teal-600" checked={channel === k} onChange={() => setChannel(k)} /> {l}</label>
+        ))}
+      </fieldset>
+      <Field label="קוד אימות" hint={`בהדגמה הקוד הוא ${demoCode}`}><Input ltr inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+      {save.error && <InlineAlert tone="red">{save.error instanceof ApiError ? save.error.message : 'אירעה שגיאה'}</InlineAlert>}
+      {save.isSuccess && <InlineAlert tone="green">הפרטים עודכנו.</InlineAlert>}
+      <Button variant="primary" loading={save.isPending} disabled={!code.trim() || (!email.trim() && !channel)} onClick={() => save.mutate()}>שמירה</Button>
+    </Card>
+  );
+}
+
 export default function MyEvents() {
   const [phone, setPhone] = useState('');
   const [data, setData] = useState<Lookup | null>(null);
@@ -37,13 +61,6 @@ export default function MyEvents() {
     onError: (e) => setCodeError(e instanceof ApiError ? e.message : 'אירעה שגיאה. נסו שוב'),
   });
 
-  const columns: Column<EventRow>[] = [
-    { key: 'n', header: 'שם', cell: (r) => <span className="font-medium text-slate-900">{r.name}</span> },
-    { key: 'k', header: 'סוג', cell: (r) => <Badge tone="teal">{kindLabel[r.kind]}</Badge> },
-    { key: 'd', header: 'תאריך', cell: (r) => `${fmtDateRange(r.startDate, r.endDate)}${r.startTime ? ` · ${r.startTime}` : ''}` },
-    { key: 'a', header: 'פעולה', cell: (r) => <Button size="sm" variant="danger" onClick={() => { setCodeError(''); setCode(''); setCancelRow(r); }}>ביטול השתתפות</Button> },
-  ];
-
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">דף הדגמה (POC): קוד האימות מוצג על המסך ואינו נשלח בהודעה</div>
@@ -64,10 +81,24 @@ export default function MyEvents() {
           <Card className="mt-4">
             <h2 className="border-b border-slate-200 p-4 font-semibold text-slate-900">שלום {data.name}</h2>
             {done && <div className="p-3"><InlineAlert tone="green">{done}</InlineAlert></div>}
-            <DataTable caption="האירועים שלי" columns={columns} rows={data.events} rowKey={(r) => r.registrationId} empty={<EmptyState title="אינך רשום/ה לאף אירוע או סדנה כרגע" />} />
+            {!data.events.length ? <EmptyState title="אינך רשום/ה לאף אירוע או סדנה כרגע" /> : (
+              // רשימה ולא טבלה: בטלפון כפתור הביטול חייב להיראות
+              <ul aria-label="האירועים שלי" className="divide-y divide-slate-100">
+                {data.events.map((r) => (
+                  <li key={r.registrationId} className="flex flex-wrap items-center justify-between gap-2 p-4">
+                    <span>
+                      <span className="block font-medium text-slate-900">{r.name}</span>
+                      <span className="text-sm text-slate-600">{kindLabel[r.kind]} · {fmtDateRange(r.startDate, r.endDate)}{r.startTime ? ` · ${r.startTime}` : ''}</span>
+                    </span>
+                    <Button size="sm" variant="danger" onClick={() => { setCodeError(''); setCode(''); setCancelRow(r); }}>ביטול השתתפות</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
         )}
       </main>
+      {data && <div className="mx-auto max-w-2xl px-4 pb-8"><UpdateDetails phone={phone} demoCode={data.demoCode} /></div>}
       <Dialog
         open={!!cancelRow}
         onOpenChange={(o) => !o && !cancel.isPending && setCancelRow(null)}

@@ -144,11 +144,11 @@ export async function listTemplates() {
   return prisma.messageTemplate.findMany({ orderBy: { id: 'asc' } });
 }
 
-export async function updateTemplate(id: number, data: { subject?: string | null; body?: string; active?: boolean }) {
+export async function updateTemplate(id: number, data: { subject?: string | null; preview?: string | null; body?: string; active?: boolean }) {
   const t = await prisma.messageTemplate.findUnique({ where: { id } });
   if (!t) throw notFound('התבנית');
   return prisma.messageTemplate.update({
     where: { id },
-    data: { ...(data.subject !== undefined && { subject: data.subject }), ...(data.body !== undefined && { body: data.body }), ...(data.active !== undefined && { active: data.active }) },
+    data: { ...(data.preview !== undefined && { preview: data.preview }), ...(data.subject !== undefined && { subject: data.subject }), ...(data.body !== undefined && { body: data.body }), ...(data.active !== undefined && { active: data.active }) },
   });
 }

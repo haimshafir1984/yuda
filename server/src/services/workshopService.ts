@@ -1,10 +1,12 @@
 import { Prisma, Workshop, WorkshopSession } from '@prisma/client';
 import { prisma } from '../db';
 import { currentUser } from '../auth/context';
+import { LEVEL, MATRIX } from '../auth/permissions';
+import { rescheduleWorkshop } from '../messaging/workshopMessages';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, toDateOnly } from '../lib/dates';
 import { z } from 'zod';
-import { questionSchema, sessionSchema, workshopCreateSchema, workshopUpdateSchema } from '../validation';
+import { isChoice, questionSchema, sessionSchema, workshopCreateSchema, workshopUpdateSchema } from '../validation';
 
 type WorkshopWithSessions = Workshop & { sessions: WorkshopSession[]; _count?: { registrations: number } };
 
@@ -12,6 +14,21 @@ const sortSessions = <T extends WorkshopSession>(s: T[]) =>
   [...s].sort((a, b) => a.date.getTime() - b.date.getTime() || (a.startTime ?? '').localeCompare(b.startTime ?? '') || a.id - b.id);
 
 const REG_STATUSES: string[] = ['PUBLISHED', 'ONGOING'];
+
+/** העברת פעילות שאינה באוויר למצב "חי" היא פרסום: דורשת ניהול, כמו כפתור הפרסום, גם כשהיא נעשית דרך שדה הסטטוס */
+function assertMayPublish(from: string, to: string, wasInternal: boolean, isInternal: boolean) {
+  const wasPublic = REG_STATUSES.includes(from) && !wasInternal;
+  const isPublic = REG_STATUSES.includes(to) && !isInternal;
+  const unpublish = wasPublic && to === 'DRAFT';
+  if (!((isPublic && !wasPublic) || unpublish)) return;
+  const user = currentUser();
+  if (user && MATRIX[user.role].workshops < LEVEL.MANAGE)
+    throw new AppError(403, 'FORBIDDEN', 'פרסום פעילות או ביטול פרסום דורשים הרשאת ניהול בסדנאות ואירועים');
+}
+
+/** מפגשים שבועיים החל מתאריך ההתחלה */
+const weeklySessions = (workshopId: number, startDate: string, count: number, startTime: string | null, endTime: string | null) =>
+  Array.from({ length: count }, (_, i) => ({ workshopId, date: parseDateOnly(addDays(startDate, i * 7)), startTime, endTime }));
 
 /** שומר רק את הפרטים ששייכים לסוג שנבחר, ומחייב אותם */
 function activityData(type: string, v: { fixedType?: string | null; seriesName?: string | null; socialType?: string | null }) {
@@ -38,6 +55,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     isHoliday: w.isHoliday,
     isAnniversary: w.isAnniversary,
     dayBeforeReminder: w.dayBeforeReminder,
+    isInternal: w.isInternal,
     coordinatorId: w.coordinatorId,
     name: w.name,
     subtitle: w.subtitle,
@@ -72,6 +90,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     startDate: toDateOnly(sessions[0]?.date),
     endDate: toDateOnly(sessions[sessions.length - 1]?.date),
     sessionCount: sessions.length,
+    plannedSessionCount: w.format === 'MULTI' ? w.plannedSessionCount : null,
     registrantCount: w._count?.registrations ?? 0,
   };
 };
@@ -125,7 +144,10 @@ export async function listWorkshops(query: WorkshopListQuery) {
 export async function getWorkshop(id: number) {
   const w = await prisma.workshop.findUnique({ where: { id }, include: withCounts });
   if (!w) throw notFound('הסדנה');
-  return workshopDto(w);
+  // המרצים מרשימת הספקים: שם בלבד. מחירים נשארים בלשונית הכספים
+  const links = await prisma.workshopFacilitator.findMany({ where: { workshopId: id }, orderBy: { id: 'asc' } });
+  const vendors = await prisma.vendor.findMany({ where: { id: { in: links.map((x) => x.vendorId) } }, select: { id: true, name: true } });
+  return { ...workshopDto(w), lecturers: links.flatMap((x) => vendors.filter((v) => v.id === x.vendorId).map((v) => ({ vendorId: v.id, name: v.name }))) };
 }
 
 export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>) {
@@ -136,6 +158,7 @@ export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>
       data: {
         kind: input.kind,
         ...activityData(input.activityType, input),
+        isInternal: input.isInternal,
         isHoliday: input.isHoliday,
         isAnniversary: input.isAnniversary,
         name: input.name,
@@ -143,6 +166,7 @@ export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>
         description: input.description ?? null,
         facilitator: input.facilitator ?? null,
         format,
+        plannedSessionCount: format === 'MULTI' ? count : null,
         startTime: input.startTime ?? null,
         endTime: input.endTime ?? null,
         isPaid: input.isPaid,
@@ -155,13 +179,7 @@ export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>
       },
     });
     if (input.startDate) {
-      const data = Array.from({ length: count }, (_, i) => ({
-        workshopId: w.id,
-        date: parseDateOnly(addDays(input.startDate!, i * 7)),
-        startTime: input.startTime ?? null,
-        endTime: input.endTime ?? null,
-      }));
-      await tx.workshopSession.createMany({ data });
+      await tx.workshopSession.createMany({ data: weeklySessions(w.id, input.startDate, count, input.startTime ?? null, input.endTime ?? null) });
     }
     return w;
   });
@@ -171,6 +189,14 @@ export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>
 export async function updateWorkshop(id: number, input: z.infer<typeof workshopUpdateSchema>) {
   const existing = await prisma.workshop.findUnique({ where: { id }, include: { sessions: true } });
   if (!existing) throw notFound('הסדנה');
+  const internalAfter = input.isInternal ?? existing.isInternal;
+  if (internalAfter && input.status === 'PUBLISHED' && existing.status !== 'PUBLISHED')
+    throw new AppError(409, 'INTERNAL_ACTIVITY', 'אירוע פנימי לא מתפרסם באתר. כדי לפרסם יש להסיר את הסימון "אירוע פנימי"');
+  // פעילות מפורסמת שסומנה כפנימית יורדת מהאתר, וחוזרת לטיוטה עד שמגיע מועדה
+  const backToDraft = internalAfter && !existing.isInternal && existing.status === 'PUBLISHED';
+  assertMayPublish(existing.status, backToDraft ? 'DRAFT' : input.status ?? existing.status, existing.isInternal, internalAfter && !backToDraft);
+  // סדנה מרובת מפגשים שנוצרה בלי תאריך: עם קביעת תאריך ההתחלה נוצרים כל המפגשים
+  const generate = existing.format === 'MULTI' && existing.sessions.length === 0 && !!input.startDate && !!existing.plannedSessionCount;
 
   const isPaid = input.isPaid ?? existing.isPaid;
   if (input.registrationMode && input.registrationMode !== 'REQUIRED' && existing.kind === 'WORKSHOP')
@@ -190,6 +216,7 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
             seriesName: input.seriesName !== undefined ? input.seriesName : existing.seriesName,
             socialType: input.socialType !== undefined ? input.socialType : existing.socialType,
           })),
+        ...(input.isInternal !== undefined && { isInternal: input.isInternal }),
         ...(input.isHoliday !== undefined && { isHoliday: input.isHoliday }),
         ...(input.isAnniversary !== undefined && { isAnniversary: input.isAnniversary }),
         ...(input.dayBeforeReminder !== undefined && { dayBeforeReminder: input.dayBeforeReminder }),
@@ -216,6 +243,7 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
         // מעבר לסטטוס שבו הרישום רלוונטי פותח אותו כברירת מחדל, אלא אם נבחר אחרת
         ...(input.status !== undefined && REG_STATUSES.includes(input.status) && !REG_STATUSES.includes(existing.status) && input.registrationOpen === undefined && { registrationOpen: true }),
         ...(input.registrationMode !== undefined && { registrationMode: input.registrationMode, registrationRequired: input.registrationMode !== 'NOT_NEEDED' }),
+        ...(backToDraft && { status: 'DRAFT' }),
         ...(input.autoCloseRegistration !== undefined && { autoCloseRegistration: input.autoCloseRegistration }),
         ...(input.priceType !== undefined && { priceType: input.priceType }),
         ...(input.excludeParticipantsOfWorkshopId !== undefined && { excludeParticipantsOfWorkshopId: input.excludeParticipantsOfWorkshopId }),
@@ -229,6 +257,12 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
         ...(input.summary !== undefined && { summary: input.summary }),
       },
     });
+
+    if (generate) {
+      await tx.workshopSession.createMany({
+        data: weeklySessions(id, input.startDate!, existing.plannedSessionCount!, input.startTime ?? existing.startTime, input.endTime ?? existing.endTime),
+      });
+    }
 
     // בסדנה/אירוע חד-פעמי, תאריך ושעות הכרטיס משקפים את המפגש היחיד
     if (existing.format === 'SINGLE' && (input.startDate !== undefined || input.startTime !== undefined || input.endTime !== undefined)) {
@@ -254,6 +288,8 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
       }
     }
   });
+  // שינוי מועד, שעה או חובת רישום מזיז את התזכורות של כל מי שרשום
+  if (generate || input.startDate !== undefined || input.startTime !== undefined || input.registrationMode !== undefined) await rescheduleWorkshop(id);
   return getWorkshop(id);
 }
 
@@ -282,7 +318,7 @@ export async function addSession(workshopId: number, input: z.infer<typeof sessi
   if (!w) throw notFound('הסדנה');
   if (w.format === 'SINGLE' && w.sessions.length > 0)
     throw new AppError(409, 'SINGLE_SESSION_ONLY', 'סדנה או אירוע חד-פעמיים כוללים מפגש אחד בלבד');
-  return prisma.workshopSession.create({
+  const created = await prisma.workshopSession.create({
     data: {
       workshopId,
       date: parseDateOnly(input.date),
@@ -290,6 +326,8 @@ export async function addSession(workshopId: number, input: z.infer<typeof sessi
       endTime: input.endTime ?? w.endTime,
     },
   });
+  await rescheduleWorkshop(workshopId);
+  return created;
 }
 
 export async function updateSession(sessionId: number, input: z.infer<typeof sessionSchema>) {
@@ -297,10 +335,12 @@ export async function updateSession(sessionId: number, input: z.infer<typeof ses
   if (!s) throw notFound('המפגש');
   if (input.startTime && input.endTime && input.endTime <= input.startTime)
     throw new AppError(400, 'VALIDATION', 'שעת הסיום חייבת להיות אחרי שעת ההתחלה');
-  return prisma.workshopSession.update({
+  const updated = await prisma.workshopSession.update({
     where: { id: sessionId },
     data: { date: parseDateOnly(input.date), startTime: input.startTime ?? null, endTime: input.endTime ?? null },
   });
+  await rescheduleWorkshop(updated.workshopId);
+  return updated;
 }
 
 export async function deleteSession(sessionId: number) {
@@ -312,6 +352,7 @@ export async function deleteSession(sessionId: number) {
   if (s._count.attendance > 0) throw new AppError(409, 'HAS_ATTENDANCE', 'לא ניתן להסיר מפגש שתועדה בו נוכחות');
   if (s.workshop.format === 'SINGLE') throw new AppError(409, 'SINGLE_SESSION_ONLY', 'לא ניתן להסיר את המפגש היחיד של סדנה או אירוע חד-פעמיים');
   await prisma.workshopSession.delete({ where: { id: sessionId } });
+  await rescheduleWorkshop(s.workshopId);
 }
 
 // ---------- שאלות הרשמה ----------
@@ -345,7 +386,7 @@ export async function addQuestion(workshopId: number, input: z.infer<typeof ques
       type: input.type,
       required: input.required,
       sortOrder: (max._max.sortOrder ?? 0) + 1,
-      options: input.type !== 'TEXT' ? { create: input.options.map((o, i) => ({ label: o.label, sortOrder: i })) } : undefined,
+      options: isChoice(input.type) ? { create: input.options.map((o, i) => ({ label: o.label, sortOrder: i })) } : undefined,
     },
   });
   return listQuestions(workshopId);
@@ -362,13 +403,13 @@ export async function updateQuestion(questionId: number, input: z.infer<typeof q
 
   await prisma.$transaction(async (tx) => {
     await tx.workshopQuestion.update({ where: { id: questionId }, data: { text: input.text, type: input.type, required: input.required } });
-    const keepIds = input.type !== 'TEXT' ? input.options.filter((o) => o.id).map((o) => o.id!) : [];
+    const keepIds = isChoice(input.type) ? input.options.filter((o) => o.id).map((o) => o.id!) : [];
     for (const old of q.options) {
       if (keepIds.includes(old.id)) continue;
       if (old._count.answers > 0) throw new AppError(409, 'HAS_ANSWERS', `לא ניתן להסיר את האפשרות "${old.label}" כי נבחרה בהרשמות קיימות`);
       await tx.questionOption.delete({ where: { id: old.id } });
     }
-    if (input.type !== 'TEXT') {
+    if (isChoice(input.type)) {
       for (const [i, o] of input.options.entries()) {
         if (o.id && q.options.some((x) => x.id === o.id)) await tx.questionOption.update({ where: { id: o.id }, data: { label: o.label, sortOrder: i } });
         else await tx.questionOption.create({ data: { questionId, label: o.label, sortOrder: i } });

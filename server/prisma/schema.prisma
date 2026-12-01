@@ -49,6 +49,7 @@ model Member {
   soonInterests   SoonInterest[]
   proposalVotes   ProposalVote[]
   ideas           MemberIdea[]
+  manualExceptions MemberManualException[]
   treatmentIntakes TreatmentIntake[]
   @@index([phoneNormalized])
 }
@@ -104,6 +105,8 @@ model Workshop {
   outreachMarks    OutreachMark[]
   attendanceRequired  Boolean          @default(true) // האם מבצעים בדיקת נוכחות
   hasAcceptance       Boolean          @default(false) // תהליך קבלה: הרשמה מהאתר ממתינה לאישור
+  plannedSessionCount Int? // בסדנה מרובת מפגשים: המספר שהוגדר, גם לפני שנקבע תאריך
+  isInternal          Boolean          @default(false) // אירוע פנימי: לא מתפרסם באתר, ועובר סטטוסים לפי המועדים
   acceptanceMessage   String?
   waitlistEnabled     Boolean          @default(false) // רק כשההרשמה סגורה
   morningReminderTime String? // ריק = ברירת המחדל מההגדרות
@@ -212,6 +215,7 @@ model RegistrationAnswer {
   questionId     Int
   textValue      String?
   optionId       Int?
+  fileId         Int? // בשאלה מסוג העלאת קובץ
 
   registration Registration     @relation(fields: [registrationId], references: [id])
   question     WorkshopQuestion @relation(fields: [questionId], references: [id])
@@ -572,6 +576,20 @@ model SocialWorkProcessTreatment {
 
 // ======================= השלמות לפי מסמך הדרישות =======================
 
+/** חריגה שאיש צוות מוסיף ידנית לחבר, בשדה חופשי */
+model MemberManualException {
+  id            Int      @id @default(autoincrement())
+  memberId      Int
+  date          DateTime
+  text          String
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id])
+
+  @@index([memberId])
+}
+
 model MemberNote {
   id        Int      @id @default(autoincrement())
   memberId  Int
@@ -649,6 +667,7 @@ model MessageTemplate {
   key       String   @unique // מזהה קבוע בקוד, למשל registration.confirmed
   name      String
   subject   String? // למייל בלבד
+  preview   String? // תקציר המייל (שורת התצוגה המקדימה)
   body      String // טקסט עם משתנים בצורה {{שם}}
   active    Boolean  @default(true)
   updatedAt DateTime @updatedAt
@@ -1353,6 +1372,8 @@ model FileAsset {
   therapistId  Int? // קורות חיים ותעודות של מטפל
   expenseId    Int? // חשבונית של שורת הוצאה
   orderId      Int? // חשבונית שצורפה להזמנת הוצאה
+  answerWorkshopId Int? // קובץ שהועלה כתשובה לשאלת הרשמה: לאיזו פעילות
+  answerMemberId   Int? // ושל איזה חבר
 
   treatment PsychologicalTreatment? @relation(fields: [treatmentId], references: [id])
   intake    TreatmentIntake?        @relation(fields: [intakeId], references: [id])
@@ -1609,6 +1630,7 @@ model WorkshopFacilitator {
   workshopId  Int
   vendorId    Int
   sessionRate Float?
+  paymentMethod String? // בסדנה מרובת מפגשים: PER_SESSION | GLOBAL
 
   @@unique([workshopId, vendorId])
 }

@@ -7,7 +7,8 @@ import {
   Badge, Button, Card, Checkbox, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, Select, Spinner,
 } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { fmtDate, fmtDateTime, fmtTimeRange } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtTimeRange, todayStr } from '../../lib/format';
+import { uploadFile } from '../../components/FileUpload';
 import QuestionInput, { AnswerValue, QuestionDef, isMissing, toAnswerInput } from '../../components/QuestionInput';
 import { questionTypeLabel } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
@@ -15,7 +16,9 @@ import type { AnswerInput, AttendanceStatus, MemberRow, Paged, Question, Registr
 
 // ======================= שאלות הרשמה =======================
 
-interface QForm { id?: number; text: string; type: 'TEXT' | 'SINGLE_CHOICE' | 'MULTI_CHOICE'; required: boolean; options: { id?: number; label: string }[]; answerCount: number }
+const isChoice = (type: string) => type === 'SINGLE_CHOICE' || type === 'MULTI_CHOICE';
+
+interface QForm { id?: number; text: string; type: Question['type']; required: boolean; options: { id?: number; label: string }[]; answerCount: number }
 const emptyQ = (): QForm => ({ text: '', type: 'TEXT', required: false, options: [{ label: '' }, { label: '' }], answerCount: 0 });
 
 export function QuestionsTab({ workshop }: { workshop: Workshop }) {
@@ -26,7 +29,7 @@ export function QuestionsTab({ workshop }: { workshop: Workshop }) {
 
   const saveQ = useAction(
     (f: QForm) => {
-      const body = { text: f.text, type: f.type, required: f.required, options: f.type !== 'TEXT' ? f.options : [] };
+      const body = { text: f.text, type: f.type, required: f.required, options: isChoice(f.type) ? f.options : [] };
       return f.id ? api.put(`/questions/${f.id}`, body) : api.post(`/workshops/${workshop.id}/questions`, body);
     },
     {
@@ -45,7 +48,7 @@ export function QuestionsTab({ workshop }: { workshop: Workshop }) {
     if (!form) return;
     const e: Record<string, string> = {};
     if (!form.text.trim()) e.text = 'נוסח השאלה הוא שדה חובה';
-    if (form.type !== 'TEXT') {
+    if (isChoice(form.type)) {
       const labels = form.options.map((o) => o.label.trim()).filter(Boolean);
       if (labels.length < 2) e.options = 'שאלת בחירה דורשת לפחות שתי אפשרויות';
     }
@@ -109,13 +112,14 @@ export function QuestionsTab({ workshop }: { workshop: Workshop }) {
                   <option value="TEXT">טקסט חופשי</option>
                   <option value="SINGLE_CHOICE">{questionTypeLabel.SINGLE_CHOICE}</option>
                   <option value="MULTI_CHOICE">{questionTypeLabel.MULTI_CHOICE}</option>
+                  <option value="FILE">{questionTypeLabel.FILE}</option>
                 </Select>
               </Field>
               <div className="flex items-end pb-2">
                 <Checkbox label="שאלת חובה" checked={form.required} onChange={(c) => setForm({ ...form, required: c })} />
               </div>
             </div>
-            {form.type !== 'TEXT' && (
+            {isChoice(form.type) && (
               <fieldset>
                 <legend className="mb-1 text-sm font-medium text-slate-700">אפשרויות תשובה</legend>
                 <div className="space-y-2">
@@ -239,7 +243,7 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
           </InlineAlert>
           {(questions.data ?? []).length > 0 && <h3 className="font-semibold text-slate-900">שאלות הרשמה</h3>}
           {(questions.data ?? []).map((qq) => (
-            <QuestionInput key={qq.id} q={qq as QuestionDef} value={answers[qq.id]} error={qErrors[qq.id]} onChange={(v) => { setAnswers({ ...answers, [qq.id]: v }); setQErrors({ ...qErrors, [qq.id]: '' }); }} />
+            <QuestionInput key={qq.id} upload={(file) => uploadFile<{ id: number; name: string }>(`/workshops/${workshop.id}/answer-files?member=${member.id}`, file)} q={qq as QuestionDef} value={answers[qq.id]} error={qErrors[qq.id]} onChange={(v) => { setAnswers({ ...answers, [qq.id]: v }); setQErrors({ ...qErrors, [qq.id]: '' }); }} />
           ))}
           {submitError && <InlineAlert tone="red">{submitError}</InlineAlert>}
           <div className="flex gap-2">
@@ -320,7 +324,7 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
             caption="תשובות להרשמה"
             columns={[
               { key: 'q', header: 'שאלה', cell: (a: RegistrationDetails['answers'][number]) => a.question },
-              { key: 'a', header: 'תשובה', cell: (a) => a.answer ?? <span className="text-slate-400">לא נענתה</span> },
+              { key: 'a', header: 'תשובה', cell: (a) => (a.fileId ? <a className="text-teal-700 underline" href={`/api/registrations/${viewing!.id}/files/${a.fileId}`}>{a.answer}</a> : a.answer ?? <span className="text-slate-400">לא נענתה</span>) },
             ]}
             rows={details.data?.answers ?? []}
             rowKey={(a) => a.questionId}
@@ -332,7 +336,7 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
         open={!!cancelling}
         onOpenChange={(o) => !o && setCancelling(null)}
         title="ביטול הרשמה"
-        description={cancelling ? `האם לבטל את הרשמת ${cancelling.memberName}? הרשומה לא תימחק, אלא תסומן כמבוטלת ותופיע בחריגות החבר.` : ''}
+        description={cancelling ? `האם לבטל את הרשמת ${cancelling.memberName}? הרשומה לא תימחק, אלא תסומן כמבוטלת. ביטול של הצוות לא נספר בחריגות החבר.` : ''}
         confirmLabel="בטל הרשמה"
         loading={cancel.isPending}
         onConfirm={() => cancelling && cancel.mutate(cancelling)}
@@ -410,7 +414,7 @@ export function SessionsTab({ workshop, onOpenAttendance }: { workshop: Workshop
           </Button>
         )}
       </div>
-      <DataTable caption="מפגשים" columns={columns} rows={q.data ?? []} rowKey={(s) => s.id} empty={<EmptyState title="טרם נקבעו מפגשים" text={multi ? 'הוסיפו מפגש כדי לקבוע מועד.' : 'הגדירו תאריך בפרטים הכלליים.'} />} />
+      <DataTable caption="מפגשים" columns={columns} rows={q.data ?? []} rowKey={(s) => s.id} empty={<EmptyState title="טרם נקבעו מפגשים" text={multi ? (workshop.plannedSessionCount ? `הגדירו תאריך למפגש הראשון בפרטים הכלליים, וכל ${workshop.plannedSessionCount} המפגשים ייווצרו.` : 'הוסיפו מפגש כדי לקבוע מועד.') : 'הגדירו תאריך בפרטים הכלליים.'} />} />
 
       <Dialog
         open={!!form}
@@ -465,6 +469,8 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
     if (!sessionId && sessions.data?.length) setSessionId(sessions.data[0].id);
   }, [sessions.data, sessionId]);
 
+  const [confirmAbsent, setConfirmAbsent] = useState(false);
+  const markAbsent = useAction(() => api.post(`/sessions/${sessionId}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setConfirmAbsent(false) });
   const att = useQuery({ queryKey: ['session-attendance', sessionId], queryFn: () => api.get<SessionAttendance>(`/sessions/${sessionId}/attendance`), enabled: !!sessionId });
   const mark = useAction(
     (v: { registrationId: number; status: AttendanceStatus }) => {
@@ -478,36 +484,6 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
   if (sessions.error) return <ErrorBlock error={sessions.error} onRetry={() => sessions.refetch()} />;
   if (!sessions.data?.length) return <Card><EmptyState title="אין מפגשים" text="יש להגדיר מפגשים בטאב 'מפגשים' לפני סימון נוכחות." /></Card>;
 
-  const columns: Column<SessionAttendance['rows'][number]>[] = [
-    { key: 'n', header: 'שם חבר', cell: (r) => <span className="font-medium">{r.memberName}</span> },
-    { key: 'p', header: 'טלפון', cell: (r) => <Ltr>{r.phone}</Ltr> },
-    {
-      key: 's',
-      header: 'נוכחות',
-      cell: (r) => (
-        <div role="radiogroup" aria-label={`נוכחות של ${r.memberName}`} className="inline-flex overflow-hidden rounded-md border border-slate-300">
-          {STATUS_OPTIONS.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={r.status === o.value}
-              disabled={pending === r.registrationId}
-              onClick={() => r.status !== o.value && mark.mutate({ registrationId: r.registrationId, status: o.value })}
-              className={`px-3 py-1.5 text-sm disabled:opacity-60 ${
-                r.status === o.value
-                  ? o.value === 'PRESENT' ? 'bg-emerald-600 text-white' : o.value === 'ABSENT' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white'
-                  : 'bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      ),
-    },
-  ];
-
   return (
     <Card>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-3">
@@ -515,7 +491,7 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
           <Select value={sessionId ?? ''} onChange={(e) => setSessionId(Number(e.target.value))}>
             {sessions.data.map((s) => (
               <option key={s.id} value={s.id}>
-                מפגש {s.number} · {fmtDate(s.date)} {fmtTimeRange(s.startTime, s.endTime) !== '—' ? `· ${fmtTimeRange(s.startTime, s.endTime)}` : ''}
+                מפגש {s.number} · {fmtDate(s.date)} {s.startTime ? `· ${fmtTimeRange(s.startTime, s.endTime)}` : ''}
               </option>
             ))}
           </Select>
@@ -529,10 +505,55 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
           </div>
         )}
       </div>
-      {att.error ? <ErrorBlock error={att.error} onRetry={() => att.refetch()} /> : !att.data ? <Spinner /> : (
-        <DataTable caption="נוכחות במפגש" columns={columns} rows={att.data.rows} rowKey={(r) => r.registrationId} empty={<EmptyState title="אין נרשמים פעילים" text="יש לרשום חברים בטאב 'נרשמים' כדי לסמן נוכחות." />} />
+      {att.error ? <ErrorBlock error={att.error} onRetry={() => att.refetch()} /> : !att.data ? <Spinner /> : !att.data.rows.length ? (
+        <EmptyState title="אין נרשמים פעילים" text="יש לרשום חברים בטאב 'נרשמים' כדי לסמן נוכחות." />
+      ) : (
+        // רשימה ולא טבלה: גם בטלפון השם נשאר צמוד לכפתורי הסימון
+        <ul aria-label="נוכחות במפגש" className="divide-y divide-slate-100">
+          {att.data.rows.map((r) => (
+            <li key={r.registrationId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block font-medium text-slate-900">{r.memberName}</span>
+                <span className="text-xs text-slate-500"><Ltr>{r.phone}</Ltr></span>
+              </span>
+              <div role="radiogroup" aria-label={`נוכחות של ${r.memberName}`} className="inline-flex overflow-hidden rounded-md border border-slate-300">
+                {STATUS_OPTIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={r.status === o.value}
+                    disabled={pending === r.registrationId}
+                    onClick={() => r.status !== o.value && mark.mutate({ registrationId: r.registrationId, status: o.value })}
+                    className={`min-h-10 px-3 py-1.5 text-sm disabled:opacity-60 ${
+                      r.status === o.value
+                        ? o.value === 'PRESENT' ? 'bg-emerald-600 text-white' : o.value === 'ABSENT' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white'
+                        : 'bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">"לא הגיע" ו"טרם סומן" הם מצבים נפרדים: רק סימון מפורש של "לא הגיע" נספר כאי-הגעה בחריגות החבר.</p>
+      {att.data && att.data.summary.unmarked > 0 && att.data.session.date <= todayStr() && (
+        <div className="border-t border-slate-100 px-3 py-2">
+          <Button size="sm" onClick={() => setConfirmAbsent(true)}>סימון כל מי שלא סומן כ"לא הגיע" ({att.data.summary.unmarked})</Button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirmAbsent}
+        onOpenChange={setConfirmAbsent}
+        title='סימון "לא הגיע"'
+        description={att.data ? `${att.data.summary.unmarked} נרשמים שעוד לא סומנו יירשמו כ"לא הגיע", והדבר ייספר בחריגות שלהם. כדאי לעשות את זה אחרי שסימנתם את כל מי שהגיע.` : ''}
+        confirmLabel="סימון"
+        loading={markAbsent.isPending}
+        onConfirm={() => markAbsent.mutate(undefined)}
+      />
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">"לא הגיע" ו"טרם סומן" הם מצבים נפרדים: רק "לא הגיע" נספר כאי-הגעה בחריגות החבר ובחסימת ההרשמה.</p>
     </Card>
   );
 }

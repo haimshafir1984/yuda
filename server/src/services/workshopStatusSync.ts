@@ -14,7 +14,8 @@ export const localNowString = (d = new Date()) =>
  */
 export async function syncWorkshopStatuses(now: string = localNowString()) {
   const rows = await prisma.workshop.findMany({
-    where: { status: { in: ['PUBLISHED', 'ONGOING'] } },
+    // אירוע פנימי לא מתפרסם, ולכן עובר סטטוסים גם מטיוטה
+    where: { OR: [{ status: { in: ['PUBLISHED', 'ONGOING'] } }, { status: 'DRAFT', isInternal: true }] },
     include: { sessions: { orderBy: { date: 'asc' } } },
   });
   let started = 0;
@@ -31,7 +32,7 @@ export async function syncWorkshopStatuses(now: string = localNowString()) {
     if (now > endsAtEffective) {
       await prisma.workshop.update({ where: { id: w.id }, data: { status: 'FINISHED', registrationOpen: false } });
       finished += 1;
-    } else if (w.status === 'PUBLISHED' && now >= startsAt) {
+    } else if (w.status !== 'ONGOING' && now >= startsAt) {
       await prisma.workshop.update({
         where: { id: w.id },
         data: { status: 'ONGOING', ...(w.autoCloseRegistration ? { registrationOpen: false } : {}) },

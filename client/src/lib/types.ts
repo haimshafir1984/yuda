@@ -16,6 +16,8 @@ export interface Member {
   nationalInsurance: boolean;
   childrenCount: number | null;
   preferredChannel: Channel;
+  /** מגיע רק בכרטיס החבר */
+  nationalInsuranceSince?: string | null;
   status: string;
   joinDate: string;
   tenure: { years: number; months: number };
@@ -74,6 +76,11 @@ export interface Workshop {
   startDate: string | null;
   endDate: string | null;
   sessionCount: number;
+  /** בסדנה מרובת מפגשים: המספר שהוגדר, גם לפני שנקבע תאריך */
+  plannedSessionCount: number | null;
+  isInternal: boolean;
+  /** מרצים מרשימת הספקים. מגיע רק בכרטיס הפעילות */
+  lecturers?: { vendorId: number; name: string }[];
   registrantCount: number;
 }
 
@@ -91,7 +98,7 @@ export interface SessionRow {
 export interface Question {
   id: number;
   text: string;
-  type: 'TEXT' | 'SINGLE_CHOICE' | 'MULTI_CHOICE';
+  type: 'TEXT' | 'SINGLE_CHOICE' | 'MULTI_CHOICE' | 'FILE';
   required: boolean;
   answerCount: number;
   options: { id: number; label: string }[];
@@ -117,7 +124,7 @@ export interface RegistrationDetails {
   workshopName: string;
   status: 'ACTIVE' | 'CANCELLED';
   registeredAt: string;
-  answers: { questionId: number; question: string; required: boolean; answer: string | null }[];
+  answers: { questionId: number; question: string; required: boolean; answer: string | null; fileId: number | null }[];
 }
 
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'UNMARKED';
@@ -140,6 +147,13 @@ export interface ActivityRow {
   cancelledAt: string | null;
   category: 'future' | 'active' | 'history';
   attendance: { present: number; absent: number; totalSessions: number };
+  activityType: string;
+  details: null | {
+    source: 'ADMIN' | 'PUBLIC';
+    cancelReason: string | null;
+    answers: { question: string; answer: string | null }[];
+    sessions: { date: string; attendance: AttendanceStatus; confirmed: boolean }[];
+  };
 }
 
 export interface MemberSessionAttendance {
@@ -155,8 +169,8 @@ export interface MemberSessionAttendance {
 
 export interface ExceptionRow {
   id: string;
-  type: 'CANCELLATION' | 'ABSENCE';
-  workshopId: number;
+  type: 'CANCELLATION' | 'ABSENCE' | 'MANUAL';
+  workshopId: number | null;
   workshopName: string;
   date: string;
   details: string | null;
@@ -185,6 +199,7 @@ export interface PublicWorkshop {
   startTime: string | null;
   endTime: string | null;
   sessionCount: number;
+  sessions: { date: string; startTime: string | null; endTime: string | null }[];
   isPaid: boolean;
   price: number | null;
   priceType: 'FIXED' | 'MONTHLY';
@@ -203,6 +218,7 @@ export interface AnswerInput {
   textValue?: string | null;
   optionId?: number | null;
   optionIds?: number[] | null;
+  fileId?: number | null;
 }
 
 // ======================= שפ"ח =======================

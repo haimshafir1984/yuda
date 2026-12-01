@@ -8,6 +8,7 @@ import { normalizePhone } from '../lib/phone';
 import { cancelJob, registerJobHandler, registerTickHook, scheduleJob } from '../messaging/scheduler';
 import { createMember } from '../services/memberService';
 import { baseUrl, trySend } from './messages';
+import { findExistingMember, sharedPhoneMember } from './identity';
 import { QuestionnaireAnswers, questionnaireSchema } from './questionnaire';
 import { getSettings, numSetting } from './settings';
 
@@ -21,6 +22,7 @@ export type CandidateStatus = (typeof STATUSES)[number];
 export const OUTCOMES = [
   'PREVIOUS_UNHANDLED', 'REJECT_AGE', 'REJECT_BACKGROUND', 'REJECT_AFTER_CALL', 'INVITED_NOT_SIGNED', 'SIGNED_NOT_ATTENDED',
   'REJECT_AFTER_GROUP', 'PERSONAL_NOT_SCHEDULED', 'PERSONAL_NO_SHOW', 'REJECT_AFTER_PERSONAL', 'TEMP_REJECT',
+  'PREVIOUS_IN_PROCESS', 'PREVIOUS_ACCEPTED', // לא מהרשימה באפיון: כדי שתמיד יהיה כתוב מה קרה
 ] as const;
 
 const UNHANDLED = ['NEW', 'AWAITING_CLARIFICATION'];
@@ -122,6 +124,23 @@ const requireStatus = (c: CandidateRow, allowed: readonly string[], what: string
   if (!allowed.includes(c.status)) throw new AppError(409, 'INVALID_STATUS', `לא ניתן ${what} כשהסטטוס הוא "${c.status}"`, { status: c.status });
 };
 
+/** מה קרה לבקשה הקודמת. קוד התוצאה נקבע רק בסוף שלב, ולכן באמצע תהליך גוזרים אותו מהמצב */
+async function whatHappened(previous: CandidateRow): Promise<string> {
+  if (UNHANDLED.includes(previous.status)) return 'PREVIOUS_UNHANDLED';
+  if (previous.status === 'ACCEPTED') return 'PREVIOUS_ACCEPTED';
+  if (previous.outcomeCode) return previous.outcomeCode;
+  if (previous.status === 'INVITED_GROUP') {
+    const signups = await prisma.interviewSignup.findMany({ where: { candidateId: previous.id } });
+    if (!signups.length) return 'INVITED_NOT_SIGNED';
+    return signups.some((s) => s.attended === false) ? 'SIGNED_NOT_ATTENDED' : 'PREVIOUS_IN_PROCESS';
+  }
+  if (previous.status === 'AWAITING_PERSONAL') {
+    const scheduled = await prisma.personalMeeting.count({ where: { candidateId: previous.id, scheduledAt: { not: null } } });
+    return scheduled ? 'PREVIOUS_IN_PROCESS' : 'PERSONAL_NOT_SCHEDULED';
+  }
+  return 'PREVIOUS_IN_PROCESS';
+}
+
 /** הגשת טופס ההצטרפות: יוצר כרטיס מועמדות, מזהה בקשה חוזרת, ודוחה אוטומטית לפי גיל */
 export async function submitJoin(input: JoinInput) {
   if (input.website) throw new AppError(400, 'VALIDATION', 'הבקשה נדחתה'); // בוט
@@ -132,10 +151,11 @@ export async function submitJoin(input: JoinInput) {
   // בקשה קודמת של אותו אדם: לפי תעודת זהות, טלפון או מייל
   const same = [{ phoneNormalized }, ...(input.nationalId ? [{ nationalId: input.nationalId }] : []), ...(email ? [{ email }] : [])];
   const previous = await prisma.candidate.findFirst({ where: { OR: same }, orderBy: { id: 'desc' } });
-  const member = await prisma.member.findFirst({ where: { OR: [{ phoneNormalized }, ...(input.nationalId ? [{ nationalId: input.nationalId }] : [])] } });
-
-  let repeatReason: string | null = null;
-  if (previous) repeatReason = UNHANDLED.includes(previous.status) ? 'PREVIOUS_UNHANDLED' : previous.outcomeCode;
+  const member = await findExistingMember(
+    { firstName: input.firstName, lastName: input.lastName, nationalId: input.nationalId ?? null, phoneNormalized, email },
+    previous?.memberId,
+  );
+  const repeatReason = previous ? await whatHappened(previous) : null;
 
   const birthDate = parseDateOnly(input.birthDate);
   const c = await prisma.candidate.create({
@@ -159,7 +179,7 @@ export async function submitJoin(input: JoinInput) {
       anythingElse: input.anythingElse ?? null,
       previousId: previous?.id ?? null,
       repeatReason,
-      existingMemberId: member?.id ?? previous?.memberId ?? null,
+      existingMemberId: member?.id ?? null,
     },
   });
   await addEvent(c.id, 'SUBMITTED', previous ? `התקבלה בקשת הצטרפות (בקשה חוזרת, קודמת: #${previous.id})` : 'התקבלה בקשת הצטרפות מהאתר', null, 'NEW', true);
@@ -255,8 +275,12 @@ export async function getCandidate(id: number) {
   if (!c) throw notFound('המועמד');
   const previous = c.previousId ? await prisma.candidate.findUnique({ where: { id: c.previousId } }) : null;
   const sessions = await prisma.interviewSession.findMany({ where: { id: { in: c.invitations.filter((i) => i.kind === 'GROUP').flatMap((i) => i.offered.split(',').map(Number)).filter(Boolean) } } });
+  // הקישור לחבר קיים נבדק מחדש בכל פתיחה, כדי שקישור ישן לפי טלפון בלבד לא יוצג
+  const existing = c.memberId ? null : await findExistingMember(c, c.existingMemberId);
   return {
     ...dto(c),
+    existingMemberId: existing?.id ?? null,
+    sharedPhoneMember: !c.memberId && !existing ? await sharedPhoneMember(c.phoneNormalized) : null,
     previous: previous && { id: previous.id, submittedAt: previous.submittedAt.toISOString(), status: previous.status, outcomeCode: previous.outcomeCode },
     events: c.events.map((e) => ({ id: e.id, type: e.type, description: e.description, fromStatus: e.fromStatus, toStatus: e.toStatus, performedBy: e.performedBy, createdAt: e.createdAt.toISOString() })),
     invitations: c.invitations.map((i) => ({
@@ -315,7 +339,6 @@ export async function assignCoordinator(id: number, name: string | null) {
 export const rejectSchema = z.object({
   reason: z.enum(['NOT_HAREDI', 'OTHER'], { required_error: 'יש לבחור סיבה' }),
   note: optStr(500),
-  sendMessage: z.boolean().default(true),
 });
 
 /** דחייה בסינון הראשוני (או אחרי שיחת בירור). נשלחת הודעה אוטומטית עם הסיבה */
@@ -330,7 +353,7 @@ export async function rejectCandidate(id: number, input: z.infer<typeof rejectSc
     description: `נדחתה${afterCall ? ' אחרי שיחת בירור' : ''}: ${input.reason === 'NOT_HAREDI' ? 'אינו מרקע חרדי' : input.note}`,
     extra: { rejectionReason: input.reason, rejectionNote: input.note ?? null },
   });
-  if (input.sendMessage) await trySend(id, 'intake.rejected.screening', { סיבה: input.reason === 'NOT_HAREDI' ? REASON_TEXT.NOT_HAREDI : input.note });
+  await trySend(id, 'intake.rejected.screening', { סיבה: input.reason === 'NOT_HAREDI' ? REASON_TEXT.NOT_HAREDI : input.note });
   return getCandidate(id);
 }
 
@@ -354,7 +377,7 @@ export async function recordCall(id: number, input: z.infer<typeof callSchema>) 
   requireStatus(c, UNHANDLED, 'לתעד שיחת בירור');
   await prisma.candidate.update({ where: { id }, data: { callDate: parseDateOnly(input.date ?? todayDateOnly()), callSummary: input.summary } });
   await addEvent(id, 'CALL', `שיחת בירור: ${input.summary}`);
-  if (input.result === 'REJECT') return rejectCandidate(id, { reason: input.rejectReason ?? 'OTHER', note: input.rejectReason === 'NOT_HAREDI' ? null : input.summary, sendMessage: true });
+  if (input.result === 'REJECT') return rejectCandidate(id, { reason: input.rejectReason ?? 'OTHER', note: input.rejectReason === 'NOT_HAREDI' ? null : input.summary });
   if (input.result === 'INVITE_GROUP') return inviteGroup(id);
   if (c.status === 'NEW') await move({ ...c, callDate: new Date() }, 'AWAITING_CLARIFICATION', { type: 'CLARIFICATION_REQUESTED', description: 'נדרשת שיחת בירור' });
   return getCandidate(id);
@@ -420,10 +443,30 @@ export async function getSession(id: number) {
   };
 }
 
+const lastInvitation = (candidateId: number, kind: 'GROUP' | 'PERSONAL') =>
+  prisma.candidateInvitation.findFirst({ where: { candidateId, kind }, orderBy: { id: 'desc' } });
+
+/** מועמדים שענו בהערה במקום לבחור מועד: ממתינים לתשובה של הרכז */
+async function waitingForReply() {
+  const rows = await prisma.candidate.findMany({
+    where: { status: { in: ['INVITED_GROUP', 'AWAITING_PERSONAL'] } },
+    include: { invitations: { orderBy: { id: 'desc' } }, signups: true, meetings: true },
+    orderBy: { submittedAt: 'asc' },
+  });
+  return rows.flatMap((c) => {
+    const group = c.status === 'INVITED_GROUP';
+    const inv = c.invitations.find((i) => i.kind === (group ? 'GROUP' : 'PERSONAL'));
+    const done = group ? c.signups.length > 0 : c.meetings.some((m) => m.scheduledAt);
+    return inv?.response === 'NOTE' && !done ? [{ id: c.id, name: `${c.firstName} ${c.lastName}`, note: inv.note ?? '' }] : [];
+  });
+}
+
 /** ההזמנה לראיון קבוצתי: שני המועדים העתידיים הקרובים, וקישור אישי להשתבצות */
 export async function inviteGroup(id: number) {
   const c = await load(id);
-  requireStatus(c, ['NEW', 'AWAITING_CLARIFICATION', 'AIR', 'MAYBE_FUTURE'], 'להזמין לראיון קבוצתי');
+  // מי שענה בהערה ולא השתבץ נשאר "הוזמן", ואפשר לשלוח לו הזמנה עם מועדים חדשים
+  const wroteNote = c.status === 'INVITED_GROUP' && (await lastInvitation(id, 'GROUP'))?.response === 'NOTE' && !(await prisma.interviewSignup.count({ where: { candidateId: id } }));
+  if (!wroteNote) requireStatus(c, ['NEW', 'AWAITING_CLARIFICATION', 'AIR', 'MAYBE_FUTURE'], 'להזמין לראיון קבוצתי');
   const now = new Date();
   const upcoming = (await prisma.interviewSession.findMany({ orderBy: [{ date: 'asc' }, { startTime: 'asc' }] })).filter((s) => sessionStart(s.date, s.startTime) > now).slice(0, 2);
   if (!upcoming.length) throw new AppError(409, 'NO_SESSIONS', 'אין ראיונות קבוצתיים עתידיים. יש לקבוע מועדים לפני שליחת הזמנה');
@@ -511,9 +554,18 @@ async function scheduleGroupReminders(signupId: number, session: { date: Date; s
 // ----- נוכחות, שאלון והחלטות -----
 
 export async function markAttendance(signupId: number, attended: boolean) {
-  const s = await prisma.interviewSignup.findUnique({ where: { id: signupId } });
+  const s = await prisma.interviewSignup.findUnique({ where: { id: signupId }, include: { candidate: true, session: true } });
   if (!s) throw notFound('ההשתבצות');
   await prisma.interviewSignup.update({ where: { id: signupId }, data: { attended } });
+  // לפי האפיון, מי שהשתבץ ולא הגיע עובר ל"באוויר". רק מיום הראיון, ורק לפי ההשתבצות האחרונה שלו
+  const latest = await prisma.interviewSignup.findFirst({ where: { candidateId: s.candidateId }, orderBy: { id: 'desc' } });
+  if (!s.decision && latest?.id === s.id && toDateOnly(s.session.date)! <= todayDateOnly()) {
+    if (!attended && s.candidate.status === 'INVITED_GROUP')
+      await move(s.candidate, 'AIR', { outcome: 'SIGNED_NOT_ATTENDED', type: 'NO_SHOW', description: 'השתבץ לראיון קבוצתי ולא הגיע' });
+    // תיקון של סימון בטעות
+    else if (attended && s.candidate.status === 'AIR' && s.candidate.outcomeCode === 'SIGNED_NOT_ATTENDED')
+      await move(s.candidate, 'INVITED_GROUP', { outcome: null, type: 'ATTENDANCE_FIXED', description: 'תוקן הסימון: הגיע לראיון הקבוצתי' });
+  }
   return getSession(s.sessionId);
 }
 
@@ -616,7 +668,10 @@ export async function meetingHeld(id: number, heldAt?: string | null) {
   requireStatus(c, ['AWAITING_PERSONAL'], 'לסמן שהפגישה התקיימה');
   const m = await prisma.personalMeeting.findFirst({ where: { candidateId: id, decision: null, noShow: false }, orderBy: { id: 'desc' } });
   if (!m?.scheduledAt) throw new AppError(409, 'NO_MEETING', 'לא נקבע מועד לפגישה אישית');
-  await prisma.personalMeeting.update({ where: { id: m.id }, data: { heldAt: heldAt ? parseDateOnly(heldAt) : new Date() } });
+  const date = heldAt || todayDateOnly();
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && date <= todayDateOnly();
+  if (!valid) throw new AppError(400, 'VALIDATION', 'יש להזין תאריך תקין, שאינו בעתיד', { fields: { heldAt: 'יש להזין תאריך תקין, שאינו בעתיד' } });
+  await prisma.personalMeeting.update({ where: { id: m.id }, data: { heldAt: parseDateOnly(date) } });
   await addEvent(id, 'MEETING_HELD', 'הפגישה האישית התקיימה');
   return getCandidate(id);
 }
@@ -661,9 +716,8 @@ export async function acceptCandidate(id: number, sendMessage = true) {
   requireStatus(c, ['INVITED_GROUP', 'AWAITING_PERSONAL', 'MAYBE_FUTURE', 'AIR'], 'לקבל מועמד');
   if (c.memberId) throw new AppError(409, 'ALREADY_MEMBER', 'המועמד כבר התקבל');
 
-  // חבר קיים (למשל חזר להגיש בקשה): לא יוצרים כפילות
-  let memberId = c.existingMemberId;
-  if (!memberId && c.nationalId) memberId = (await prisma.member.findUnique({ where: { nationalId: c.nationalId } }))?.id ?? null;
+  // חבר קיים (למשל חזר להגיש בקשה): לא יוצרים כפילות. טלפון משותף בלבד אינו מזהה את אותו אדם
+  let memberId: number | null = (await findExistingMember(c, c.existingMemberId))?.id ?? null;
   if (!memberId) {
     const m = await createMember({
       firstName: c.firstName,
@@ -707,6 +761,7 @@ export async function alerts() {
     undecidedSessions: stale.map((s) => ({ id: s.id, name: sessionName(s.date), date: toDateOnly(s.date)!, pending: s.signups.length })),
     futureSessions: future,
     needMoreSessions: future < 2,
+    waitingForReply: await waitingForReply(),
   };
 }
 
@@ -721,7 +776,7 @@ export async function intakeSweep(now: Date = new Date()) {
   const groups = await prisma.candidate.findMany({ where: { status: 'INVITED_GROUP' }, include: { invitations: { where: { kind: 'GROUP' }, orderBy: { id: 'desc' }, take: 1 }, signups: true } });
   for (const c of groups) {
     const inv = c.invitations[0];
-    if (inv && inv.sentAt <= noReply && inv.response !== 'SIGNED' && !c.signups.length) {
+    if (inv && inv.sentAt <= noReply && !inv.response && !c.signups.length) { // מי שכתב הערה הגיב
       await move(c, 'AIR', { outcome: 'INVITED_NOT_SIGNED', type: 'AUTO_AIR', description: 'הוזמן לראיון קבוצתי ולא השתבץ ולא הגיב', system: true });
       toAir += 1;
     }
@@ -729,7 +784,7 @@ export async function intakeSweep(now: Date = new Date()) {
   const personals = await prisma.candidate.findMany({ where: { status: 'AWAITING_PERSONAL' }, include: { invitations: { where: { kind: 'PERSONAL' }, orderBy: { id: 'desc' }, take: 1 }, meetings: true } });
   for (const c of personals) {
     const inv = c.invitations[0];
-    if (inv && inv.sentAt <= noReply && !c.meetings.some((m) => m.scheduledAt)) {
+    if (inv && inv.sentAt <= noReply && !inv.response && !c.meetings.some((m) => m.scheduledAt)) {
       await move(c, 'AIR', { outcome: 'PERSONAL_NOT_SCHEDULED', type: 'AUTO_AIR', description: 'הוזמן לפגישה אישית ולא קבע מועד', system: true });
       toAir += 1;
     }

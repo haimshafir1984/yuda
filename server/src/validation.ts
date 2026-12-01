@@ -73,6 +73,7 @@ export const workshopCreateSchema = z
     registrationMode: z.enum(['REQUIRED', 'NOT_NEEDED', 'RECOMMENDED']).default('REQUIRED'),
     activityType: z.enum(ACTIVITY_TYPES).default('REGULAR'),
     ...activityFields,
+    isInternal: z.boolean().default(false),
     isHoliday: z.boolean().default(false),
     isAnniversary: z.boolean().default(false),
     nationalInsurance: z.boolean().default(false),
@@ -101,6 +102,7 @@ export const workshopUpdateSchema = z
     registrationMode: z.enum(['REQUIRED', 'NOT_NEEDED', 'RECOMMENDED']),
     activityType: z.enum(ACTIVITY_TYPES),
     ...activityFields,
+    isInternal: z.boolean(),
     isHoliday: z.boolean(),
     isAnniversary: z.boolean(),
     dayBeforeReminder: z.boolean(),
@@ -136,22 +138,24 @@ export const sessionSchema = z.object({
   endTime: timeStr,
 });
 
+export const isChoice = (type: string) => type === 'SINGLE_CHOICE' || type === 'MULTI_CHOICE';
+
 export const questionSchema = z
   .object({
     text: z.string().trim().min(1, 'נוסח השאלה הוא שדה חובה').max(300),
-    type: z.enum(['TEXT', 'SINGLE_CHOICE', 'MULTI_CHOICE']),
+    type: z.enum(['TEXT', 'SINGLE_CHOICE', 'MULTI_CHOICE', 'FILE']),
     required: z.boolean().default(false),
     options: z
       .array(z.object({ id: z.number().int().optional(), label: z.string().trim().min(1, 'אפשרות לא יכולה להיות ריקה').max(120) }))
       .default([]),
   })
   .superRefine((v, ctx) => {
-    if (v.type !== 'TEXT' && v.options.length < 2)
+    if (isChoice(v.type) && v.options.length < 2)
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'שאלת בחירה דורשת לפחות שתי אפשרויות' });
   });
 
 export const answersSchema = z
-  .array(z.object({ questionId: z.number().int(), textValue: z.string().max(2000).nullish(), optionId: z.number().int().nullish(), optionIds: z.array(z.number().int()).nullish() }))
+  .array(z.object({ questionId: z.number().int(), fileId: z.number().int().positive().nullish(), textValue: z.string().max(2000).nullish(), optionId: z.number().int().nullish(), optionIds: z.array(z.number().int()).nullish() }))
   .default([]);
 
 export const registerSchema = z.object({ memberId: z.number().int(), answers: answersSchema });

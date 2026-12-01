@@ -1,12 +1,41 @@
-import { afterCancellation, afterRegistration } from '../messaging/workshopMessages';
+import { afterCancellation, afterRegistration, cancelReminders } from '../messaging/workshopMessages';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, ageFromBirthYear, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { FamilyChoice, guestsOfChoice } from './familyService';
+import { assertAnswerFile } from './registrationFiles';
+
+/** סיבות הביטול שנרשמות כשהחבר מבטל בעצמו. לפי האפיון רק אלה נספרות בחריגות שלו, ולא ביטול של הצוות */
+export const SELF_CANCEL = {
+  reminder: 'בוטל על ידי החבר דרך קישור התזכורת',
+  myEvents: 'בוטל על ידי החבר דרך דף "האירועים שלי"',
+} as const;
+
+export const REMOVAL_CANCEL_REASON = 'בוטל בעקבות הרחקה';
+
+/**
+ * לפי האפיון מורחק לא יכול להשתתף: ההרשמות לפעילויות שעוד לא הסתיימו מבוטלות, והוא יוצא מרשימות ההמתנה.
+ * לא נשלחת הודעת הביטול הרגילה ("אפשר להירשם שוב"). נוכחות מהעבר נשמרת. בהחזרה מהרחקה רושמים מחדש.
+ */
+export async function cancelForRemoval(memberId: number) {
+  const today = todayDateOnly();
+  const regs = await prisma.registration.findMany({
+    where: { memberId, status: 'ACTIVE', workshop: { status: { notIn: ['FINISHED', 'CANCELLED'] } } },
+    include: { workshop: { include: { sessions: { select: { date: true } } } } },
+  });
+  const upcoming = regs.filter((r) => !r.workshop.sessions.length || r.workshop.sessions.some((s) => toDateOnly(s.date)! >= today));
+  for (const r of upcoming) {
+    await prisma.registration.update({ where: { id: r.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: REMOVAL_CANCEL_REASON } });
+    await cancelReminders(r.id);
+  }
+  await prisma.waitlistEntry.deleteMany({ where: { memberId } });
+  return upcoming.length;
+}
 
 export interface AnswerInput {
   questionId: number;
+  fileId?: number | null;
   textValue?: string | null;
   optionId?: number | null;
   optionIds?: number[] | null;
@@ -84,6 +113,7 @@ export async function assertCanRegister(
 
   if (workshop.status === 'CANCELLED') throw new AppError(409, 'REGISTRATION_CLOSED', `${label} בוטל ולא ניתן להירשם אליו`);
   if (workshop.status === 'FINISHED') throw new AppError(409, 'REGISTRATION_CLOSED', `${label} הסתיים ולא ניתן להירשם אליו`);
+  if (opts.source === 'PUBLIC' && workshop.isInternal) throw new AppError(409, 'REGISTRATION_CLOSED', `ההרשמה ל${label} זה אינה זמינה באתר`);
   if (opts.source === 'PUBLIC' && workshop.status === 'DRAFT')
     throw new AppError(409, 'REGISTRATION_CLOSED', `${label} טרם פורסם, ההרשמה אליו אינה זמינה`);
   if (workshop.familyType === 'PARENTS_ACTIVITY')
@@ -130,7 +160,13 @@ export async function assertCanRegister(
   }
 
   // answers === null: בדיקה מקדימה בלבד, ללא שאלות
-  if (answers !== null) validateAnswers(workshop.questions, answers);
+  if (answers !== null) {
+    validateAnswers(workshop.questions, answers);
+    for (const q of workshop.questions.filter((x) => x.type === 'FILE')) {
+      const fileId = answers.find((a) => a.questionId === q.id)?.fileId;
+      if (fileId) await assertAnswerFile(db, fileId, workshop.id, memberId, q.id);
+    }
+  }
   return { member, workshop };
 }
 
@@ -138,7 +174,9 @@ export function validateAnswers(questions: { id: number; type: string; required:
   const errors: Record<number, string> = {};
   for (const q of questions) {
     const a = answers.find((x) => x.questionId === q.id);
-    if (q.type === 'TEXT') {
+    if (q.type === 'FILE') {
+      if (q.required && !a?.fileId) errors[q.id] = 'שאלת חובה';
+    } else if (q.type === 'TEXT') {
       const v = a?.textValue?.trim();
       if (q.required && !v) errors[q.id] = 'שאלת חובה';
     } else if (q.type === 'SINGLE_CHOICE') {
@@ -179,7 +217,10 @@ export async function registerMember(memberId: number, workshopId: number, answe
       for (const q of workshop.questions) {
         const a = answers.find((x) => x.questionId === q.id);
         const text = a?.textValue?.trim();
-        if (q.type === 'TEXT' && text) {
+        if (q.type === 'FILE' && a?.fileId) {
+          const fileName = await assertAnswerFile(tx, a.fileId, workshopId, memberId, q.id);
+          await tx.registrationAnswer.create({ data: { registrationId: reg.id, questionId: q.id, fileId: a.fileId, textValue: fileName } });
+        } else if (q.type === 'TEXT' && text) {
           await tx.registrationAnswer.create({ data: { registrationId: reg.id, questionId: q.id, textValue: text } });
         } else if (q.type === 'SINGLE_CHOICE' && a?.optionId) {
           await tx.registrationAnswer.create({ data: { registrationId: reg.id, questionId: q.id, optionId: a.optionId } });
@@ -263,6 +304,7 @@ export async function getRegistrationDetails(registrationId: number) {
         questionId: q.id,
         question: q.text,
         required: q.required,
+        fileId: a?.fileId ?? null,
         answer: a ? (a.option ? a.option.label : a.textValue) : null,
       };
     }),
@@ -322,5 +364,20 @@ export async function setAttendance(sessionId: number, registrationId: number, s
       update: { status, markedAt: new Date() },
     });
   }
+  return getSessionAttendance(sessionId);
+}
+
+/** אחרי שסומן מי הגיע: כל מי שעוד לא סומן נרשם כ"לא הגיע". בלי זה אי-הגעות לא נספרות */
+export async function markRemainingAbsent(sessionId: number) {
+  const s = await prisma.workshopSession.findUnique({ where: { id: sessionId } });
+  if (!s) throw notFound('המפגש');
+  if (toDateOnly(s.date)! > todayDateOnly()) throw new AppError(409, 'SESSION_NOT_STARTED', 'המפגש עוד לא התקיים');
+  await prisma.$transaction(async (tx) => {
+    const unmarked = await tx.registration.findMany({
+      where: { workshopId: s.workshopId, status: 'ACTIVE', OR: [{ approval: null }, { approval: 'APPROVED' }], attendance: { none: { sessionId } } },
+      select: { id: true },
+    });
+    for (const r of unmarked) await tx.attendance.create({ data: { registrationId: r.id, sessionId, status: 'ABSENT' } });
+  });
   return getSessionAttendance(sessionId);
 }

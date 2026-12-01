@@ -4,7 +4,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { todayDateOnly, toDateOnly } from '../lib/dates';
 import { rescheduleWorkshop } from '../messaging/workshopMessages';
-import { cancelRegistration } from './registrationService';
+import { SELF_CANCEL, cancelRegistration } from './registrationService';
 import { timePattern, workshopSettings } from './workshopSettings';
 
 const include = { member: { select: { firstName: true } }, confirmations: true, workshop: { include: { sessions: { orderBy: { date: 'asc' as const } } } } };
@@ -49,7 +49,7 @@ export async function rsvpConfirm(token: string) {
   return rsvpInfo(token);
 }
 
-export const CANCEL_REASON = 'בוטל על ידי החבר דרך קישור התזכורת';
+export const CANCEL_REASON = SELF_CANCEL.reminder;
 
 /** לפי האפיון, ביטול מקישור התזכורת מסיר את החבר מרשימת המשתתפים */
 export async function rsvpCancel(token: string) {

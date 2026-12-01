@@ -298,6 +298,16 @@ export async function addInvoice(id: number, data: unknown, name: string) {
   return getExpense(id);
 }
 
+/** "כספים שקיבל" בכרטסת החבר: מלגות סיוע ששולמו או מתוכננות לו */
+export async function memberReceived(memberId: number) {
+  const rows = await prisma.expense.findMany({ where: { memberId, payeeType: 'MEMBER', cancelledAt: null }, orderBy: [{ dueDate: 'desc' }, { id: 'desc' }] });
+  const subs = await prisma.expenseSubcategory.findMany({ where: { id: { in: rows.map((r) => r.subcategoryId) }, category: 'ASSISTANCE' } });
+  return rows.flatMap((r) => {
+    const sub = subs.find((x) => x.id === r.subcategoryId);
+    return sub ? [{ id: r.id, month: r.month, kind: sub.name, amount: r.amount, paidDate: r.paidDate, dueDate: r.dueDate }] : [];
+  });
+}
+
 /** רק קבצי הוצאות והזמנות */
 export async function readFinanceFile(fileId: number) {
   const f = await prisma.fileAsset.findUnique({ where: { id: fileId }, select: { category: true, expenseId: true, orderId: true } });
@@ -353,7 +363,7 @@ export async function vendorLedger(vendorId: number) {
 }
 
 export const facilitatorsSchema = z.object({
-  facilitators: z.array(z.object({ vendorId: z.number().int().positive(), sessionRate: z.preprocess(emptyToNull, z.coerce.number().min(0).max(100000).nullable().optional()) })).max(10),
+  facilitators: z.array(z.object({ vendorId: z.number().int().positive(), sessionRate: z.preprocess(emptyToNull, z.coerce.number().min(0).max(100000).nullable().optional()), paymentMethod: z.preprocess(emptyToNull, z.enum(['PER_SESSION', 'GLOBAL']).nullable().optional()) })).max(10),
 });
 
 export async function workshopFinance(workshopId: number) {
@@ -364,7 +374,7 @@ export async function workshopFinance(workshopId: number) {
   return {
     items, total: totalOf(items),
     sessions: w.sessions.map((s) => ({ id: s.id, date: toDateOnly(s.date)! })),
-    facilitators: facilitators.map((x) => ({ vendorId: x.vendorId, vendorName: vendors.find((v) => v.id === x.vendorId)?.name ?? '—', sessionRate: x.sessionRate })),
+    facilitators: facilitators.map((x) => ({ vendorId: x.vendorId, vendorName: vendors.find((v) => v.id === x.vendorId)?.name ?? '—', sessionRate: x.sessionRate, paymentMethod: x.paymentMethod })),
   };
 }
 
@@ -385,7 +395,7 @@ export async function setFacilitators(workshopId: number, input: z.infer<typeof 
   if ((await prisma.vendor.count({ where: { id: { in: ids } } })) !== ids.length) throw fieldError('facilitators', 'ספק לא נמצא');
   await prisma.$transaction([
     prisma.workshopFacilitator.deleteMany({ where: { workshopId } }),
-    ...input.facilitators.map((x) => prisma.workshopFacilitator.create({ data: { workshopId, vendorId: x.vendorId, sessionRate: x.sessionRate ?? null } })),
+    ...input.facilitators.map((x) => prisma.workshopFacilitator.create({ data: { workshopId, vendorId: x.vendorId, sessionRate: x.sessionRate ?? null, paymentMethod: x.paymentMethod ?? null } })),
   ]);
   return workshopFinance(workshopId);
 }

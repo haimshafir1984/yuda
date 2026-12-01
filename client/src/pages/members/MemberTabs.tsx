@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { todayStr } from '../../lib/format';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import {
   Badge, Button, Card, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Select, Spinner, Textarea,
 } from '../../components/ui';
 import { api } from '../../lib/api';
-import { attendanceLabel, copayPaymentLabel, fmtDate, fmtDateRange, fmtDateTime, fmtMoney, kindLabel,  requestStatusLabel, requestStatusTone, requestTypeLabel, statusLabel, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
+import { activityTypeLabel, attendanceLabel, copayPaymentLabel, fmtDate, fmtDateRange, fmtDateTime, fmtMoney, kindLabel,  requestStatusLabel, requestStatusTone, requestTypeLabel, statusLabel, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import { MediationSection } from './MemberStatusTabs';
 import CareSection from './CareSection';
 import type { ActivityRow, ExceptionRow, Member, MemberCopayRow, MemberNote, MemberSessionAttendance, Restriction, ServiceRequest, SocialProcess, Treatment, TreatmentExceptionRow, Workshop } from '../../lib/types';
@@ -26,6 +26,7 @@ const workshopTone = (s: string) => (s === 'ONGOING' ? 'green' : s === 'PUBLISHE
 export function ActivityTab({ memberId }: { memberId: number }) {
   const nav = useNavigate();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['value']>('all');
+  const [viewing, setViewing] = useState<ActivityRow | null>(null);
   const [sort, setSort] = useState<{ sort: string; order: 'asc' | 'desc' }>({ sort: 'date', order: 'desc' });
   const activity = useQuery({ queryKey: ['member-activity', memberId], queryFn: () => api.get<ActivityRow[]>(`/members/${memberId}/activity`) });
   const detail = useQuery({ queryKey: ['member-session-attendance', memberId], queryFn: () => api.get<MemberSessionAttendance[]>(`/members/${memberId}/session-attendance`) });
@@ -38,17 +39,18 @@ export function ActivityTab({ memberId }: { memberId: number }) {
     .sort((a, b) => {
       switch (sort.sort) {
         case 'name': return a.workshopName.localeCompare(b.workshopName, 'he') * dir;
-        case 'kind': return (a.kind.localeCompare(b.kind) || a.workshopName.localeCompare(b.workshopName, 'he')) * dir;
+        case 'kind': return (a.activityType.localeCompare(b.activityType) || a.kind.localeCompare(b.kind) || a.workshopName.localeCompare(b.workshopName, 'he')) * dir;
         case 'status': return a.workshopStatus.localeCompare(b.workshopStatus) * dir;
         default: return (a.startDate ?? '').localeCompare(b.startDate ?? '') * dir;
       }
     });
   const onSort = (key: string) => setSort((p) => (p.sort === key ? { sort: key, order: p.order === 'asc' ? 'desc' : 'asc' } : { sort: key, order: 'asc' }));
-  const open = (r: ActivityRow) => nav(`/workshops/${r.workshopId}`);
+  // לפי האפיון, לחיצה על אירוע מציגה את הפרטים שלו שקשורים לחבר. משם אפשר לעבור לכרטיס הפעילות
+  const open = (r: ActivityRow) => (r.details ? setViewing(r) : nav(`/workshops/${r.workshopId}`));
 
   const columns: Column<ActivityRow>[] = [
     { key: 'name', header: 'שם הסדנה', sortKey: 'name', cell: (r) => <span className="font-medium">{r.workshopName}</span> },
-    { key: 'kind', header: 'סוג', sortKey: 'kind', cell: (r) => kindLabel[r.kind] },
+    { key: 'kind', header: 'סוג', sortKey: 'kind', cell: (r) => `${kindLabel[r.kind]} · ${activityTypeLabel[r.activityType] ?? r.activityType}` },
     { key: 'date', header: 'תאריך', sortKey: 'date', cell: (r) => fmtDateRange(r.startDate, r.endDate) },
     { key: 'ws', header: 'סטטוס הסדנה', sortKey: 'status', cell: (r) => <Badge tone={workshopTone(r.workshopStatus)}>{statusLabel[r.workshopStatus]}</Badge> },
     {
@@ -60,7 +62,7 @@ export function ActivityTab({ memberId }: { memberId: number }) {
       key: 'att',
       header: 'נוכחות',
       cell: (r) =>
-        r.registrationStatus === 'CANCELLED' || r.attendance.totalSessions === 0 ? (
+        (r.registrationStatus === 'CANCELLED' && !r.attendance.present && !r.attendance.absent) || r.attendance.totalSessions === 0 ? (
           '—'
         ) : (
           <span>
@@ -73,8 +75,8 @@ export function ActivityTab({ memberId }: { memberId: number }) {
       key: 'open',
       header: 'פעולה',
       cell: (r) => (
-        <Button size="sm" onClick={(e) => { e.stopPropagation(); open(r); }} aria-label={`פתיחת הסדנה ${r.workshopName}`}>
-          פתח סדנה
+        <Button size="sm" onClick={(e) => { e.stopPropagation(); open(r); }} aria-label={`פרטים על ${r.workshopName}`}>
+          {r.details ? 'פרטים' : 'פתח סדנה'}
         </Button>
       ),
     },
@@ -123,6 +125,28 @@ export function ActivityTab({ memberId }: { memberId: number }) {
           empty={<EmptyState title="אין פעילות להצגה" text={filter === 'all' ? 'החבר טרם נרשם לסדנאות או לאירועים. ניתן לרשום אותו מכרטיס הסדנה.' : 'אין רשומות התואמות לסינון.'} />}
         />
       </Card>
+      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)} title={viewing?.workshopName ?? ''} wide
+        footer={<><Button variant="primary" onClick={() => viewing && nav(`/workshops/${viewing.workshopId}`)}>לכרטיס הפעילות</Button><Button onClick={() => setViewing(null)}>סגירה</Button></>}>
+        {viewing?.details && (
+          <div className="space-y-3 text-sm">
+            <p>
+              נרשם {fmtDateTime(viewing.registeredAt)} ({viewing.details.source === 'PUBLIC' ? 'דרך האתר' : 'בידי הצוות'}).
+              {viewing.registrationStatus === 'CANCELLED' && ` בוטל ${fmtDate(viewing.cancelledAt)}${viewing.details.cancelReason ? `: ${viewing.details.cancelReason}` : ''}.`}
+            </p>
+            <div>
+              <h3 className="font-semibold">מפגשים</h3>
+              {!viewing.details.sessions.length && <p className="text-slate-500">מועד טרם נקבע.</p>}
+              <ul>{viewing.details.sessions.map((s) => <li key={s.date}>{fmtDate(s.date)}: {attendanceLabel[s.attendance]}{s.confirmed ? ' · אישר/ה השתתפות' : ''}</li>)}</ul>
+            </div>
+            {viewing.details.answers.length > 0 && (
+              <div>
+                <h3 className="font-semibold">תשובות בהרשמה</h3>
+                <dl>{viewing.details.answers.map((a, i) => <div key={i} className="py-1"><dt className="text-xs text-slate-500">{a.question}</dt><dd>{a.answer ?? '—'}</dd></div>)}</dl>
+              </div>
+            )}
+          </div>
+        )}
+      </Dialog>
       {detailRows.length > 0 && (
         <Card>
           <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">פירוט נוכחות לפי מפגש</h2>
@@ -273,17 +297,23 @@ type AnyException = {
 };
 
 const exceptionLabel: Record<AnyException['type'], { text: string; tone: 'amber' | 'red' | 'gray' }> = {
-  CANCELLATION: { text: 'ביטול הרשמה', tone: 'amber' },
+  CANCELLATION: { text: 'ביטול השתתפות (בידי החבר)', tone: 'amber' },
   ABSENCE: { text: 'אי-הגעה', tone: 'red' },
   TREATMENT_LATE_PAYMENT: { text: 'שפ״ח: איחור בתשלום', tone: 'amber' },
   TREATMENT_VIOLATION: { text: 'שפ״ח: השהיה בעקבות הפרה', tone: 'red' },
   TREATMENT_MANUAL: { text: 'שפ״ח: חריגה ידנית', tone: 'gray' },
+  MANUAL: { text: 'חריגה ידנית', tone: 'gray' },
 };
 
 export function ExceptionsTab({ memberId }: { memberId: number }) {
   const nav = useNavigate();
   const q = useQuery({ queryKey: ['member-exceptions', memberId], queryFn: () => api.get<ExceptionRow[]>(`/members/${memberId}/exceptions`) });
   const canT = useCan('treatments', 1);
+  const canAdd = useCan('members');
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState('');
+  const [date, setDate] = useState(todayStr());
+  const add = useAction(() => api.post(`/members/${memberId}/manual-exceptions`, { text, date }), { success: 'החריגה נוספה', onSuccess: () => { setAdding(false); setText(''); } });
   const tq = useQuery({ queryKey: ['member-treatment-exceptions', memberId], queryFn: () => api.get<TreatmentExceptionRow[]>(`/members/${memberId}/treatment-exceptions`), enabled: canT });
   if (q.isLoading || tq.isLoading) return <Spinner />;
   if (q.error || tq.error) return <ErrorBlock error={q.error ?? tq.error} onRetry={() => { void q.refetch(); void tq.refetch(); }} />;
@@ -304,14 +334,23 @@ export function ExceptionsTab({ memberId }: { memberId: number }) {
   return (
     <Card>
       <div className="flex flex-wrap gap-2 border-b border-slate-200 p-3" aria-label="ספירת חריגות">
-        <Badge tone="amber">ביטולי הרשמה: {count(['CANCELLATION'])}</Badge>
+        <Badge tone="amber">ביטולים של החבר: {count(['CANCELLATION'])}</Badge>
         <Badge tone="red">אי-הגעות: {count(['ABSENCE'])}</Badge>
         <Badge tone="gray">חריגות שפ״ח: {count(['TREATMENT_LATE_PAYMENT', 'TREATMENT_VIOLATION', 'TREATMENT_MANUAL'])}</Badge>
+        <Badge tone="gray">ידניות: {count(['MANUAL'])}</Badge>
+        <Button size="sm" className="ms-auto" disabled={!canAdd} onClick={() => { setDate(todayStr()); setAdding(true); }}><Plus className="size-4" aria-hidden /> הוסף חריגה</Button>
       </div>
       <InlineAlert tone="blue">
-        <span className="block">החריגות נגזרות מביטולי הרשמה ומהיעדרויות שסומנו בפועל במפגשים, ומחריגות שנרשמו בתהליכי שפ״ח. אי-הגעה נרשמת רק כשסומן "לא הגיע".</span>
+        <span className="block">החריגות נגזרות מביטולים שהחבר עשה בעצמו (מקישור התזכורת או מדף "האירועים שלי"), מהיעדרויות שסומנו בפועל במפגשים, ומחריגות שנרשמו בתהליכי שפ״ח. אי-הגעה נרשמת רק כשסומן "לא הגיע".</span>
       </InlineAlert>
-      <DataTable caption="חריגות" columns={columns} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title="אין חריגות" text="לא נרשמו ביטולים, היעדרויות או חריגות שפ״ח." />} />
+      <DataTable caption="חריגות" columns={columns} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title="אין חריגות" text="לא נרשמו ביטולים, היעדרויות או חריגות אחרות." />} />
+      <Dialog open={adding} onOpenChange={(o) => !o && !add.isPending && setAdding(false)} title="חריגה ידנית"
+        footer={<><Button variant="primary" loading={add.isPending} disabled={!text.trim()} onClick={() => add.mutate(undefined)}>שמירה</Button><Button onClick={() => setAdding(false)}>ביטול</Button></>}>
+        <div className="space-y-3">
+          <Field label="תאריך"><input type="date" className="rounded-md border border-slate-300 px-3 py-2 text-sm" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="תיאור החריגה" required><Textarea className="min-h-24" value={text} onChange={(e) => setText(e.target.value)} /></Field>
+        </div>
+      </Dialog>
     </Card>
   );
 }
@@ -327,6 +366,11 @@ export function SocialServicesTab({ member }: { member: Member }) {
   const sw = useQuery({ queryKey: ['member-social-work', member.id], queryFn: () => api.get<SocialProcess[]>(`/members/${member.id}/social-work`), enabled: canS });
   const rq = useQuery({ queryKey: ['member-service-requests', member.id], queryFn: () => api.get<ServiceRequest[]>(`/members/${member.id}/service-requests`), enabled: canR });
   const notes = useQuery({ queryKey: ['member-notes', member.id], queryFn: () => api.get<MemberNote[]>(`/members/${member.id}/notes`), enabled: canS });
+  const intakes = useQuery({
+    queryKey: ['member-intakes', member.id],
+    queryFn: () => api.get<{ meta: { statuses?: Record<string, string> }; items: { id: number; date: string; socialWorker: string; status: string }[] }>(`/treatment-intakes?memberId=${member.id}`),
+    enabled: canT,
+  });
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [noteError, setNoteError] = useState('');
@@ -383,6 +427,17 @@ export function SocialServicesTab({ member }: { member: Member }) {
         </Button>}>
         <DataTable caption="תהליכי שפ״ח של החבר" columns={tCols} rows={q.data ?? []} rowKey={(t) => t.id} onRowClick={openT} empty={<EmptyState title="אין תהליכי שפ״ח" text="לחבר לא נפתח תהליך ליווי טיפול פסיכולוגי." />} />
       </Section>
+      <Section hidden={!canT || !intakes.data?.items.length} title="אינטייק לשפ״ח" button={null}>
+        <ul className="divide-y divide-slate-100 text-sm">
+          {intakes.data?.items.map((i) => (
+            <li key={i.id} className="flex flex-wrap items-center gap-2 p-3">
+              <Link className="font-medium text-teal-700 hover:underline" to={`/treatments/intakes/${i.id}`}>אינטייק מ-{fmtDate(i.date)}</Link>
+              <span>עו״סית: {i.socialWorker}</span>
+              <Badge>{intakes.data!.meta.statuses?.[i.status] ?? i.status}</Badge>
+            </li>
+          ))}
+        </ul>
+      </Section>
       {canS && <CareSection member={member} archived={sw.data ?? []} />}
       <Section hidden={!canR} title="פניות ובקשות סיוע" button={<Button variant="primary" size="sm" onClick={() => nav(`/requests/new?memberId=${member.id}`)}><Plus className="size-4" aria-hidden /> פנייה חדשה</Button>}>
         <DataTable caption="פניות ובקשות סיוע של החבר" columns={rCols} rows={rq.data ?? []} rowKey={(r) => r.id} onRowClick={openR} empty={<EmptyState title="אין פניות" />} />
@@ -402,8 +457,38 @@ export function SocialServicesTab({ member }: { member: Member }) {
   );
 }
 
-/** כרטסת: אזור בסיסי של השתתפות עצמית בשפ״ח, נגזר מדיווחים מאושרים */
+/** "כספים שקיבל": מלגות סיוע מאזור ההוצאות. מוצג רק למי שרואה כספים */
+function ReceivedSection({ memberId }: { memberId: number }) {
+  const can = useCan('finance', 1);
+  const q = useQuery({ queryKey: ['member-received', memberId], queryFn: () => api.get<{ id: number; month: string; kind: string; amount: number | null; paidDate: string | null; dueDate: string }[]>(`/finance/members/${memberId}/received`), enabled: can });
+  if (!can) return null;
+  return (
+    <Card>
+      <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">כספים שקיבל: מלגות סיוע</h2>
+      {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
+        <DataTable caption="כספים שקיבל" rows={q.data ?? []} rowKey={(r) => r.id} empty={<EmptyState title="אין מלגות סיוע" />} columns={[
+          { key: 'm', header: 'חודש', cell: (r) => r.month },
+          { key: 'k', header: 'סוג', cell: (r) => r.kind },
+          { key: 'a', header: 'סכום', cell: (r) => (r.amount === null ? '—' : fmtMoney(r.amount)) },
+          { key: 'p', header: 'מצב', cell: (r) => (r.paidDate ? `שולם ${fmtDate(r.paidDate)}` : `מתוכנן ל-${fmtDate(r.dueDate)}`) },
+        ]} />
+      )}
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">מלגות סטודנטים וצא ולמד יוצגו כשייבנו אזורי התכניות.</p>
+    </Card>
+  );
+}
+
 export function LedgerTab({ memberId }: { memberId: number }) {
+  return (
+    <div className="space-y-4">
+      <CopaySection memberId={memberId} />
+      <ReceivedSection memberId={memberId} />
+    </div>
+  );
+}
+
+/** כספים ששילם: השתתפות עצמית בשפ״ח, נגזרת מדיווחים מאושרים */
+function CopaySection({ memberId }: { memberId: number }) {
   const nav = useNavigate();
   const canT = useCan('treatments', 1);
   const q = useQuery({ queryKey: ['member-treatment-copay', memberId], queryFn: () => api.get<MemberCopayRow[]>(`/members/${memberId}/treatment-copay`), enabled: canT });
@@ -427,7 +512,7 @@ export function LedgerTab({ memberId }: { memberId: number }) {
         <Badge tone={pending > 0 ? 'amber' : 'green'}>יתרה שטרם שולמה: {fmtMoney(pending)}</Badge>
       </div>
       <DataTable caption="השתתפות עצמית בשפ״ח" columns={columns} rows={rows} rowKey={(r) => r.reportId} empty={<EmptyState title="אין נתוני השתתפות עצמית" text="הנתונים נגזרים מדיווחים חודשיים מאושרים בתהליכי שפ״ח." />} />
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">כרטסת מלאה (מלגות, תשלומים וחישובים נוספים) בפיתוח עתידי. הסכומים כאן לצורכי מעקב בלבד, ללא סליקה.</p>
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">תשלומים על סדנאות ואירועים יוצגו כשתחובר סליקה. הסכומים כאן לצורכי מעקב בלבד.</p>
     </Card>
   );
 }

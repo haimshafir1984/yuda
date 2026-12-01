@@ -15,7 +15,7 @@ export default function WorkshopCreate() {
 
   const [v, setV] = useState({
     name: '', subtitle: '', description: '', facilitator: '', format: 'SINGLE', startDate: '', startTime: '', endTime: '',
-    sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isHoliday: false, isAnniversary: false, nationalInsurance: false,
+    sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isHoliday: false, isAnniversary: false, nationalInsurance: false, isInternal: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
@@ -59,6 +59,7 @@ export default function WorkshopCreate() {
       registrationMode: kind === 'EVENT' ? v.registrationMode : 'REQUIRED',
       activityType: v.activityType, fixedType: v.fixedType, seriesName: v.seriesName, socialType: v.activityType === 'SOCIAL' ? v.socialType : null, isHoliday: v.isHoliday, isAnniversary: v.isAnniversary,
       nationalInsurance: v.nationalInsurance,
+      isInternal: v.isInternal,
     });
   };
 
@@ -129,6 +130,7 @@ export default function WorkshopCreate() {
           </div>
           <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
           <Checkbox label={`ה${label} משויך לביטוח לאומי`} checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
+          <div><Checkbox label="אירוע פנימי: לא מתפרסם באתר (למשל חמישי בחצר)" checked={v.isInternal} onChange={(c) => set('isInternal', c)} /></div>
           <div className="flex gap-2">
             <Button type="submit" variant="primary" loading={create.isPending}>שמירה ומעבר לכרטיס</Button>
             <Button onClick={() => nav('/workshops')} disabled={create.isPending}>ביטול</Button>

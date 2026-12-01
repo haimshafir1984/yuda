@@ -39,7 +39,7 @@ membersRouter.post(
 
 membersRouter.get('/:id', asyncHandler(async (req, res) => {
   const m = await members.getMember(idParam(req));
-  res.json(limited() ? nameAndPhone(m) : m);
+  res.json(limited() ? nameAndPhone(m) : { ...m, nationalInsuranceSince: m.nationalInsurance ? await members.nationalInsuranceSince(m.id) : null });
 }));
 
 membersRouter.put(

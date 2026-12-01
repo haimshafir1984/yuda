@@ -5,10 +5,10 @@ import { ApiError } from '../lib/api';
 export interface FileInfo { id: number; category: string; name: string; size: number; createdAt: string; uploadedBy: string | null }
 
 /** העלאת קובץ: גוף הבקשה הוא הקובץ עצמו. path הוא נתיב ה-API בלי /api */
-export async function uploadFile<T>(path: string, file: File): Promise<T> {
+export async function uploadFile<T>(path: string, file: File, headers: Record<string, string> = {}): Promise<T> {
   if (file.size > 10 * 1024 * 1024) throw new ApiError(413, 'FILE_TOO_LARGE', 'הקובץ גדול מ-10MB');
   const url = `/api${path}${path.includes('?') ? '&' : '?'}name=${encodeURIComponent(file.name)}`;
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', ...headers }, body: file });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'ERROR', data?.error?.message ?? 'ההעלאה נכשלה');
   return data as T;

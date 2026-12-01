@@ -5,6 +5,8 @@ import { normalizePhone } from '../lib/phone';
 import { FAMILY_CHOICES, FamilyChoice } from './familyService';
 import { AnswerInput, assertCanRegister, registerMember } from './registrationService';
 import { joinWaitlist, waitlistOpen } from './waitlistService';
+import { uploadAnswerFile } from './registrationFiles';
+import { assertNotRestricted } from './registrationService';
 import { workshopSettings } from './workshopSettings';
 
 /**
@@ -32,7 +34,7 @@ export async function getPublicWorkshop(id: number) {
       questions: { orderBy: { sortOrder: 'asc' }, include: { options: { orderBy: { sortOrder: 'asc' } } } },
     },
   });
-  if (!w) throw notFound('הסדנה');
+  if (!w || w.isInternal) throw notFound('הסדנה');
   const open = w.registrationOpen && (w.status === 'PUBLISHED' || w.status === 'ONGOING');
   let closedReason: string | null = null;
   const settings = await workshopSettings();
@@ -54,6 +56,8 @@ export async function getPublicWorkshop(id: number) {
     startTime: w.startTime,
     endTime: w.endTime,
     sessionCount: w.sessions.length,
+    // להוספה ליומן אחרי ההרשמה
+    sessions: w.sessions.map((s) => ({ date: toDateOnly(s.date)!, startTime: s.startTime ?? w.startTime, endTime: s.endTime ?? w.endTime })),
     isPaid: w.isPaid,
     price: w.price,
     priceType: w.priceType,
@@ -132,6 +136,19 @@ export async function publicRegister(workshopId: number, phone: string, answers:
   const settings = await workshopSettings();
   if (w?.hasAcceptance) return { ok: true, message: w.acceptanceMessage ?? settings.acceptanceMessage };
   return { ok: true, message: w?.completionMessage ?? settings.completionMessage };
+}
+
+/** העלאת קובץ בטופס הציבורי: רק למי שבאמת יכול להירשם (או להצטרף להמתנה) */
+export async function publicUploadAnswer(workshopId: number, phone: string, data: unknown, name: string) {
+  const memberId = await findMemberByPhone(phone);
+  try {
+    const w = await prisma.workshop.findUnique({ where: { id: workshopId } });
+    if (w && waitlistOpen(w)) await assertNotRestricted(prisma, memberId, w);
+    else await prisma.$transaction((tx) => assertCanRegister(tx, memberId, workshopId, null, { source: 'PUBLIC' }));
+  } catch (e) {
+    await sanitize(e);
+  }
+  return uploadAnswerFile(workshopId, memberId, data, name, null);
 }
 
 export async function publicJoinWaitlist(workshopId: number, phone: string, answers: AnswerInput[]) {

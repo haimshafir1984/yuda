@@ -80,7 +80,7 @@ export default function SessionPage() {
       />
       <ReadOnlyBanner />
       <Card>
-        <p className="border-b border-slate-200 p-3 text-sm text-slate-600">יש לסמן נוכחות לפני שליחת השאלון, כדי לא לשלוח למי שנרשם ולא הגיע. אחרי הראיון מסמנים החלטה לכל נרשם.</p>
+        <p className="border-b border-slate-200 p-3 text-sm text-slate-600">יש לסמן נוכחות לפני שליחת השאלון, כדי לא לשלוח למי שנרשם ולא הגיע. מיום הראיון, "לא הגיע" מעביר את המועמד ל"באוויר" (ו"הגיע" מחזיר אותו). אחרי הראיון מסמנים החלטה לכל נרשם.</p>
         <DataTable caption="נרשמים לראיון" columns={cols} rows={s.signupsList} rowKey={(r) => r.id} empty={<EmptyState title="אין נרשמים עדיין" text="מועמדים משתבצים דרך הקישור שבהזמנה." />} />
       </Card>
 

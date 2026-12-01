@@ -41,6 +41,7 @@ r.post('/finance/expenses/:id/unpay', asyncHandler(async (rq, res) => res.json(a
 r.post('/finance/expenses/:id/cancel', asyncHandler(async (rq, res) => res.json(await expenses.cancelExpense(idParam(rq), expenses.cancelSchema.parse(rq.body).reason))));
 r.post('/finance/expenses/:id/reviewed', asyncHandler(async (rq, res) => res.json(await expenses.markReviewed(idParam(rq)))));
 r.post('/finance/expenses/:id/files', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await expenses.addInvoice(idParam(rq), rq.body, fileName(rq.query.name)))));
+r.get('/finance/members/:id/received', asyncHandler(async (rq, res) => res.json(await expenses.memberReceived(idParam(rq)))));
 r.get('/finance/files/:id/download', asyncHandler(async (rq, res) => download(res, await expenses.readFinanceFile(idParam(rq)))));
 
 r.get('/finance/vendors/:id/expenses', asyncHandler(async (rq, res) => res.json(await expenses.vendorLedger(idParam(rq)))));

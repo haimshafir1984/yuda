@@ -6,6 +6,8 @@ import { useParams } from 'react-router-dom';
 import QuestionInput, { AnswerValue, isMissing, toAnswerInput } from '../components/QuestionInput';
 import { Badge, Button, Card, ErrorBlock, Field, InlineAlert, Input, Spinner } from '../components/ui';
 import { api, ApiError } from '../lib/api';
+import { uploadFile } from '../components/FileUpload';
+import { buildIcs, downloadIcs } from '../lib/calendar';
 import { fmtDateRange, fmtMoney, fmtTimeRange, kindLabel, priceTypeLabel } from '../lib/format';
 import type { PublicWorkshop } from '../lib/types';
 
@@ -63,6 +65,12 @@ export default function PublicRegister() {
     },
   });
 
+  const upload = (file: File) => uploadFile<{ id: number; name: string }>(`/public/workshops/${id}/answer-files`, file, { 'x-phone': phone });
+  const addToCalendar = () => {
+    const data = w.data!;
+    downloadIcs('activity.ics', buildIcs(data.id, data.name, 'לביטול השתתפות: הקישור נמצא בהודעת אישור ההרשמה ובתזכורות.', data.sessions));
+  };
+
   const onPhone = () => {
     if (phone.replace(/\D/g, '').length < 9) return setPhoneError('יש להזין מספר טלפון תקין');
     setPhoneError('');
@@ -110,6 +118,7 @@ export default function PublicRegister() {
                 <CheckCircle2 className="size-10 text-emerald-600" aria-hidden />
                 <p className="text-lg font-semibold text-slate-900">{waiting ? 'רשימת המתנה' : w.data.familyChoices || (doneMessage ?? '').includes('אישור') ? 'ההרשמה התקבלה' : 'ההרשמה התקבלה בהצלחה'}</p>
                 <p className="text-sm text-slate-600">{doneMessage ?? 'ההרשמה נקלטה במערכת ה-CRM (הדגמת POC בלבד).'}</p>
+                {!waiting && w.data.sessions.length > 0 && <Button onClick={addToCalendar}>הוספה ליומן</Button>}
               </div>
             ) : w.data.registrationMode === 'NOT_NEEDED' ? (
               <InlineAlert tone="blue">אין צורך בהרשמה מראש לפעילות זו.</InlineAlert>
@@ -122,7 +131,7 @@ export default function PublicRegister() {
                   <>
                     <Field label="מספר טלפון של חבר/ה"><Input ltr type="tel" autoFocus value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" /></Field>
                     {w.data.questions.map((q) => (
-                      <QuestionInput key={q.id} q={q} value={answers[q.id]} error={qErrors[q.id]} onChange={(v) => { setAnswers({ ...answers, [q.id]: v }); setQErrors({ ...qErrors, [q.id]: '' }); }} />
+                      <QuestionInput key={q.id} upload={upload} q={q} value={answers[q.id]} error={qErrors[q.id]} onChange={(v) => { setAnswers({ ...answers, [q.id]: v }); setQErrors({ ...qErrors, [q.id]: '' }); }} />
                     ))}
                     {error && <InlineAlert tone="red">{error}</InlineAlert>}
                     <Button variant="primary" className="w-full" disabled={phone.replace(/\D/g, '').length < 9} loading={joinWaitlist.isPending} onClick={() => joinWaitlist.mutate()}>הוספה לרשימת ההמתנה</Button>
@@ -155,7 +164,7 @@ export default function PublicRegister() {
                   </fieldset>
                 )}
                 {w.data.questions.map((q) => (
-                  <QuestionInput key={q.id} q={q} value={answers[q.id]} error={qErrors[q.id]} onChange={(v) => { setAnswers({ ...answers, [q.id]: v }); setQErrors({ ...qErrors, [q.id]: '' }); }} />
+                  <QuestionInput key={q.id} upload={upload} q={q} value={answers[q.id]} error={qErrors[q.id]} onChange={(v) => { setAnswers({ ...answers, [q.id]: v }); setQErrors({ ...qErrors, [q.id]: '' }); }} />
                 ))}
                 <div className="flex gap-2">
                   <Button variant="primary" loading={submit.isPending} onClick={onConfirm}>אישור הרשמה</Button>

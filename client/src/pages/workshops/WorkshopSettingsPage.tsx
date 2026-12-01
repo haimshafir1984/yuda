@@ -26,7 +26,7 @@ function Form({ data }: { data: Data }) {
       <Card className="max-w-3xl space-y-4 p-4">
         {Object.entries(data.labels).map(([k, label]) => (
           <Field key={k} label={label}>
-            {k === 'reminderTime'
+            {k === 'reminderTime' || k === 'dayBeforeReminderTime'
               ? <Input type="time" className="!w-36" disabled={!manage} value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value || data.defaults[k] })} />
               : <Textarea className="!min-h-16" disabled={!manage} value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />}
           </Field>

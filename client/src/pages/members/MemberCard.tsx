@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import MemberFamilyTab from '../family/MemberFamilyTab';
-import { Badge, Button, Card, ErrorBlock, FutureNotice, Ltr, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
+import { Badge, Button, Card, ErrorBlock, Ltr, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api } from '../../lib/api';
 import { channelLabel, fmtDate, fmtTenure, genderLabel, isRemoved, maritalLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
 import type { Member } from '../../lib/types';
@@ -85,7 +85,7 @@ export default function MemberCard() {
     { value: 'personal', label: 'פרטים אישיים' },
     { value: 'intake', label: 'פרטי קבלה' },
     { value: 'activity', label: 'פעילות קבוצתית' },
-    ...(m.nationalInsurance ? [{ value: 'ni', label: 'ביטוח לאומי', future: true }] : []),
+    ...(m.nationalInsurance ? [{ value: 'ni', label: 'ביטוח לאומי' }] : []),
     { value: 'social', label: 'שירותים סוציאליים' },
     ...(canFamily ? [{ value: 'family', label: 'קשר משפחתי' }] : []),
     { value: 'ledger', label: 'כרטסת' },
@@ -139,13 +139,16 @@ export default function MemberCard() {
           <PersonalTab member={m} editing={editing} setEditing={setEditing} />
         </TabsContent>
         <TabsContent value="intake">
-          <IntakeInfoTab memberId={m.id} />
+          <IntakeInfoTab memberId={m.id} joinDate={m.joinDate} />
         </TabsContent>
         <TabsContent value="activity">
           <ActivityTab memberId={m.id} />
         </TabsContent>
         <TabsContent value="ni">
-          <FutureNotice title="ביטוח לאומי" text="מודול זה יפותח בשלב הבא" />
+          <Card className="space-y-2 p-5">
+            <dl><Detail label="תאריך הצטרפות לתכנית">{m.nationalInsuranceSince ? fmtDate(m.nationalInsuranceSince) : 'לא נמצאה תכנית פעילה שממנה אפשר לגזור תאריך'}</Detail></dl>
+            <p className="text-xs text-slate-500">נגזר ממועד התנעת התכנית האישית. פרטים נוספים של הלשונית עוד לא הוגדרו באפיון.</p>
+          </Card>
         </TabsContent>
         <TabsContent value="social">
           <SocialServicesTab member={m} />

@@ -5,7 +5,7 @@ import { ReactNode, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, Card, Checkbox, ErrorBlock, Field, InlineAlert, Input, Select, Spinner, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { maritalLabel } from '../../lib/format';
+import { fmtDate, maritalLabel } from '../../lib/format';
 import {
   challengeLabel, communityOptions, degreeTypeLabel, educationLabel, howHeardOptions, jobPercentLabel, leavingTimeLabel, livesWithLabel, nowDoingLabel, serviceLabel, studyKindLabel, wantsLabel,
 } from '../../lib/intake';
@@ -214,7 +214,12 @@ export function QuestionnairePage() {
           <form noValidate onSubmit={(e) => { e.preventDefault(); if (!a.nowDoing) return setErrors({ nowDoing: 'יש לבחור מה את/ה עושה כיום' }); if (!send.isPending) send.mutate(); }} className="space-y-4">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">שאלון היכרות</h1>
-              <p className="mt-1 text-sm text-slate-600">{q.data.fullName}, תודה שהגעת. השאלון קצר, ואפשר לדלג על שאלות.</p>
+              <p className="mt-1 text-sm text-slate-600">תודה שהגעת. השאלון קצר, ואפשר לדלג על שאלות.</p>
+              {/* לפי האפיון: מוצגים בהתחלה, מלאים, ולא ניתנים לשינוי */}
+              <dl className="mt-3 grid grid-cols-2 gap-3 rounded-md bg-slate-50 p-3 text-sm">
+                <div><dt className="text-xs text-slate-500">שם</dt><dd>{q.data.fullName}</dd></div>
+                <div><dt className="text-xs text-slate-500">תאריך הגשת בקשת ההצטרפות</dt><dd>{fmtDate(q.data.submittedAt.slice(0, 10))}</dd></div>
+              </dl>
             </div>
             <Field label="מה את/ה עושה כיום?" required error={errors.nowDoing}><Select value={a.nowDoing} onChange={(e) => set('nowDoing', e.target.value)}><option value="">בחירה</option>{opts(nowDoingLabel)}</Select></Field>
             {working && (

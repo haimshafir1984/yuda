@@ -5,7 +5,7 @@ import { AppError } from '../errors';
 import { asyncHandler } from '../http';
 import { toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
-import { cancelRegistration } from '../services/registrationService';
+import { SELF_CANCEL, cancelRegistration } from '../services/registrationService';
 
 /**
  * דף החבר "האירועים והסדנאות שאני רשום אליהם" (ציבורי, בלי כניסת צוות).
@@ -52,6 +52,22 @@ meRouter.post(
   }),
 );
 
+// הפרטים הקיימים לא מוחזרים לדף: מי שיודע טלפון לא צריך לראות את המייל
+meRouter.post(
+  '/update',
+  asyncHandler(async (req, res) => {
+    const body = phoneSchema
+      .extend({ code: z.string(), email: z.string().trim().email('כתובת מייל לא תקינה').max(120).optional().or(z.literal('')), preferredChannel: z.enum(['SMS', 'EMAIL']).optional() })
+      .parse(req.body);
+    const m = await findMember(body.phone);
+    if (body.code !== DEMO_OTP) throw new AppError(403, 'BAD_CODE', 'קוד האימות שגוי');
+    if (!body.email && !body.preferredChannel) throw new AppError(400, 'VALIDATION', 'לא נבחר מה לעדכן');
+    if (body.preferredChannel === 'EMAIL' && !body.email && !m.email) throw new AppError(400, 'VALIDATION', 'כדי לקבל הודעות במייל יש להזין כתובת');
+    await prisma.member.update({ where: { id: m.id }, data: { ...(body.email ? { email: body.email } : {}), ...(body.preferredChannel ? { preferredChannel: body.preferredChannel } : {}) } });
+    res.json({ ok: true });
+  }),
+);
+
 meRouter.post(
   '/cancel',
   asyncHandler(async (req, res) => {
@@ -60,7 +76,7 @@ meRouter.post(
     if (body.code !== DEMO_OTP) throw new AppError(403, 'BAD_CODE', 'קוד האימות שגוי');
     const reg = await prisma.registration.findUnique({ where: { id: body.registrationId } });
     if (!reg || reg.memberId !== m.id || reg.status !== 'ACTIVE') throw new AppError(404, 'NOT_FOUND', 'ההרשמה לא נמצאה');
-    await cancelRegistration(reg.id, 'בוטל על ידי החבר דרך דף "האירועים שלי"');
+    await cancelRegistration(reg.id, SELF_CANCEL.myEvents);
     res.json({ events: await myEvents(m.id) });
   }),
 );

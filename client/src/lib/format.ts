@@ -15,12 +15,12 @@ export const fmtDateTime = (iso: string | null | undefined): string => {
 };
 
 export const fmtDateRange = (start: string | null, end: string | null): string => {
-  if (!start) return 'טרם נקבע';
+  if (!start) return 'מועד טרם נקבע';
   if (!end || end === start) return fmtDate(start);
   return `${fmtDate(start)} – ${fmtDate(end)}`;
 };
 
-export const fmtTimeRange = (s: string | null, e: string | null): string => (s && e ? `${s} – ${e}` : s ?? '—');
+export const fmtTimeRange = (s: string | null, e: string | null): string => (s && e ? `${s} – ${e}` : s ?? 'השעות טרם נקבעו');
 
 export const fmtMoney = (n: number | null | undefined): string =>
   n === null || n === undefined ? '—' : new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS', maximumFractionDigits: 2 }).format(n);
@@ -172,7 +172,7 @@ export const socialEventLabel: Record<string, string> = {
 // ======================= השלמות לפי מסמך הדרישות =======================
 export const registrationModeLabel = { REQUIRED: 'חייב להירשם', NOT_NEEDED: 'אין צורך להירשם', RECOMMENDED: 'לא חובה להירשם אבל מומלץ' } as const;
 export const priceTypeLabel = { FIXED: 'מחיר קבוע', MONTHLY: 'מחיר לחודש' } as const;
-export const questionTypeLabel = { TEXT: 'טקסט חופשי', SINGLE_CHOICE: 'בחירה יחידה (כפתורי רדיו)', MULTI_CHOICE: 'בחירה מרובה (צ\'קבוקס)' } as const;
+export const questionTypeLabel = { TEXT: 'טקסט חופשי', SINGLE_CHOICE: 'בחירה יחידה (כפתורי רדיו)', MULTI_CHOICE: 'בחירה מרובה (צ\'קבוקס)', FILE: 'העלאת קובץ' } as const;
 export const topicLabel: Record<string, string> = {
   WORK: 'עבודה', RESERVE_DUTY: 'מילואים', STUDIES: 'לימודים', FAMILY: 'משפחה', NATIONAL_INSURANCE: 'ביטוח לאומי', RELATIONSHIP: 'זוגיות',
   PERSONAL_SUPPORT: 'תמיכה וליווי אישי', BUILD_PLAN: 'בניית תוכנית אישית', ONGOING_FOLLOWUP: 'מעקב וליווי שוטף', SPOT_CONSULT: 'התייעצות נקודתית',

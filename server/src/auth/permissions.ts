@@ -104,7 +104,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/messages\/(send|send-options)$/, 'members'],
   [/^\/members\/\d+\/service-requests$/, 'requests'],
   // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
-  [/^\/members(\/reports\/inactive|\/\d+(\/(preferences|activity|session-attendance|exceptions|restrictions(\/\d+)?|status|removals(\/\d+\/return)?|staff-notes|intake))?)?$/, 'members'],
+  [/^\/members(\/reports\/inactive|\/\d+(\/(preferences|activity|session-attendance|exceptions|restrictions(\/\d+)?|status|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
   [/^\/(soon|proposals|workshop-settings)(\/|$)/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
@@ -135,6 +135,7 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'POST', re: /^\/therapists$/ },
   { method: 'PUT', re: /^\/therapists\/\d+$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/publish$/ },
+  { method: 'POST', re: /^\/workshops\/\d+\/unpublish$/ },
   { method: 'PUT', re: /^\/care-meta\/quota$/ },
   // ניהול משתמשים ויומן הגישה: גם צפייה דורשת ניהול
   { method: 'GET', re: /^\/(users|access-log)$/ },

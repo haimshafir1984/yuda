@@ -1,10 +1,12 @@
 import { Prisma, Member } from '@prisma/client';
 import { prisma } from '../db';
-import { currentActorName } from '../auth/context';
+import { currentActorName, currentUser } from '../auth/context';
+import { MATRIX } from '../auth/permissions';
 import { AppError, notFound } from '../errors';
 import { addDays, ageFromBirthYear, parseDateOnly, tenureFromJoinDate, toDateOnly, todayDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
 import { MemberInput } from '../validation';
+import { SELF_CANCEL } from './registrationService';
 
 export const MEMBER_STATUSES = ['ACTIVE', 'INACTIVE', 'REMOVED_TEMP', 'REMOVED_CONDITIONAL', 'REMOVED_PERMANENT'] as const;
 export const REMOVAL_KINDS = ['TEMPORARY', 'CONDITIONAL', 'PERMANENT'] as const;
@@ -195,12 +197,17 @@ type Category = 'future' | 'active' | 'history';
 
 export async function memberActivity(memberId: number) {
   await getMember(memberId);
+  // תשובות ההרשמה מוצגות רק למי שרואה את אזור הסדנאות
+  const user = currentUser();
+  const showDetails = !user || MATRIX[user.role].workshops > 0;
   const regs = await prisma.registration.findMany({
     where: { memberId },
     orderBy: { registeredAt: 'desc' },
     include: {
       workshop: { include: { sessions: { orderBy: [{ date: 'asc' }, { startTime: 'asc' }] } } },
       attendance: true,
+      answers: { include: { option: true, question: true } },
+      confirmations: true,
     },
   });
   const today = todayDateOnly();
@@ -232,6 +239,19 @@ export async function memberActivity(memberId: number) {
       cancelledAt: r.cancelledAt?.toISOString() ?? null,
       category,
       attendance: { present, absent, totalSessions: w.sessions.length },
+      activityType: w.activityType,
+      details: showDetails
+        ? {
+            source: r.source,
+            cancelReason: r.cancelReason,
+            answers: r.answers.map((a) => ({ question: a.question.text, answer: a.option?.label ?? a.textValue })),
+            sessions: w.sessions.map((s) => ({
+              date: toDateOnly(s.date)!,
+              attendance: r.attendance.find((a) => a.sessionId === s.id)?.status ?? 'UNMARKED',
+              confirmed: r.confirmations.some((c) => c.sessionId === s.id),
+            })),
+          }
+        : null,
     };
   });
 }
@@ -261,12 +281,13 @@ export async function memberSessionAttendance(memberId: number) {
   return rows.sort((a, b) => b.date.localeCompare(a.date) || a.workshopName.localeCompare(b.workshopName));
 }
 
-/** חריגות: ביטולי הרשמה והיעדרויות שסומנו בפועל (לא מיוצרות עבור מפגש שטרם נבדקה בו נוכחות) */
+/** חריגות: ביטולים שהחבר עשה בעצמו, והיעדרויות שסומנו בפועל (לא מיוצרות עבור מפגש שטרם נבדקה בו נוכחות) */
 export async function memberExceptions(memberId: number) {
   await getMember(memberId);
+  const manual = await prisma.memberManualException.findMany({ where: { memberId } });
   const [cancelled, absences] = await Promise.all([
     prisma.registration.findMany({
-      where: { memberId, status: 'CANCELLED' },
+      where: { memberId, status: 'CANCELLED', cancelReason: { in: Object.values(SELF_CANCEL) } },
       include: { workshop: true },
     }),
     prisma.attendance.findMany({
@@ -292,7 +313,22 @@ export async function memberExceptions(memberId: number) {
       details: null as string | null,
     })),
   ];
-  return rows.sort((a, b) => b.date.localeCompare(a.date));
+  return [
+    ...rows,
+    ...manual.map((x) => ({ id: `m${x.id}`, type: 'MANUAL' as const, workshopId: null, workshopName: 'חריגה ידנית', date: x.date.toISOString(), details: x.createdByName ? `${x.text} (${x.createdByName})` : x.text })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export async function addManualException(memberId: number, text: string, date: string | null | undefined) {
+  await getMember(memberId);
+  await prisma.memberManualException.create({ data: { memberId, text, date: parseDateOnly(date ?? todayDateOnly()), createdByName: currentActorName() } });
+  return memberExceptions(memberId);
+}
+
+/** תאריך ההצטרפות לתכנית ביטוח לאומי: מועד התנעת התכנית המסובסדת */
+export async function nationalInsuranceSince(memberId: number) {
+  const plan = await prisma.personalPlan.findFirst({ where: { memberId, subsidized: true, status: 'ACTIVE', startedAt: { not: null } }, orderBy: { startedAt: 'desc' } });
+  return plan ? toDateOnly(plan.startedAt) : null;
 }
 
 // ---------- הגבלות ----------

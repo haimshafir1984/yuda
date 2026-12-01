@@ -15,13 +15,14 @@ export const outcomeLabel: Record<string, string> = {
   REJECT_AFTER_CALL: 'דחייה אחרי שיחת בירור', INVITED_NOT_SIGNED: 'הוזמן לראיון קבוצתי אך לא השתבץ / הגיב', SIGNED_NOT_ATTENDED: 'השתבץ לראיון קבוצתי אך לא הגיע',
   REJECT_AFTER_GROUP: 'דחייה אחרי ראיון קבוצתי', PERSONAL_NOT_SCHEDULED: 'הוזמן לפגישה אישית אך לא קבע מועד', PERSONAL_NO_SHOW: 'קבע פגישה אישית אך לא הגיע אליה',
   REJECT_AFTER_PERSONAL: 'דחייה אחרי פגישה אישית', TEMP_REJECT: 'דחייה זמנית והמלצה לחזור בהמשך',
+  PREVIOUS_IN_PROCESS: 'הבקשה הקודמת עדיין בתהליך', PREVIOUS_ACCEPTED: 'התקבל בבקשה הקודמת',
 };
 export const rejectionReasonLabel: Record<string, string> = { AGE_YOUNG: 'צעיר/ה מדי', AGE_OLD: 'מבוגר/ת מדי', NOT_HAREDI: 'אינו מרקע חרדי', OTHER: 'אחר' };
 export const eventLabel: Record<string, string> = {
   SUBMITTED: 'התקבלה בקשה', AUTO_REJECTED_AGE: 'דחייה אוטומטית (גיל)', REJECTED: 'דחייה', CLARIFICATION_REQUESTED: 'נדרשת שיחת בירור', CALL: 'שיחת בירור',
   INVITED_GROUP: 'הזמנה לראיון קבוצתי', INVITATION_NOTE: 'הערת מועמד להזמנה', SIGNED_UP: 'השתבצות לראיון', NO_SHOW: 'לא הגיע', QUESTIONNAIRE_SENT: 'שאלון נשלח',
   QUESTIONNAIRE_FILLED: 'שאלון מולא', INVITED_PERSONAL: 'הזמנה לפגישה אישית', MEETING_SCHEDULED: 'נקבעה פגישה אישית', MEETING_HELD: 'פגישה אישית התקיימה',
-  NOT_NOW: 'כרגע לא מתאים', ACCEPTED: 'התקבל', AUTO_AIR: 'באוויר (אוטומטי)', AUTO_FADED: 'התנדף (אוטומטי)', ASSIGNED: 'שיוך לרכז',
+  ATTENDANCE_FIXED: 'תוקן סימון הנוכחות', NOT_NOW: 'כרגע לא מתאים', ACCEPTED: 'התקבל', AUTO_AIR: 'באוויר (אוטומטי)', AUTO_FADED: 'התנדף (אוטומטי)', ASSIGNED: 'שיוך לרכז',
 };
 export const howHeardOptions: Record<string, string> = { FRIEND: 'חבר/ה', SOCIAL: 'רשתות חברתיות', EVENT: 'אירוע או הרצאה', ORGANIZATION: 'גורם מפנה או ארגון', WEBSITE: 'חיפוש באינטרנט', OTHER: 'אחר' };
 export const communityOptions = ['ליטאי', 'חסידי', 'ספרדי / מזרחי', 'חב"ד', 'חרדי מודרני', 'אחר'];
@@ -98,6 +99,8 @@ export interface Candidate {
   daysSinceSubmitted?: number;
 }
 export interface CandidateFull extends Candidate {
+  /** חבר אחר עם אותו טלפון, שאינו מזוהה כאותו אדם */
+  sharedPhoneMember: { id: number; fullName: string } | null;
   previous: { id: number; submittedAt: string; status: string; outcomeCode: string | null } | null;
   events: { id: number; type: string; description: string; fromStatus: string | null; toStatus: string | null; performedBy: string | null; createdAt: string }[];
   invitations: { id: number; kind: 'GROUP' | 'PERSONAL'; sentAt: string; respondedAt: string | null; response: string | null; note: string | null; chosen: string | null; link: string; offered: string[] }[];
@@ -128,5 +131,6 @@ export interface IntakeSummary {
     undecidedSessions: { id: number; name: string; date: string; pending: number }[];
     futureSessions: number;
     needMoreSessions: boolean;
+    waitingForReply: { id: number; name: string; note: string }[];
   };
 }

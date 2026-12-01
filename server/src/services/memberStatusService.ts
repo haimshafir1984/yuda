@@ -4,6 +4,7 @@ import { seesSocial } from '../auth/permissions';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, toDateOnly, todayDateOnly } from '../lib/dates';
 import { REMOVAL_KINDS, getMember, memberDto } from './memberService';
+import { cancelForRemoval } from './registrationService';
 
 /** סטטוס חבר, הרחקות ודוח חברים לא פעילים (שלב א׳ של עדכון האפיון, נובמבר 2026) */
 
@@ -76,6 +77,7 @@ export async function addRemoval(memberId: number, input: RemovalInput) {
     await tx.member.update({ where: { id: memberId }, data: { status: STATUS_OF_KIND[input.kind] } });
     return created;
   });
+  await cancelForRemoval(memberId); // גם כשההרחקה נפתחת מתוך תלונה
   return removalDto(row);
 }
 

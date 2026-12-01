@@ -162,7 +162,7 @@ describe('הרשמה וסנכרון דו-כיווני', () => {
     await expect(prisma.registration.create({ data: { memberId: m.id, workshopId: w.id } })).rejects.toThrow();
   });
 
-  it('ביטול הרשמה: סטטוס בוטל ותאריך ביטול, מופיע בחריגות ולא ברשימת הפעילים', async () => {
+  it('ביטול הרשמה: סטטוס בוטל ותאריך ביטול, לא ברשימת הפעילים, וביטול של הצוות אינו חריגה', async () => {
     const m = await mkMember();
     const w = await mkWorkshop();
     const r = await register(w.id, m.id);
@@ -172,8 +172,7 @@ describe('הרשמה וסנכרון דו-כיווני', () => {
     expect(activity[0].registrationStatus).toBe('CANCELLED');
     expect(activity[0].cancelledAt).toBeTruthy();
     const ex = (await api().get(`/api/members/${m.id}/exceptions`)).body;
-    expect(ex).toHaveLength(1);
-    expect(ex[0].type).toBe('CANCELLATION');
+    expect(ex).toHaveLength(0); // לפי האפיון נספר רק ביטול שהחבר עשה בעצמו (ראו specFixes.test.ts)
     expect((await api().post(`/api/registrations/${r.body.id}/cancel`).send({})).status).toBe(409);
   });
 

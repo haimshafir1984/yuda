@@ -12,7 +12,7 @@ messagesRouter.get('/messages/templates', asyncHandler(async (_req, res) => res.
 messagesRouter.put(
   '/messages/templates/:id',
   asyncHandler(async (req, res) => {
-    const body = z.object({ subject: z.string().nullable().optional(), body: z.string().trim().min(1, 'נוסח ההודעה חובה').max(1000).optional(), active: z.boolean().optional() }).parse(req.body);
+    const body = z.object({ subject: z.string().nullable().optional(), preview: z.string().trim().max(200).nullable().optional(), body: z.string().trim().min(1, 'נוסח ההודעה חובה').max(1000).optional(), active: z.boolean().optional() }).parse(req.body);
     res.json(await updateTemplate(idParam(req), body));
   }),
 );

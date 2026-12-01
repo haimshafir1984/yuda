@@ -36,6 +36,7 @@ function Alerts({ a }: { a: IntakeSummary['alerts'] }) {
   if (a.unhandled.length) items.push({ key: 'u', text: `${a.unhandled.length} בקשות מועמדות לא טופלו יותר מ-10 ימים (הוותיקה: ${a.unhandled[0].name}, ${a.unhandled[0].days} ימים)` });
   for (const s of a.undecidedSessions) items.push({ key: `s${s.id}`, text: `בראיון ${s.name} (${fmtDate(s.date)}) נותרו ${s.pending} נרשמים בלי החלטה, שבוע אחרי הראיון`, onClick: () => nav(`/intake/sessions/${s.id}`) });
   if (a.needMoreSessions) items.push({ key: 'f', text: `יש ${a.futureSessions} ראיונות קבוצתיים עתידיים. נדרשים לפחות 2 כדי שההזמנות האוטומטיות יכללו שני מועדים` });
+  for (const w of a.waitingForReply) items.push({ key: `n${w.id}`, text: `${w.name} כתב/ה הערה במקום לבחור מועד, וממתין/ה לתשובה`, onClick: () => nav(`/intake/candidates/${w.id}`) });
   if (!items.length) return null;
   return (
     <InlineAlert tone="amber">

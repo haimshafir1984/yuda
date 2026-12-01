@@ -58,6 +58,7 @@ export async function resetDb() {
   await prisma.scheduledJob.deleteMany();
   await prisma.messageTemplate.deleteMany();
   await prisma.memberNote.deleteMany();
+  await prisma.memberManualException.deleteMany();
   await prisma.treatmentMeeting.deleteMany();
   await prisma.treatmentTask.deleteMany();
   await prisma.socialWorkProcessTreatment.deleteMany();

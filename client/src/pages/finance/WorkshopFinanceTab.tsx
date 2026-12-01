@@ -10,7 +10,8 @@ import { fmtMoney } from '../../lib/format';
 import { useFieldErrors } from './ExpenseDialogs';
 import { ExpenseLine, ExpenseTable, FinanceMeta } from './financeShared';
 
-interface Data { items: ExpenseLine[]; total: number; sessions: { id: number }[]; facilitators: { vendorId: number; vendorName: string; sessionRate: number | null }[] }
+interface Data { items: ExpenseLine[]; total: number; sessions: { id: number }[]; facilitators: { vendorId: number; vendorName: string; sessionRate: number | null; paymentMethod: string | null }[] }
+const METHOD: Record<string, string> = { PER_SESSION: 'תשלום פר מפגש', GLOBAL: 'תשלום גלובלי' };
 
 /** לשונית הכספים בכרטיס פעילות: ההוצאות, והמרצים מרשימת הספקים */
 export default function WorkshopFinanceTab({ workshopId }: { workshopId: number }) {
@@ -27,7 +28,7 @@ export default function WorkshopFinanceTab({ workshopId }: { workshopId: number 
       <Card className="space-y-2 p-4 text-sm">
         <h2 className="text-base font-semibold">מרצים ומנחים מרשימת הספקים</h2>
         {!q.data.facilitators.length && <p className="text-slate-500">לא נבחרו.</p>}
-        <ul>{q.data.facilitators.map((f) => <li key={f.vendorId}>{finance ? <Link className="text-teal-700 underline" to={`/vendors/${f.vendorId}`}>{f.vendorName}</Link> : f.vendorName}{f.sessionRate !== null ? ` · ${fmtMoney(f.sessionRate)} למפגש` : ''}</li>)}</ul>
+        <ul>{q.data.facilitators.map((f) => <li key={f.vendorId}>{finance ? <Link className="text-teal-700 underline" to={`/vendors/${f.vendorId}`}>{f.vendorName}</Link> : f.vendorName}{f.sessionRate !== null ? ` · ${fmtMoney(f.sessionRate)}${f.paymentMethod === 'GLOBAL' ? ' (גלובלי)' : ' למפגש'}` : ''}{f.paymentMethod ? ` · ${METHOD[f.paymentMethod]}` : ''}</li>)}</ul>
         {finance && <FacilitatorEditor key={JSON.stringify(q.data.facilitators)} workshopId={workshopId} current={q.data.facilitators} />}
       </Card>
       <Card>
@@ -44,25 +45,26 @@ export default function WorkshopFinanceTab({ workshopId }: { workshopId: number 
 function FacilitatorEditor({ workshopId, current }: { workshopId: number; current: Data['facilitators'] }) {
   const meta = useQuery({ queryKey: ['finance-meta'], queryFn: () => api.get<FinanceMeta>('/finance/meta') });
   const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState(current.map((f) => ({ vendorId: String(f.vendorId), sessionRate: f.sessionRate === null ? '' : String(f.sessionRate) })));
+  const [rows, setRows] = useState(current.map((f) => ({ vendorId: String(f.vendorId), sessionRate: f.sessionRate === null ? '' : String(f.sessionRate), paymentMethod: f.paymentMethod ?? '' })));
   const { errors, handlers } = useFieldErrors();
   const save = useAction(
-    () => api.put(`/finance/workshops/${workshopId}/facilitators`, { facilitators: rows.filter((r) => r.vendorId).map((r) => ({ vendorId: Number(r.vendorId), sessionRate: r.sessionRate })) }),
+    () => api.put(`/finance/workshops/${workshopId}/facilitators`, { facilitators: rows.filter((r) => r.vendorId).map((r) => ({ vendorId: Number(r.vendorId), sessionRate: r.sessionRate, paymentMethod: r.paymentMethod })) }),
     { success: 'המרצים נשמרו', onSuccess: () => setOpen(false), ...handlers },
   );
-  if (!open) return <Button size="sm" onClick={() => { setOpen(true); if (!rows.length) setRows([{ vendorId: '', sessionRate: '' }]); }}>עריכה</Button>;
+  if (!open) return <Button size="sm" onClick={() => { setOpen(true); if (!rows.length) setRows([{ vendorId: '', sessionRate: '', paymentMethod: '' }]); }}>עריכה</Button>;
   return (
     <div className="space-y-2">
       {rows.map((r, i) => (
         <div key={i} className="flex flex-wrap items-end gap-2">
           <Field label="ספק"><Select value={r.vendorId} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, vendorId: e.target.value } : x)))}><option value="">בחרו</option>{meta.data?.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</Select></Field>
-          <Field label="מחיר למפגש (ש״ח)"><Input ltr type="number" min={0} value={r.sessionRate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, sessionRate: e.target.value } : x)))} /></Field>
+          <Field label="שיטת תשלום (בסדנה מרובת מפגשים)"><Select value={r.paymentMethod} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, paymentMethod: e.target.value } : x)))}><option value="">לא נקבעה</option>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+          <Field label="מחיר (ש״ח)"><Input ltr type="number" min={0} value={r.sessionRate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, sessionRate: e.target.value } : x)))} /></Field>
           <Button variant="ghost" aria-label="הסרת מרצה" onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" aria-hidden /></Button>
         </div>
       ))}
       {errors.facilitators && <p role="alert" className="text-red-700">{errors.facilitators}</p>}
       <div className="flex gap-2">
-        <Button size="sm" onClick={() => setRows([...rows, { vendorId: '', sessionRate: '' }])}><Plus className="size-4" aria-hidden /> מרצה נוסף</Button>
+        <Button size="sm" onClick={() => setRows([...rows, { vendorId: '', sessionRate: '', paymentMethod: '' }])}><Plus className="size-4" aria-hidden /> מרצה נוסף</Button>
         <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>
         <Button size="sm" onClick={() => setOpen(false)}>ביטול</Button>
       </div>

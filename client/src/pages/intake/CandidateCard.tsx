@@ -4,7 +4,7 @@ import { ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useAction, useToast } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, fmtDateTime, genderLabel, maritalLabel, todayStr } from '../../lib/format';
@@ -60,9 +60,9 @@ export default function CandidateCard() {
   const q = useQuery({ queryKey: ['intake-candidate', id], queryFn: () => api.get<CandidateFull>(`/intake/candidates/${id}`) });
   const coords = useQuery({ queryKey: ['intake-coordinators'], queryFn: () => api.get<string[]>('/intake/coordinators') });
   const [more, setMore] = useState(false);
-  const [dialog, setDialog] = useState<'reject' | 'call' | 'personal' | 'meeting' | 'decision' | null>(null);
+  const [dialog, setDialog] = useState<'reject' | 'call' | 'personal' | 'meeting' | 'decision' | 'held' | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [rej, setRej] = useState({ reason: 'NOT_HAREDI', note: '', sendMessage: true });
+  const [rej, setRej] = useState({ reason: 'NOT_HAREDI', note: '' });
   const [call, setCall] = useState({ date: todayStr(), summary: '', result: 'NONE', rejectReason: 'OTHER' });
   const [slots, setSlots] = useState(['', '', '']);
   const [when, setWhen] = useState('');
@@ -76,9 +76,17 @@ export default function CandidateCard() {
   const reject = useAction(() => post('reject', rej), { ...opts, success: 'המועמד נדחה' });
   const doCall = useAction(() => post('call', call), { ...opts, success: 'שיחת הבירור תועדה' });
   const invite = useAction(() => post('invite-group'), { success: 'נשלחה הזמנה לראיון קבוצתי' });
-  const personal = useAction(() => post('invite-personal', { slots: slots.filter(Boolean) }), { ...opts, success: 'נשלחה הזמנה לפגישה אישית' });
+  // אחרי ראיון קבוצתי ההחלטה נרשמת על ההשתבצות, כמו במסך הראיון
+  const decidable = () => (q.data?.status === 'INVITED_GROUP' ? q.data.signups.find((s) => !s.decision && s.sessionDate <= todayStr()) : undefined);
+  const personal = useAction(() => {
+    const signup = decidable();
+    return signup ? api.post(`/intake/signups/${signup.id}/decision`, { decision: 'PERSONAL', slots: slots.filter(Boolean) }) : post('invite-personal', { slots: slots.filter(Boolean) });
+  }, { ...opts, success: 'נשלחה הזמנה לפגישה אישית' });
+  const [groupDecision, setGroupDecision] = useState<'ACCEPT' | 'REJECT' | null>(null);
+  const decideGroup = useAction(() => api.post(`/intake/signups/${decidable()!.id}/decision`, { decision: groupDecision }), { success: 'ההחלטה נרשמה', onSuccess: () => setGroupDecision(null) });
+  const [heldDate, setHeldDate] = useState(todayStr());
   const meeting = useAction(() => post('meeting', { scheduledAt: when }), { ...opts, success: 'נקבעה הפגישה' });
-  const held = useAction(() => post('meeting/held'), { success: 'סומן שהפגישה התקיימה' });
+  const held = useAction(() => post('meeting/held', { heldAt: heldDate }), { ...opts, success: 'סומן שהפגישה התקיימה' });
   const noShow = useAction(() => post('meeting/no-show'), { success: 'סומן שלא הגיע' });
   const decide = useAction(() => post('personal-decision', dec), { ...opts, success: 'ההחלטה נרשמה' });
   const assign = useAction((coordinator: string) => post('assign', { coordinator }), { success: 'השיוך עודכן' });
@@ -89,6 +97,7 @@ export default function CandidateCard() {
   const unhandled = ['NEW', 'AWAITING_CLARIFICATION'].includes(c.status);
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text.startsWith('http') ? text : `${window.location.origin}${text}`); push('success', 'הקישור הועתק'); } catch { push('error', 'לא ניתן להעתיק'); } };
   const activeMeeting = c.meetings.find((m) => !m.decision && !m.noShow);
+  const wroteNote = c.status === 'INVITED_GROUP' && !c.signups.length && c.invitations.find((i) => i.kind === 'GROUP')?.response === 'NOTE';
 
   const eventCols: Column<CandidateFull['events'][number]>[] = [
     { key: 'd', header: 'תאריך', cell: (e) => fmtDateTime(e.createdAt) },
@@ -115,8 +124,8 @@ export default function CandidateCard() {
           <>
             {c.status === 'NEW' && <Button disabled={readOnly} loading={requestClar.isPending} onClick={() => requestClar.mutate(undefined)}>מצריך שיחת בירור</Button>}
             {unhandled && <Button disabled={readOnly} onClick={() => { setErrors({}); setCall({ date: todayStr(), summary: '', result: 'NONE', rejectReason: 'OTHER' }); setDialog('call'); }}>תיעוד שיחת בירור</Button>}
-            {(unhandled || ['AIR', 'MAYBE_FUTURE'].includes(c.status)) && <Button variant="primary" disabled={readOnly} loading={invite.isPending} onClick={() => invite.mutate(undefined)}>הזמן לראיון קבוצתי</Button>}
-            {['INVITED_GROUP', 'AIR', 'MAYBE_FUTURE'].includes(c.status) && <Button disabled={readOnly} onClick={() => { setErrors({}); setSlots(['', '', '']); setDialog('personal'); }}>הזמן לפגישה אישית</Button>}
+            {(unhandled || wroteNote || ['AIR', 'MAYBE_FUTURE'].includes(c.status)) && <Button variant="primary" disabled={readOnly} loading={invite.isPending} onClick={() => invite.mutate(undefined)}>{wroteNote ? 'שלח הזמנה חדשה' : 'הזמן לראיון קבוצתי'}</Button>}
+            {['INVITED_GROUP', 'AIR', 'MAYBE_FUTURE'].includes(c.status) && !decidable() && <Button disabled={readOnly} onClick={() => { setErrors({}); setSlots(['', '', '']); setDialog('personal'); }}>הזמן לפגישה אישית</Button>}
             {unhandled && <Button variant="danger" disabled={readOnly} onClick={() => { setErrors({}); setDialog('reject'); }}>דחייה</Button>}
             <Button onClick={() => nav('/intake')}><ArrowRight className="size-4" aria-hidden /> חזרה לרשימה</Button>
           </>
@@ -133,6 +142,7 @@ export default function CandidateCard() {
           </InlineAlert>
         )}
         {c.existingMemberId && !c.memberId && <InlineAlert tone="blue"><span className="block">הפונה כבר מופיע במערכת כחבר: <Link className="underline" to={`/members/${c.existingMemberId}`}>לכרטיס החבר</Link>. בקבלה לא ייווצר כרטיס כפול.</span></InlineAlert>}
+        {c.sharedPhoneMember && <InlineAlert tone="amber"><span className="block">מספר הטלפון רשום גם אצל <Link className="underline" to={`/members/${c.sharedPhoneMember.id}`}>{c.sharedPhoneMember.fullName}</Link>, אבל השם או תעודת הזהות שונים. בקבלה ייווצר כרטיס חבר חדש. אם זה אותו אדם, יש לעדכן את הכרטיס הקיים לפני הקבלה.</span></InlineAlert>}
         {c.memberId && <InlineAlert tone="green"><span className="block">התקבל לחצר. <Link className="underline" to={`/members/${c.memberId}`}>לכרטיס החבר</Link></span></InlineAlert>}
         {c.status === 'REJECTED' && <InlineAlert tone="red"><span className="block">נדחה: {c.rejectionReason ? rejectionReasonLabel[c.rejectionReason] : ''}{c.rejectionNote ? ` (${c.rejectionNote})` : ''}</span></InlineAlert>}
 
@@ -197,6 +207,14 @@ export default function CandidateCard() {
                 {s.attended === true ? 'הגיע' : s.attended === false ? 'לא הגיע' : 'נוכחות טרם סומנה'}{s.decision ? `, החלטה: ${signupDecisionLabel[s.decision]}` : ''}
               </p>
             ))}
+            {decidable() && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <span className="text-sm font-medium text-slate-800">החלטה אחרי הראיון:</span>
+                <Button size="sm" variant="primary" disabled={readOnly} onClick={() => setGroupDecision('ACCEPT')}>קבלה</Button>
+                <Button size="sm" variant="danger" disabled={readOnly} onClick={() => setGroupDecision('REJECT')}>דחייה</Button>
+                <Button size="sm" disabled={readOnly} onClick={() => { setErrors({}); setSlots(['', '', '']); setDialog('personal'); }}>פגישה אישית לבירור נוסף</Button>
+              </div>
+            )}
           </div>
         </Card>
 
@@ -218,7 +236,7 @@ export default function CandidateCard() {
               {c.status === 'AWAITING_PERSONAL' && (
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" disabled={readOnly} onClick={() => { setErrors({}); setWhen(''); setDialog('meeting'); }}>{activeMeeting?.scheduledAt ? 'שינוי מועד' : 'קביעת מועד'}</Button>
-                  {activeMeeting?.scheduledAt && !activeMeeting.heldAt && <Button size="sm" disabled={readOnly} loading={held.isPending} onClick={() => held.mutate(undefined)}>הפגישה התקיימה</Button>}
+                  {activeMeeting?.scheduledAt && !activeMeeting.heldAt && <Button size="sm" disabled={readOnly} onClick={() => { setErrors({}); setHeldDate(todayStr()); setDialog('held'); }}>הפגישה התקיימה</Button>}
                   {activeMeeting?.scheduledAt && <Button size="sm" disabled={readOnly} loading={noShow.isPending} onClick={() => noShow.mutate(undefined)}>לא הגיע</Button>}
                   {activeMeeting?.scheduledAt && <Button size="sm" variant="primary" disabled={readOnly} onClick={() => { setErrors({}); setDec({ decision: 'ACCEPT', note: '', sendMessage: false }); setDialog('decision'); }}>החלטה</Button>}
                 </div>
@@ -244,7 +262,7 @@ export default function CandidateCard() {
         <div className="space-y-4">
           <Field label="הסיבה"><Select value={rej.reason} onChange={(e) => setRej({ ...rej, reason: e.target.value })}><option value="NOT_HAREDI">בגלל שאינו מרקע חרדי</option><option value="OTHER">אחר</option></Select></Field>
           {rej.reason === 'OTHER' && <Field label="פירוט הסיבה" required error={errors.note}><Input value={rej.note} onChange={(e) => setRej({ ...rej, note: e.target.value })} /></Field>}
-          <Checkbox label="לשלוח למועמד הודעת דחייה עם הסיבה" checked={rej.sendMessage} onChange={(v) => setRej({ ...rej, sendMessage: v })} />
+          <p className="text-xs text-slate-500">למועמד נשלחת אוטומטית הודעת דחייה עם הסיבה.</p>
           {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
         </div>
       </Dialog>
@@ -266,6 +284,24 @@ export default function CandidateCard() {
           <p className="text-sm text-slate-600">המועמד יקבל הודעה עם המועדים, וקישור לבחירת מועד. יש להציע לפחות מועד אחד.</p>
           {slots.map((s, i) => <div key={i}>{slotInput(s, (v) => setSlots(slots.map((x, j) => (j === i ? v : x))), `מועד ${i + 1}${i === 0 ? ' *' : ''}`)}</div>)}
           {errors.slots && <p role="alert" className="text-xs text-red-700">{errors.slots}</p>}
+          {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
+        </div>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!groupDecision}
+        onOpenChange={(o) => !o && setGroupDecision(null)}
+        title={groupDecision === 'ACCEPT' ? `קבלה: ${c.fullName}` : `דחייה: ${c.fullName}`}
+        description={groupDecision === 'ACCEPT' ? 'ייווצר כרטיס חבר ותישלח הודעת קבלה.' : 'תישלח הודעת דחייה קבועה.'}
+        confirmLabel={groupDecision === 'ACCEPT' ? 'קבלה' : 'דחייה'}
+        loading={decideGroup.isPending}
+        onConfirm={() => decideGroup.mutate(undefined)}
+      />
+
+      <Dialog open={dialog === 'held'} onOpenChange={(o) => !o && !held.isPending && close()} title="הפגישה התקיימה"
+        footer={<><Button variant="primary" loading={held.isPending} onClick={() => held.mutate(undefined)}>שמירה</Button><Button onClick={close} disabled={held.isPending}>ביטול</Button></>}>
+        <div className="space-y-3">
+          <Field label="תאריך קיום בפועל" error={errors.heldAt}><Input type="date" max={todayStr()} value={heldDate} onChange={(e) => setHeldDate(e.target.value)} /></Field>
           {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
         </div>
       </Dialog>

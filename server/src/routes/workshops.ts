@@ -4,6 +4,10 @@ import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as workshops from '../services/workshopService';
 import * as regs from '../services/registrationService';
+import * as files from '../services/registrationFiles';
+import { fileName, rawFile } from './treatmentExtras';
+import { currentActorName } from '../auth/context';
+import { z } from 'zod';
 import {
   attendanceSchema,
   cancelSchema,
@@ -62,6 +66,8 @@ workshopsRouter.post(
   }),
 );
 
+workshopsRouter.post('/workshops/:id/unpublish', asyncHandler(async (req, res) => res.json(await workshops.updateWorkshop(idParam(req), { status: 'DRAFT' }))));
+
 // מפגשים
 workshopsRouter.get('/workshops/:id/sessions', asyncHandler(async (req, res) => res.json(await workshops.listSessions(idParam(req)))));
 
@@ -99,6 +105,19 @@ workshopsRouter.put(
     res.json(await regs.setAttendance(idParam(req), body.registrationId, body.status));
   }),
 );
+
+workshopsRouter.post('/sessions/:id/attendance/mark-absent', asyncHandler(async (req, res) => res.json(await regs.markRemainingAbsent(idParam(req)))));
+
+// קבצים כתשובה לשאלת הרשמה
+workshopsRouter.post('/workshops/:id/answer-files', rawFile, asyncHandler(async (req, res) => {
+  const memberId = z.coerce.number().int().positive().parse(req.query.member);
+  res.status(201).json(await files.uploadAnswerFile(idParam(req), memberId, req.body, fileName(req.query.name), currentActorName()));
+}));
+workshopsRouter.get('/registrations/:id/files/:fileid', asyncHandler(async (req, res) => {
+  const f = await files.readAnswerFile(idParam(req), idParam(req, 'fileid'));
+  res.set({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+  res.send(f.content);
+}));
 
 // שאלות הרשמה
 workshopsRouter.get('/workshops/:id/questions', asyncHandler(async (req, res) => res.json(await workshops.listQuestions(idParam(req)))));

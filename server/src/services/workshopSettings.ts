@@ -5,7 +5,8 @@ import { prisma } from '../db';
 export const DEFAULT_REMINDER_TIME = '08:00';
 
 export const SETTING_LABELS = {
-  reminderTime: 'שעת התזכורת',
+  reminderTime: 'שעת תזכורת הבוקר',
+  dayBeforeReminderTime: 'שעת התזכורת יום לפני',
   rejectMessage: 'הודעת דחייה למי שלא מתאים לקריטריונים',
   completionMessage: 'הודעת "אנו שומרים לך מקום" בסיום רישום',
   acceptanceMessage: 'הודעה בסיום רישום לסדנה עם תהליך קבלה',
@@ -16,6 +17,7 @@ export type SettingKey = keyof typeof SETTING_LABELS;
 
 export const DEFAULTS: Record<SettingKey, string> = {
   reminderTime: DEFAULT_REMINDER_TIME,
+  dayBeforeReminderTime: DEFAULT_REMINDER_TIME,
   rejectMessage: 'לצערנו הפעילות אינה מתאימה לך לפי הקריטריונים שהוגדרו. לשאלות ניתן לפנות למשרד.',
   completionMessage: 'ההרשמה התקבלה בהצלחה. אנחנו שומרים לך מקום (הדגמת POC בלבד).',
   acceptanceMessage: 'ההרשמה התקבלה ומחכה לאישור שלנו. נעדכן אותך.',
@@ -28,6 +30,7 @@ export const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const settingsUpdateSchema = z.object({
   reminderTime: z.string().regex(timePattern, 'שעה לא תקינה').optional(),
+  dayBeforeReminderTime: z.string().regex(timePattern, 'שעה לא תקינה').optional(),
   rejectMessage: z.string().trim().max(500).optional(),
   completionMessage: z.string().trim().max(500).optional(),
   acceptanceMessage: z.string().trim().max(500).optional(),

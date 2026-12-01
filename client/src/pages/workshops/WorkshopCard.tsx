@@ -1,6 +1,6 @@
 import WorkshopFinanceTab from '../finance/WorkshopFinanceTab';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
-import { useEditState } from '../../lib/auth';
+import { LEVEL, useCan, useEditState } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ExternalLink, MessageSquare, Send } from 'lucide-react';
 import SendMessageDialog from '../../components/SendMessageDialog';
@@ -8,7 +8,7 @@ import ActivityTypeFields from '../../components/ActivityTypeFields';
 import FamilyPanel from '../family/FamilyPanel';
 import { RemindersTab, WaitlistTab } from './WorkshopExtraTabs';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
@@ -19,12 +19,20 @@ import { AttendanceTab, QuestionsTab, RegistrantsTab, SessionsTab } from './Work
 
 const save = (id: number, patch: Record<string, unknown>) => api.put<Workshop>(`/workshops/${id}`, patch);
 
+const LIVE_STATUSES = ['PUBLISHED', 'ONGOING'];
+
 function GeneralTab({ w }: { w: Workshop }) {
+  const canPublish = useCan('workshops', LEVEL.MANAGE);
+  const canVendors = useCan('vendors', LEVEL.VIEW);
+  // להעביר פעילות שאינה באוויר למצב חי זה פרסום, ודורש ניהול (השרת אוכף)
+  const statusBlocked = (s: string) => (w.isInternal && s === 'PUBLISHED' && w.status !== 'PUBLISHED') || (!w.isInternal && !canPublish && ((LIVE_STATUSES.includes(s) && !LIVE_STATUSES.includes(w.status)) || (s === 'DRAFT' && LIVE_STATUSES.includes(w.status))));
+  const awaitingDates = w.format === 'MULTI' && w.sessionCount === 0 && !!w.plannedSessionCount;
+  const takesDate = w.format === 'SINGLE' || awaitingDates;
   const init = () => ({
     name: w.name, subtitle: w.subtitle ?? '', description: w.description ?? '', facilitator: w.facilitator ?? '',
     startDate: w.format === 'SINGLE' ? w.startDate ?? '' : '', startTime: w.startTime ?? '', endTime: w.endTime ?? '',
     isPaid: w.isPaid, price: w.price == null ? '' : String(w.price), priceType: w.priceType as string, nationalInsurance: w.nationalInsurance,
-    status: w.status, registrationOpen: w.registrationOpen,
+    status: w.status, registrationOpen: w.registrationOpen, isInternal: w.isInternal,
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -47,7 +55,7 @@ function GeneralTab({ w }: { w: Workshop }) {
     setErrors(e);
     if (Object.keys(e).length) return;
     const { startDate, ...rest } = v;
-    mut.mutate({ ...rest, price: v.isPaid ? Number(v.price) : null, ...(w.format === 'SINGLE' && startDate ? { startDate } : {}) });
+    mut.mutate({ ...rest, price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
   };
 
   return (
@@ -58,9 +66,9 @@ function GeneralTab({ w }: { w: Workshop }) {
           <Field label="שם" required error={errors.name} className="lg:col-span-2"><Input value={v.name} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="כותרת משנה" className="lg:col-span-3"><Input value={v.subtitle} onChange={(e) => set('subtitle', e.target.value)} /></Field>
           <Field label="תיאור" className="lg:col-span-3"><Textarea value={v.description} onChange={(e) => set('description', e.target.value)} /></Field>
-          <Field label="מנחה"><Input value={v.facilitator} onChange={(e) => set('facilitator', e.target.value)} /></Field>
-          {w.format === 'SINGLE' ? (
-            <Field label="תאריך"><Input type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
+          <Field label="מנחה (השם שמוצג)" hint='קישור לכרטיס ספק, מחיר ושיטת תשלום: בלשונית "כספים"'><Input value={v.facilitator} onChange={(e) => set('facilitator', e.target.value)} /></Field>
+          {takesDate ? (
+            <Field label={awaitingDates ? 'תאריך המפגש הראשון' : 'תאריך'} hint={awaitingDates ? `בשמירה ייווצרו ${w.plannedSessionCount} מפגשים בהפרש שבועי` : undefined}><Input type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
           ) : (
             <Field label="תאריכי הסדנה" hint="מנוהלים בטאב מפגשים"><Input disabled readOnly value={fmtDateRange(w.startDate, w.endDate)} /></Field>
           )}
@@ -79,13 +87,19 @@ function GeneralTab({ w }: { w: Workshop }) {
             <Field label="סוג המחיר"><Select value={v.priceType} onChange={(e) => set('priceType', e.target.value)}>{Object.entries(priceTypeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
           )}
           <div className="hidden lg:block" />
-          <Field label="סטטוס">
+          <Field label="סטטוס" hint={canPublish || LIVE_STATUSES.includes(w.status) ? undefined : 'פרסום דורש הרשאת ניהול'}>
             <Select value={v.status} onChange={(e) => set('status', e.target.value as Workshop['status'])}>
-              {Object.entries(statusLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {Object.entries(statusLabel).map(([k, l]) => <option key={k} value={k} disabled={statusBlocked(k)}>{l}</option>)}
             </Select>
           </Field>
         </div>
+        {!!w.lecturers?.length && (
+          <p className="text-sm text-slate-700">
+            מרצים ומנחים מרשימת הספקים: {w.lecturers.map((l, i) => <span key={l.vendorId}>{i > 0 && ', '}{canVendors ? <Link className="text-teal-700 underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link> : l.name}</span>)}
+          </p>
+        )}
         <div className="flex flex-wrap gap-6">
+          <Checkbox label="אירוע פנימי: לא מתפרסם באתר, ועובר סטטוסים לפי המועד" checked={v.isInternal} onChange={(c) => set('isInternal', c)} />
           {(v.status === 'PUBLISHED' || v.status === 'ONGOING') && <Checkbox label="סטטוס משנה: רישום פתוח" checked={v.registrationOpen} onChange={(c) => set('registrationOpen', c)} />}
           <Checkbox label="משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
         </div>
@@ -212,7 +226,9 @@ export default function WorkshopCard() {
   const [sending, setSending] = useState(false);
   const { data: w, isLoading, error, refetch } = useQuery({ queryKey: ['workshop', id], queryFn: () => api.get<Workshop>(`/workshops/${id}`) });
   const readOnly = useEditState().readOnly;
+  const canPublish = useCan('workshops', LEVEL.MANAGE);
   const regs = useQuery({ queryKey: ['registrations', id, false], queryFn: () => api.get<RegistrantRow[]>(`/workshops/${id}/registrations`, { includeCancelled: false }) });
+  const unpublish = useAction(() => api.post(`/workshops/${id}/unpublish`), { success: 'הפרסום בוטל, והפעילות חזרה לטיוטה' });
   const publish = useAction(() => api.post(`/workshops/${id}/publish`), { success: 'הסטטוס עודכן ל"מפורסם באתר"', onSuccess: () => setPublishing(false) });
 
   if (isLoading) return <Spinner />;
@@ -224,9 +240,10 @@ export default function WorkshopCard() {
     { value: 'questions', label: 'שאלות הרשמה' },
     { value: 'registrants', label: `נרשמים (${w.registrantCount})` },
     { value: 'sessions', label: 'מפגשים' },
+    // לפי האפיון, מה שלא רלוונטי לשלב של הפעילות לא מוצג
     ...(w.attendanceRequired && (w.status === 'ONGOING' || w.status === 'FINISHED') ? [{ value: 'attendance', label: 'נוכחות' }] : []), // רלוונטי רק אחרי תחילת הסדנה
     { value: 'family', label: 'קשר משפחתי' },
-    { value: 'waitlist', label: 'רשימת המתנה' },
+    ...(LIVE_STATUSES.includes(w.status) && !w.isInternal ? [{ value: 'waitlist', label: 'רשימת המתנה' }] : []),
     { value: 'reminders', label: 'תזכורות' },
     { value: 'finance', label: 'כספים' },
     ...(w.status === 'FINISHED' ? [{ value: 'summary', label: 'סיכום ומסקנות' }] : []),
@@ -244,6 +261,7 @@ export default function WorkshopCard() {
             {activityText(w) && <Badge>{activityText(w)}</Badge>}
             {w.isHoliday && <Badge>חג</Badge>}
             {w.isAnniversary && <Badge>יומולדת לחצר</Badge>}
+            {w.isInternal && <Badge tone="amber">אירוע פנימי</Badge>}
             <Badge tone={statusTone(w.status)}>{statusLabel[w.status]}</Badge>
             {w.registrationApplies && (w.registrationOpen ? <Badge tone="green">רישום פתוח</Badge> : <Badge>רישום סגור</Badge>)}
             <span>{fmtDateRange(w.startDate, w.endDate)}</span>
@@ -253,17 +271,24 @@ export default function WorkshopCard() {
         }
         actions={
           <>
-            {w.status === 'DRAFT' && (
-              <Button variant="primary" disabled={readOnly} onClick={() => setPublishing(true)}>
+            {w.status === 'PUBLISHED' && (
+              <Button disabled={readOnly || !canPublish} title={canPublish ? undefined : 'ביטול פרסום דורש הרשאת ניהול'} loading={unpublish.isPending} onClick={() => unpublish.mutate(undefined)}>
+                בטל פרסום באתר
+              </Button>
+            )}
+            {w.status === 'DRAFT' && !w.isInternal && (
+              <Button variant="primary" disabled={readOnly || !canPublish} title={canPublish ? undefined : 'פרסום דורש הרשאת ניהול'} onClick={() => setPublishing(true)}>
                 <Send className="size-4" aria-hidden /> פרסם באתר
               </Button>
             )}
             <Button disabled={readOnly || !(regs.data ?? []).length} title={(regs.data ?? []).length ? undefined : 'אין נרשמים פעילים'} onClick={() => setSending(true)}>
               <MessageSquare className="size-4" aria-hidden /> שליחת הודעה לנרשמים
             </Button>
-            <Button onClick={() => window.open(`/register/${w.id}`, '_blank')}>
-              <ExternalLink className="size-4" aria-hidden /> פתח דף רישום לדוגמה
-            </Button>
+            {!w.isInternal && (
+              <Button onClick={() => window.open(`/register/${w.id}`, '_blank')}>
+                <ExternalLink className="size-4" aria-hidden /> פתח דף רישום לדוגמה
+              </Button>
+            )}
             <Button onClick={() => nav('/workshops')}>
               <ArrowRight className="size-4" aria-hidden /> חזרה לרשימה
             </Button>

@@ -43,6 +43,10 @@ r.post('/members/:id/removals/:removalId/return', asyncHandler(async (rq, res) =
   const body = z.object({ note: optStr(1000) }).parse(rq.body ?? {});
   res.json(await status.returnFromRemoval(idParam(rq), idParam(rq, 'removalId'), body.note));
 }));
+r.post('/members/:id/manual-exceptions', asyncHandler(async (rq, res) => {
+  const body = z.object({ text: z.string({ required_error: 'יש לתאר את החריגה' }).trim().min(1, 'יש לתאר את החריגה').max(1000), date: z.preprocess(emptyToNull, dateStr.nullable().optional()) }).parse(rq.body);
+  res.status(201).json(await members.addManualException(idParam(rq), body.text, body.date));
+}));
 r.get('/members/:id/staff-notes', asyncHandler(async (rq, res) => res.json(await members.listNotes(idParam(rq), 'GENERAL'))));
 r.post('/members/:id/staff-notes', asyncHandler(async (rq, res) => {
   const body = memberNoteSchema.parse(rq.body);
