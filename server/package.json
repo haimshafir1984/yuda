@@ -11,6 +11,7 @@
     "test": "vitest run",
     "create-admin": "tsx src/cli/createAdmin.ts",
     "backup": "tsx src/cli/backup.ts",
+    "import:members": "tsx src/cli/importMembers.ts",
     "db:migrate": "prisma migrate deploy && prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && tsx prisma/seed.ts",
