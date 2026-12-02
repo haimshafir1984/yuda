@@ -47,6 +47,8 @@ export interface RegisterOptions {
   familyChoice?: FamilyChoice | null;
   /** הצוות רושם מרשימת ההמתנה: ההרשמה הסגורה לא חוסמת */
   fromWaitlist?: boolean;
+  /** אסמכתת תשלום שאתר העמותה דיווח עליה */
+  payment?: { reference: string; amount: number };
 }
 
 /** חלון הבדיקה של אי-הגעות חוזרות: חצי שנה אחורה */
@@ -209,6 +211,7 @@ export async function registerMember(memberId: number, workshopId: number, answe
       const reg = await tx.registration.create({
         data: {
           memberId, workshopId, source: opts.source,
+          ...(opts.payment ? { paymentReference: opts.payment.reference, paymentAmount: opts.payment.amount, paymentReportedAt: new Date() } : {}),
           ...(needsApproval ? { approval: 'PENDING' } : {}),
           ...(needsApproval && parentsEvening ? { familyChoice: opts.familyChoice, guests: { create: guestsOfChoice(opts.familyChoice!) } } : {}),
         },
@@ -275,6 +278,7 @@ export async function listWorkshopRegistrations(workshopId: number, includeCance
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
     cancelReason: r.cancelReason,
     answerCount: r._count.answers,
+    payment: r.paymentReference ? { reference: r.paymentReference, amount: r.paymentAmount, reportedAt: r.paymentReportedAt?.toISOString() ?? null } : null,
   }));
 }
 

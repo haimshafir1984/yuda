@@ -11,6 +11,8 @@ import { adminRouter, authRouter } from './routes/auth';
 import { meRouter } from './routes/me';
 import { membersRouter } from './routes/members';
 import { publicRouter } from './routes/public';
+import { siteAccess } from './auth/siteAccess';
+import { contactStaffRouter, siteRouter } from './routes/site';
 import { socialRouter } from './routes/social';
 import { stageARouter } from './routes/stageA';
 import { intakeRouter } from './routes/intake';
@@ -43,8 +45,11 @@ export function createApp() {
   // דף "האירועים שלי" משתמש בקוד הדגמה קבוע, ולכן סגור במצב אמיתי עד שיהיה שולח קודים
   app.use('/api/me', (_req, res, next) => (isReal() ? res.status(503).json({ error: { code: 'NOT_AVAILABLE', message: 'הדף עדיין לא זמין' } }) : next()), meRouter);
   app.use('/api/public', rateLimit('public', 60), publicRouter);
+  // כל הגולשים באתר מגיעים מכתובת אחת (השרת של האתר), ולכן המגבלה כאן גבוהה. ההגבלה לכל גולש היא באתר
+  app.use('/api/site/v1', rateLimit('site', 600), siteAccess, siteRouter, (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'הנתיב לא נמצא' } }));
   app.use('/api', requireAccess);
   app.use('/api', adminRouter);
+  app.use('/api', contactStaffRouter);
   app.use('/api', careRouter);
   app.use('/api', formsRouter);
   app.use('/api', familyRouter);

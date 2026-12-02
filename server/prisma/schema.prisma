@@ -150,6 +150,10 @@ model Registration {
   familyChoice String? // הבחירה בטופס: FATHER | MOTHER | BOTH | CONSULT
   guests       RegistrationGuest[]
   token         String?                  @unique // לקישור אישור וביטול ההשתתפות
+  // תשלום שאתר העמותה דיווח עליו אחרי סליקה. ה-CRM שומר את האסמכתה ולא מאמת אותה מול חברת הסליקה
+  paymentReference  String?
+  paymentAmount     Float?
+  paymentReportedAt DateTime?
   confirmations AttendanceConfirmation[]
   @@index([memberId])
   @@index([workshopId, status])
@@ -1312,6 +1316,21 @@ model ProposalVote {
 
   @@id([proposalId, memberId])
   @@index([memberId, createdAt])
+}
+
+/** פניות מטופס "יצירת קשר" באתר */
+model ContactMessage {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String?
+  email     String?
+  message   String
+  status    String   @default("NEW") // NEW | IN_PROGRESS | HANDLED
+  handledBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
 }
 
 model MemberIdea {

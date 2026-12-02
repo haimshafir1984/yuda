@@ -117,7 +117,7 @@ export default function PublicRegister() {
               <div role="status" className="flex flex-col items-center gap-2 py-4 text-center">
                 <CheckCircle2 className="size-10 text-emerald-600" aria-hidden />
                 <p className="text-lg font-semibold text-slate-900">{waiting ? 'רשימת המתנה' : w.data.familyChoices || (doneMessage ?? '').includes('אישור') ? 'ההרשמה התקבלה' : 'ההרשמה התקבלה בהצלחה'}</p>
-                <p className="text-sm text-slate-600">{doneMessage ?? 'ההרשמה נקלטה במערכת ה-CRM (הדגמת POC בלבד).'}</p>
+                <p className="text-sm text-slate-600">{doneMessage ?? 'ההרשמה נקלטה.'}</p>
                 {!waiting && w.data.sessions.length > 0 && <Button onClick={addToCalendar}>הוספה ליומן</Button>}
               </div>
             ) : w.data.registrationMode === 'NOT_NEEDED' ? (

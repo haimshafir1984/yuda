@@ -21,7 +21,6 @@ export const DEFAULT_MESSAGES = {
   RESTRICTED: 'קיימת הגבלת רישום על חשבונך, ולכן לא ניתן להירשם דרך האתר. אנא פנו למשרד הארגון.',
   NO_SHOW_BLOCK: 'לא ניתן להירשם כעת עקב אי-הגעה ללא ביטול מראש למספר פעילויות בחצי השנה האחרונה. אנא פנו למשרד הארגון.',
   AMBIGUOUS: 'לא ניתן להשלים את ההרשמה באמצעות דף זה. אנא פנו למשרד הארגון.',
-  COMPLETED: 'ההרשמה התקבלה בהצלחה. אנחנו שומרים לך מקום (הדגמת POC בלבד).',
   CLOSED: 'ההרשמה סגורה.',
   PENDING_APPROVAL: 'ההרשמה התקבלה. אחרי ההרשמה צריך אישור שלנו, ונעדכן אותך.',
 };
@@ -124,10 +123,11 @@ export async function publicCheck(workshopId: number, phone: string) {
   return { ok: true };
 }
 
-export async function publicRegister(workshopId: number, phone: string, answers: AnswerInput[], familyChoice?: FamilyChoice | null) {
+/** payment מגיע רק מהממשק של אתר העמותה, אף פעם לא מהדפים הציבוריים של ה-CRM */
+export async function publicRegister(workshopId: number, phone: string, answers: AnswerInput[], familyChoice?: FamilyChoice | null, payment?: { reference: string; amount: number }) {
   const memberId = await findMemberByPhone(phone);
   try {
-    await registerMember(memberId, workshopId, answers, { source: 'PUBLIC', familyChoice });
+    await registerMember(memberId, workshopId, answers, { source: 'PUBLIC', familyChoice, payment });
   } catch (e) {
     await sanitize(e);
   }

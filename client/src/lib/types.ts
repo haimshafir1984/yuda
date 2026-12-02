@@ -116,6 +116,8 @@ export interface RegistrantRow {
   cancelledAt: string | null;
   cancelReason: string | null;
   answerCount: number;
+  /** אסמכתת תשלום שאתר העמותה דיווח עליה */
+  payment: { reference: string; amount: number; reportedAt: string | null } | null;
 }
 
 export interface RegistrationDetails {

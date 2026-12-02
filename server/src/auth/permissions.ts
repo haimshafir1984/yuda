@@ -115,6 +115,8 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
   [/^\/(service-meta|treatment-meta|workshop-coordinators)$/, 'staff'],
   [/^\/messages(\/|$)/, 'settings'],
+  // פניות "יצירת קשר" מהאתר. מי מטפל בהן עוד לא הוגדר באפיון, ולכן בינתיים לפי הרשאת ההגדרות
+  [/^\/contact-messages(\/|$)/, 'settings'],
   [/^\/(users|access-log)(\/|$)/, 'settings'],
 ];
 

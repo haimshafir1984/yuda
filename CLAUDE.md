@@ -6,6 +6,7 @@
 
 - **האפיון הקובע:** [מסמך Google Docs](https://docs.google.com/document/d/1-MTXz2grMOLbDBcA8vvbMOdJ-pbEIcYrKU4ncUcyoKE/edit). **לקריאה בלבד, אין לשנות בו דבר.** מה שכתוב בקישור עכשיו הוא הקובע.
 - מה בנוי, מה חסר וברירות מחדל שמחכות לאישור: `docs/remaining-work.md`.
+- אתר העמותה: [אפיון האתר](https://docs.google.com/document/d/1uxGtFNeudeBHRNMWO56GPyJOyfLJdSuq7OrlPcAPICg/edit) (**לקריאה בלבד**) ו-`docs/site-api.md` (החוזה עם בונה האתר: שינוי שובר ב-`/api/site/v1` מחייב גרסה חדשה).
 - התחברות אמיתית, אבטחה ופערים פתוחים: `docs/going-live.md`.
 - בדיקות ידניות: `docs/qa-guide.md`.
 - ישנים, לא להסתמך עליהם: `prompt.md`, `docs/requirements-coverage.md`, `docs/stage-a-spec-update.md`, `docs/deploy-dokploy.md`.

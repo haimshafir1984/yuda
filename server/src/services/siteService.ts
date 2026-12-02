@@ -1,0 +1,184 @@
+/** הנתונים והפעולות שאתר העמותה משתמש בהם. מוחזרים רק שדות שמותר להציג לציבור */
+import { z } from 'zod';
+import { prisma } from '../db';
+import { AppError, notFound } from '../errors';
+import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
+import * as pub from './publicService';
+import { createRequest } from './serviceRequestService';
+import { addIdea } from './voteService';
+
+/** בפעילויות האלה ההשתתפות נקבעת על ידי הצוות */
+const STAFF_ONLY_FAMILY = ['PARENTS_ACTIVITY', 'SUMMARY'];
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך בצורה YYYY-MM-DD').refine((v) => !Number.isNaN(Date.parse(v)), 'תאריך לא תקין');
+const flag = z.enum(['1', 'true']).optional().transform((v) => !!v);
+
+export const activityQuerySchema = z.object({
+  kind: z.enum(['WORKSHOP', 'EVENT']).optional(),
+  holiday: flag,
+  birthday: flag,
+  fixed: z.string().trim().max(100).optional(),
+  from: day.optional(),
+  to: day.optional(),
+});
+
+type Row = Awaited<ReturnType<typeof loadRows>>[number];
+const loadRows = (where: object) => prisma.workshop.findMany({ where, include: { sessions: { orderBy: { date: 'asc' } } } });
+
+function siteActivity(w: Row) {
+  const sessions = w.sessions.map((s) => ({ date: toDateOnly(s.date)!, startTime: s.startTime ?? w.startTime, endTime: s.endTime ?? w.endTime }));
+  const live = w.status === 'PUBLISHED' || w.status === 'ONGOING';
+  return {
+    id: w.id,
+    kind: w.kind,
+    name: w.name,
+    subtitle: w.subtitle,
+    description: w.description,
+    facilitator: w.facilitator,
+    status: w.status === 'PUBLISHED' ? 'UPCOMING' : w.status,
+    activityType: w.activityType,
+    fixedType: w.fixedType,
+    seriesName: w.seriesName,
+    socialType: w.socialType,
+    isHoliday: w.isHoliday,
+    isBirthday: w.isAnniversary,
+    isPaid: w.isPaid,
+    price: w.isPaid ? w.price : null,
+    priceType: w.isPaid ? w.priceType : null,
+    registrationMode: w.registrationMode,
+    registrationOpen: live && w.registrationOpen && !STAFF_ONLY_FAMILY.includes(w.familyType ?? ''),
+    startDate: sessions[0]?.date ?? null,
+    endDate: sessions[sessions.length - 1]?.date ?? null,
+    nextSession: sessions.find((s) => s.date >= todayDateOnly()) ?? null,
+    sessionCount: sessions.length,
+    sessions,
+  };
+}
+
+/**
+ * בלי טווח תאריכים: מה שמוצג כרגע באתר (מפורסם, או סדנה שהתחילה וההרשמה אליה עדיין פתוחה).
+ * עם טווח (ללוח חודשי): כל פעילות עם מפגש בטווח שפורסמה, מתקיימת או הסתיימה. פעילות שבוטלה לא נכללת.
+ */
+export async function listActivities(q: z.infer<typeof activityQuerySchema>) {
+  const calendar = !!(q.from || q.to);
+  const rows = await loadRows({
+    isInternal: false,
+    status: { in: calendar ? ['PUBLISHED', 'ONGOING', 'FINISHED'] : ['PUBLISHED', 'ONGOING'] },
+    ...(q.kind ? { kind: q.kind } : {}),
+    ...(q.holiday ? { isHoliday: true } : {}),
+    ...(q.birthday ? { isAnniversary: true } : {}),
+    ...(q.fixed ? { fixedType: q.fixed } : {}),
+    ...(calendar ? { sessions: { some: { date: { ...(q.from ? { gte: parseDateOnly(q.from) } : {}), ...(q.to ? { lte: parseDateOnly(q.to) } : {}) } } } } : {}),
+  });
+  const key = (a: ReturnType<typeof siteActivity>) => (calendar ? a.startDate : a.nextSession?.date ?? a.startDate) ?? '9999-99-99';
+  return {
+    items: rows
+      .filter((w) => calendar || w.status === 'PUBLISHED' || w.registrationOpen)
+      .map(siteActivity)
+      .sort((a, b) => key(a).localeCompare(key(b)) || a.id - b.id),
+  };
+}
+
+/** טיוטה ואירוע פנימי לא קיימים מבחינת האתר */
+async function visible(id: number) {
+  const [w] = await loadRows({ id, isInternal: false, status: { not: 'DRAFT' } });
+  if (!w) throw notFound('הפעילות');
+  return w;
+}
+
+export async function getActivity(id: number) {
+  const w = await visible(id);
+  const details = await pub.getPublicWorkshop(id);
+  const activity = siteActivity(w);
+  return {
+    ...activity,
+    registrationOpen: activity.registrationOpen && details.registrationOpen,
+    waitlistAvailable: details.waitlistAvailable,
+    closedReason: details.closedReason,
+    familyChoices: details.familyChoices,
+    questions: details.questions,
+  };
+}
+
+export const paymentSchema = z.object({
+  reference: z.string({ required_error: 'חסר מספר אסמכתה' }).trim().min(1, 'חסר מספר אסמכתה').max(200),
+  amount: z.number().positive('סכום לא תקין').max(1_000_000),
+});
+export type SitePayment = z.infer<typeof paymentSchema>;
+
+/** האתר סולק, ואנחנו שומרים את האסמכתה. נבדק לפני ההרשמה כדי לא ליצור הרשמה עם תשלום שגוי */
+export async function assertPaymentFits(workshopId: number, payment: SitePayment | undefined) {
+  if (!payment) return;
+  const w = await visible(workshopId);
+  if (!w.isPaid) throw new AppError(400, 'VALIDATION', 'הפעילות בחינם, ולכן אין לדווח עליה תשלום', { fields: { payment: 'הפעילות בחינם' } });
+}
+
+// ---------- בקשת הצטרפות ----------
+
+/** אותן אפשרויות שבטופס ההצטרפות של ה-CRM (client/src/lib/intake.ts) */
+const choices = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
+export const JOIN_OPTIONS = {
+  required: ['firstName', 'lastName', 'birthDate', 'phone'],
+  gender: choices([['FEMALE', 'אישה'], ['MALE', 'גבר']]),
+  maritalStatus: choices([['SINGLE', 'רווק/ה'], ['MARRIED', 'נשוי/אה'], ['DIVORCED', 'גרוש/ה'], ['WIDOWED', 'אלמן/ה'], ['SEPARATED', 'פרוד/ה']]),
+  preferredChannel: choices([['SMS', 'הודעת SMS'], ['EMAIL', 'מייל']]),
+  howHeard: choices([['FRIEND', 'חבר/ה'], ['SOCIAL', 'רשתות חברתיות'], ['EVENT', 'אירוע או הרצאה'], ['ORGANIZATION', 'גורם מפנה או ארגון'], ['WEBSITE', 'חיפוש באינטרנט'], ['OTHER', 'אחר']]),
+  /** השדה community מקבל את הטקסט עצמו */
+  communities: ['ליטאי', 'חסידי', 'ספרדי / מזרחי', 'חב"ד', 'חרדי מודרני', 'אחר'],
+};
+export const JOIN_MESSAGE = 'תודה! נבדוק את הפרטים ונחזור אליך בהודעה.';
+
+// ---------- בקשות סיוע ----------
+
+export const AID_CATEGORIES = {
+  SUPPORT: 'תמיכה וליווי',
+  RIGHTS: 'סיוע במיצוי זכויות',
+  PSYCH_EXTERNAL: 'טיפולים פסיכולוגיים',
+  HEALTH: 'ייעוץ בנושאי בריאות',
+  FAMILY_MEDIATION: 'גישור מול בני משפחה',
+  BUREAUCRATIC: 'הפנינג בירוקרטיה',
+} as const;
+type AidCategory = keyof typeof AID_CATEGORIES;
+
+export const aidSchema = z.object({
+  phone: z.string().trim().min(1, 'יש להזין מספר טלפון'),
+  category: z.enum(Object.keys(AID_CATEGORIES) as [AidCategory, ...AidCategory[]], { errorMap: () => ({ message: 'קטגוריה לא מוכרת' }) }),
+  description: z.string({ required_error: 'יש לתאר את הצורך' }).trim().min(1, 'יש לתאר את הצורך').max(3000),
+});
+
+const AID_MESSAGE = 'הבקשה נקלטה, ניצור איתך קשר תוך עד שבוע';
+const BUREAUCRACY_MESSAGE = 'יופי, אנחנו שומרים את הפניה ונעדכן אותך כשיהיה מועד להפנינג.';
+
+export async function submitAidRequest(input: z.infer<typeof aidSchema>) {
+  const memberId = await pub.findMemberByPhone(input.phone);
+  await createRequest({
+    memberId,
+    type: input.category,
+    subject: `פנייה מהאתר: ${AID_CATEGORIES[input.category]}`,
+    description: input.description,
+    source: 'WEBSITE',
+    priority: 'NORMAL',
+  } as Parameters<typeof createRequest>[0]);
+  // לא מחזירים מזהה או פרט כלשהו על הפנייה
+  return { ok: true, message: input.category === 'BUREAUCRATIC' ? BUREAUCRACY_MESSAGE : AID_MESSAGE };
+}
+
+// ---------- רעיונות של חברים ----------
+
+const IDEA_TYPES = { WORKSHOP: 'סדנה', EVENT: 'אירוע', PROJECT: 'פרויקט מתמשך', OTHER: 'אחר' } as const;
+
+export const ideaSchema = z.object({
+  phone: z.string().trim().min(1, 'יש להזין מספר טלפון'),
+  text: z.string().trim().min(1, 'יש לכתוב את הרעיון').max(2000),
+  type: z.enum(['WORKSHOP', 'EVENT', 'PROJECT', 'OTHER']).optional(),
+  wantsToLead: z.boolean().optional(),
+});
+
+/** סוג הרעיון והרצון להוביל נשמרים בראש הטקסט, כדי שיוצגו לצוות במסך הקיים */
+export async function submitIdea(input: z.infer<typeof ideaSchema>) {
+  const head = [
+    input.type ? `סוג: ${IDEA_TYPES[input.type]}` : null,
+    input.wantsToLead === undefined ? null : `רוצה להוביל: ${input.wantsToLead ? 'כן' : 'לא'}`,
+  ].filter(Boolean).join(' · ');
+  return addIdea(await pub.findMemberByPhone(input.phone), head ? `${head}\n${input.text}` : input.text);
+}

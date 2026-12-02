@@ -19,7 +19,7 @@ export const DEFAULTS: Record<SettingKey, string> = {
   reminderTime: DEFAULT_REMINDER_TIME,
   dayBeforeReminderTime: DEFAULT_REMINDER_TIME,
   rejectMessage: 'לצערנו הפעילות אינה מתאימה לך לפי הקריטריונים שהוגדרו. לשאלות ניתן לפנות למשרד.',
-  completionMessage: 'ההרשמה התקבלה בהצלחה. אנחנו שומרים לך מקום (הדגמת POC בלבד).',
+  completionMessage: 'ההרשמה התקבלה בהצלחה. אנחנו שומרים לך מקום.',
   acceptanceMessage: 'ההרשמה התקבלה ומחכה לאישור שלנו. נעדכן אותך.',
   closedMessage: 'ההרשמה סגורה.',
   cancelledMessage: 'אוקיי קיבלנו את הביטול, תודה שפינית מקום למישהו אחר',

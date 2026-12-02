@@ -16,6 +16,7 @@ import FamilyPage from './pages/family/FamilyPage';
 import FinancePage from './pages/finance/FinancePage';
 import OrdersPage from './pages/finance/OrdersPage';
 import BureaucracyPage from './pages/partners/BureaucracyPage';
+import ContactMessagesPage from './pages/ContactMessagesPage';
 import FormCard from './pages/forms/FormCard';
 import FormsPage from './pages/forms/FormsPage';
 import PublicForm from './pages/forms/PublicForm';
@@ -162,6 +163,7 @@ export default function App() {
           <Route path="/intake/sessions/:id" element={g('intake', <SessionPage />)} />
           <Route path="/family" element={g('family', <FamilyPage />)} />
           <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />
+          <Route path="/contact-messages" element={g('settings', <ContactMessagesPage />)} />
           <Route path="/forms" element={g('forms', <FormsPage />)} />
           <Route path="/forms/:id" element={g('forms', <FormCard />)} />
           <Route path="/finance" element={g('finance', <FinancePage />)} />

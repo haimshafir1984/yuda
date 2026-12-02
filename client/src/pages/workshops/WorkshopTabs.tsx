@@ -282,6 +282,7 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
         <div className="flex flex-wrap items-center gap-1.5">
           {r.status === 'ACTIVE' ? <Badge tone="green">פעילה</Badge> : <Badge tone="red">בוטלה {fmtDate(r.cancelledAt)}</Badge>}
           {r.source === 'PUBLIC' && <Badge tone="blue">דף הרישום</Badge>}
+          {r.payment && <Badge tone="teal">תשלום לפי דיווח האתר: {r.payment.amount} ₪, אסמכתה <Ltr>{r.payment.reference}</Ltr></Badge>}
         </div>
       ),
     },
