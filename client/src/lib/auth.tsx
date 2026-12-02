@@ -60,7 +60,7 @@ export const AREA_PREFIX: [string, Area][] = [
   ['/consultations', 'socialWork'],
   ['/complaints', 'socialWork'],
   ['/intake', 'intake'],
-  ['/mediations', 'requests'],
+  ['/mediations', 'family'],
   ['/settings', 'settings'],
   ['/contact-messages', 'settings'],
   ['/forms', 'forms'],

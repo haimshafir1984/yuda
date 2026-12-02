@@ -8,6 +8,7 @@ import { api } from './lib/api';
 import { Area, useAuth } from './lib/auth';
 import { ComplaintCard, ComplaintsList } from './pages/complaints/ComplaintsPages';
 import { MediationCard, MediationList } from './pages/mediation/MediationPages';
+import ExternalMeetingsPage from './pages/family/ExternalMeetingsPage';
 import CandidateCard from './pages/intake/CandidateCard';
 import IntakePage from './pages/intake/IntakePage';
 import { InvitationPage, JoinPage, QuestionnairePage } from './pages/intake/PublicIntake';
@@ -156,8 +157,9 @@ export default function App() {
           <Route path="/social-work/:id" element={g('socialWork', <ArchiveCard />)} />
           <Route path="/complaints" element={g('socialWork', <ComplaintsList />)} />
           <Route path="/complaints/:id" element={g('socialWork', <ComplaintCard />)} />
-          <Route path="/mediations" element={g('requests', <MediationList />)} />
-          <Route path="/mediations/:id" element={g('requests', <MediationCard />)} />
+          <Route path="/mediations" element={g('family', <MediationList />)} />
+          <Route path="/mediations/:id" element={g('family', <MediationCard />)} />
+          <Route path="/family/external-meetings" element={g('family', <ExternalMeetingsPage />)} />
           <Route path="/intake" element={g('intake', <IntakePage />)} />
           <Route path="/intake/candidates/:id" element={g('intake', <CandidateCard />)} />
           <Route path="/intake/sessions/:id" element={g('intake', <SessionPage />)} />

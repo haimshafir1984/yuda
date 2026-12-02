@@ -98,8 +98,9 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/(forms|forms-meta|bank-questions)(\/|$)/, 'forms'],
   [/^\/(partnerships|social-events)(\/|$)/, 'socialWork'],
   [/^\/members\/\d+\/(notes|complaints)$/, 'socialWork'],
-  [/^\/members\/\d+\/mediations$/, 'requests'],
-  [/^\/(mediations|external-parent-meetings)(\/|$)/, 'requests'],
+  // גישור משפחתי ומפגשי הורים חיצוניים הם חלק מאזור "קשר משפחתי" באפיון
+  [/^\/members\/\d+\/mediations$/, 'family'],
+  [/^\/(mediations|external-parent-meetings)(\/|$)/, 'family'],
   [/^\/complaints(\/|$)/, 'socialWork'],
   [/^\/messages\/(send|send-options)$/, 'members'],
   [/^\/members\/\d+\/service-requests$/, 'requests'],

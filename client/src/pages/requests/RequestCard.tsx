@@ -175,6 +175,7 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
 function HandlingTab({ r }: { r: ServiceRequest }) {
   const canSocial = useCan('socialWork');
   const canTreat = useCan('treatments');
+  const canFamily = useCan('family');
   const nav = useNavigate();
   const [action, setAction] = useState<Action>(null);
   return (
@@ -190,12 +191,13 @@ function HandlingTab({ r }: { r: ServiceRequest }) {
         </div>
         {r.decision && <p className="mt-3 text-sm text-slate-700">החלטה אחרונה: <strong>{decisionLabel[r.decision]}</strong></p>}
       </Card>
-      {(canSocial || canTreat) && <Card className="p-4">
+      {(canSocial || canTreat || (canFamily && r.type === 'FAMILY_MEDIATION')) && <Card className="p-4">
         <h2 className="mb-3 font-semibold text-slate-900">פתיחת תהליך המשך</h2>
         <div className="flex flex-wrap gap-2">
           {canSocial && <Button variant="primary" onClick={() => nav(`/plans?new=consultation&member=${r.memberId}&request=${r.id}`)}>פתח ייעוץ קצר</Button>}
           {canSocial && <Button onClick={() => nav(`/plans?new=plan&member=${r.memberId}&request=${r.id}`)}>פתח תכנית אישית</Button>}
           {canTreat && <Button onClick={() => nav(`/treatments/new?memberId=${r.memberId}&requestId=${r.id}`)}>פתח תהליך שפ״ח</Button>}
+          {canFamily && r.type === 'FAMILY_MEDIATION' && <Button variant="primary" onClick={() => nav(`/mediations?new=${r.memberId}`)}>פתח כרטיס גישור</Button>}
           {canTreat && <Button onClick={() => setAction('link')}>קשר שפ״ח קיים</Button>}
         </div>
         {canTreat && <p className="mt-2 text-xs text-slate-500">שפ״ח נפתח במסך שפ״ח הקיים, עם כל כללי הפתיחה והאישור (כולל אישור יהודה). לאחר היצירה הוא מקושר לפנייה אוטומטית.</p>}

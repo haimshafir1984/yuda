@@ -10,6 +10,7 @@ import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, mediationContactLabel, parentLabel, todayStr, withWhomLabel } from '../../lib/format';
 import type { Mediation, MediationContact } from '../../lib/types';
+import FamilySectionNav from '../family/FamilySectionNav';
 
 const useMediators = () => useQuery({ queryKey: ['service-meta'], queryFn: () => api.get<{ staff: string[] }>('/service-meta') });
 
@@ -53,8 +54,9 @@ export function MediationList() {
   ];
   return (
     <>
-      <PageHeader title="גישור משפחתי" subtitle="גישור מול בני משפחה (הורים)" breadcrumbs={[{ label: 'גישור משפחתי' }]}
+      <PageHeader title="קשר משפחתי" subtitle="סיוע פרטני: גישור מול בני משפחה (הורים)" breadcrumbs={[{ label: 'קשר משפחתי', to: '/family' }, { label: 'גישור משפחתי' }]}
         actions={<Button variant="primary" disabled={readOnly} onClick={() => { setErrors({}); setCreating(true); }}><Plus className="size-4" aria-hidden /> כרטיס גישור חדש</Button>} />
+      <FamilySectionNav />
       <Card>
         <div className="flex gap-3 border-b border-slate-200 p-3">
           <Select aria-label="סינון לפי סטטוס" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -131,7 +133,7 @@ export function MediationCard() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'גישור משפחתי', to: '/mediations' }, { label: `גישור #${m.id}` }]}
+        breadcrumbs={[{ label: 'קשר משפחתי', to: '/family' }, { label: 'גישור משפחתי', to: '/mediations' }, { label: `גישור #${m.id}` }]}
         title={<>גישור משפחתי #{m.id}: <Link className="text-teal-700 hover:underline" to={`/members/${m.memberId}`}>{m.memberName}</Link></>}
         subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><Badge tone={finished ? 'gray' : 'green'}>{finished ? 'הסתיים' : 'פעיל'}</Badge><span>מגשר: {m.mediator}{m.mediator2 ? `, ${m.mediator2}` : ''}</span><span>הורים: {m.parents.map((p) => (p === 'OTHER' && m.parentsOther ? m.parentsOther : parentLabel[p])).join(', ')}</span><span>{m.initiatedBy === 'MEMBER' ? 'ביוזמת החבר' : 'ביוזמת צוות החצר'}</span></span>}
         actions={<>

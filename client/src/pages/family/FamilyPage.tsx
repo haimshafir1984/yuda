@@ -6,6 +6,7 @@ import { Badge, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Field
 import { api } from '../../lib/api';
 import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDate, statusLabel } from '../../lib/format';
+import FamilySectionNav from './FamilySectionNav';
 
 interface EventRow { id: number; name: string; familyType: string; status: string; date: string | null; participants: number; pending: number }
 interface MemberRow { id: number; name: string; phone: string; status: string; suitable: boolean; attendedEvening: boolean; outreach: boolean }
@@ -47,7 +48,8 @@ export default function FamilyPage() {
 
   return (
     <>
-      <PageHeader title="קשר משפחתי" subtitle={<span>ערבי הורים, מפגשי סיכום ופעילות הורים. סיוע פרטני: <Link to="/mediations" className="text-teal-700 underline">תהליכי גישור משפחתי ומפגשי הורים חיצוניים</Link></span>} breadcrumbs={[{ label: 'קשר משפחתי' }]} />
+      <PageHeader title="קשר משפחתי" subtitle="ערבי הורים, מפגשי סיכום ופעילות הורים, ורשימות לקראת ערב הורים" breadcrumbs={[{ label: 'קשר משפחתי' }]} />
+      <FamilySectionNav />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList tabs={[{ value: 'events', label: 'אירועים' }, { value: 'people', label: 'רשימות לקראת ערב הורים' }]} />
         <TabsContent value="events">

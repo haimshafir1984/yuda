@@ -1,19 +1,18 @@
 import clsx from 'clsx';
-import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, Handshake, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Wallet } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Area, useAuth } from '../lib/auth';
 import { RoleSwitcher, useLogout } from './RolePicker';
 import Automations from './Automations';
 
-const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForRoles?: string[] }[] = [
+const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForRoles?: string[]; also?: string[] }[] = [
   { to: '/members', label: 'חברים', icon: Users, area: 'members' },
   { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
   { to: '/treatments', label: 'ליווי טיפול פסיכולוגי (שפ"ח)', icon: HeartHandshake, area: 'treatments' },
   { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },
   { to: '/plans', label: 'תכניות אישיות וייעוץ', icon: LifeBuoy, area: 'socialWork' },
-  { to: '/mediations', label: 'גישור משפחתי', icon: Handshake, area: 'requests', hideForRoles: ['NURSE'] },
-  { to: '/family', label: 'קשר משפחתי', icon: UsersRound, area: 'family' },
+  { to: '/family', label: 'קשר משפחתי', icon: UsersRound, area: 'family', also: ['/mediations'] },
   { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },
   { to: '/social-events', label: 'אירועים סוציאליים', icon: Sparkles, area: 'socialWork' },
   { to: '/bureaucracy', label: 'הפנינג בירוקרטיה', icon: FileCheck2, area: 'socialWork' },
@@ -100,7 +99,7 @@ export default function Layout() {
           )}
         >
           <nav aria-label="תפריט ראשי" className="flex flex-col gap-1">
-            {nav.map(({ to, label, icon: Icon }) => (
+            {nav.map(({ to, label, icon: Icon, also }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -108,7 +107,7 @@ export default function Layout() {
                 className={({ isActive }) =>
                   clsx(
                     'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium',
-                    isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-100',
+                    isActive || also?.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)) ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-100',
                     collapsed && 'md:justify-center md:px-0',
                   )
                 }

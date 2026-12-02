@@ -71,6 +71,7 @@ x-api-key: <המפתח>
 | `status` | `UPCOMING`, `ONGOING`, `FINISHED`, `CANCELLED` |
 | `priceType` | `FIXED` מחיר קבוע, `MONTHLY` מחיר לחודש. `null` בפעילות בחינם |
 | `registrationMode` | `REQUIRED` חובה להירשם, `NOT_NEEDED` אין צורך, `RECOMMENDED` לא חובה אבל מומלץ |
+| `isParentsEvening` | `true` בערב הורים (דף "ערב הורים" באתר). ראו "ערב הורים" בהמשך |
 
 בסדנה בלי תאריך `startDate` ו-`nextSession` הם `null`. אין ב-API תמונות.
 
@@ -124,6 +125,15 @@ x-api-key: <המפתח>
 - כותרות: `x-phone: 050-0000000`, `Content-Type: application/octet-stream`.
 - גוף הבקשה: תוכן הקובץ. PDF, JPG או PNG, עד 10MB.
 - תשובה `201 {"id":31,"name":"…"}`. את `id` שולחים כ-`fileId`.
+
+### ערב הורים
+
+פעילות עם `isParentsEvening: true` נרשמים אליה בצורה שונה:
+
+- ב-`GET /activities/{id}` השדה `familyChoices` מכיל מפה של קוד לנוסח, למשל `{"FATHER":"אני מגיע/ה עם אבא", "MOTHER":"…", "BOTH":"…", "CONSULT":"אני רוצה להתייעץ איתכם לגבי האפשרות להשתתף"}`. הגולש בוחר אחת, והקוד נשלח כ-`familyChoice` ב-`/register`. בלי בחירה: `422 FAMILY_CHOICE_REQUIRED`.
+- אחרי הרישום ההרשמה **ממתינה לאישור הצוות**, וההודעה שחוזרת אומרת זאת. אישור ההרשמה והתזכורות נשלחים רק אחרי האישור.
+- אין הודעה לגולש כשהצוות דוחה את ההרשמה. זה לא מוגדר באפיון.
+- מפגש סיכום אחרי ערב הורים ופעילות הורים קבוצתית **בלי הרשמה**: `registrationOpen` הוא `false` ו-`isParentsEvening` הוא `false`.
 
 ### רשימת המתנה
 

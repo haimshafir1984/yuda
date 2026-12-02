@@ -42,6 +42,7 @@ function siteActivity(w: Row) {
     socialType: w.socialType,
     isHoliday: w.isHoliday,
     isBirthday: w.isAnniversary,
+    isParentsEvening: w.familyType === 'PARENTS_EVENING',
     isPaid: w.isPaid,
     price: w.isPaid ? w.price : null,
     priceType: w.isPaid ? w.priceType : null,
