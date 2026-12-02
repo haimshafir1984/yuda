@@ -9,6 +9,7 @@ import { attachUser, requireAccess } from './auth/middleware';
 import { errorHandler } from './http';
 import { adminRouter, authRouter } from './routes/auth';
 import { meRouter } from './routes/me';
+import { memberImportRouter } from './routes/memberImport';
 import { membersRouter } from './routes/members';
 import { publicRouter } from './routes/public';
 import { siteAccess } from './auth/siteAccess';
@@ -36,7 +37,9 @@ export function createApp() {
   if (!isReal()) app.use(cors()); // במצב אמיתי הלקוח והשרת באותו מקור בלבד
   app.use('/api', accessLogger);
   app.use('/api', sameOrigin);
-  app.use(express.json({ limit: '1mb' }));
+  const jsonBody = express.json({ limit: '1mb' });
+  // ייבוא חברים מקבל קובץ גדול יותר, והפרסר שלו פועל בנתיב עצמו, אחרי הזדהות והרשאה
+  app.use((req, res, next) => (req.path.startsWith('/api/members/import') ? next() : jsonBody(req, res, next)));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   // זיהוי המשתמש לכל בקשה. הנתיבים הציבוריים (כניסה, דף החבר, רישום ציבורי) לפני אכיפת ההרשאות
@@ -58,6 +61,7 @@ export function createApp() {
   app.use('/api', vendorsRouter);
   app.use('/api', financeRouter);
   app.use('/api', intakeRouter);
+  app.use('/api', memberImportRouter); // לפני membersRouter: /members/import לא נתפס כ-/members/:id
   app.use('/api', stageARouter); // לפני membersRouter: /members/reports/inactive לא נתפס כ-/members/:id
   app.use('/api/members', membersRouter);
   app.use('/api', workshopsRouter);

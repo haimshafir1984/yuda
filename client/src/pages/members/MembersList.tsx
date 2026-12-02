@@ -1,6 +1,6 @@
 import { useAuth, useCan } from '../../lib/auth';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { FileUp, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, Ltr, PageHeader, Pagination, Select, Spinner } from '../../components/ui';
@@ -14,6 +14,7 @@ const PAGE_SIZE = 15;
 export default function MembersList() {
   const nav = useNavigate();
   const canEdit = useCan('members');
+  const canImport = useCan('members', 3);
   const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
   const [q, setQ] = useState('');
   const [gender, setGender] = useState('');
@@ -88,9 +89,12 @@ export default function MembersList() {
         title="חברים"
         breadcrumbs={[{ label: 'חברים' }]}
         actions={
-          <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/members/new')}>
-            <Plus className="size-4" aria-hidden /> הוסף חבר חדש
-          </Button>
+          <>
+            {canImport && <Button onClick={() => nav('/members/import')}><FileUp className="size-4" aria-hidden /> ייבוא מקובץ</Button>}
+            <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/members/new')}>
+              <Plus className="size-4" aria-hidden /> הוסף חבר חדש
+            </Button>
+          </>
         }
       />
       {report && (

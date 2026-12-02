@@ -18,6 +18,7 @@ import FinancePage from './pages/finance/FinancePage';
 import OrdersPage from './pages/finance/OrdersPage';
 import BureaucracyPage from './pages/partners/BureaucracyPage';
 import ContactMessagesPage from './pages/ContactMessagesPage';
+import ImportMembersPage from './pages/members/ImportMembersPage';
 import FormCard from './pages/forms/FormCard';
 import FormsPage from './pages/forms/FormsPage';
 import PublicForm from './pages/forms/PublicForm';
@@ -131,6 +132,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/members" element={g('members', <MembersList />)} />
+          <Route path="/members/import" element={g('members', <ImportMembersPage />)} />
           <Route path="/members/new" element={g('members', <MemberCreate />)} />
           <Route path="/members/:id" element={g('members', <MemberCard />)} />
           <Route path="/workshops" element={g('workshops', <WorkshopsList />)} />

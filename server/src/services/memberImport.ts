@@ -4,6 +4,7 @@
  * תעודות זהות והטקסטים החופשיים (סיכומי פגישות, הערות) לא נקראים ולא נשמרים; הדוח כולל מספרים בלבד.
  */
 import { prisma } from '../db';
+import { AppError } from '../errors';
 import { parseDateOnly, todayDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
 
@@ -113,15 +114,19 @@ export interface ImportReport {
   problemRows: number[];
 }
 
+const MAX_ROWS = 5000;
+const invalid = (message: string) => new AppError(400, 'IMPORT_INVALID', message);
+
 const nameKey = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`.toLowerCase();
 
 export async function importMembers(csv: string, opts: ImportOptions): Promise<ImportReport> {
   const table = parseCsv(csv);
-  if (!table.length) throw new Error('הקובץ ריק');
+  if (!table.length) throw invalid('הקובץ ריק');
+  if (table.length > MAX_ROWS + 1) throw invalid(`בקובץ יותר מ-${MAX_ROWS} שורות. יש לפצל אותו`);
   const header = table[0].map(clean);
   const col = (f: Field) => header.findIndex((h) => (ALIASES[f] as readonly string[]).includes(h));
   const idx = Object.fromEntries((Object.keys(ALIASES) as Field[]).map((f) => [f, col(f)])) as Record<Field, number>;
-  for (const f of ['first', 'last', 'phone'] as Field[]) if (idx[f] < 0) throw new Error(`בקובץ חסרה עמודה: ${MISSING_LABEL[f]}`);
+  for (const f of ['first', 'last', 'phone'] as Field[]) if (idx[f] < 0) throw invalid(`בקובץ חסרה עמודה: ${MISSING_LABEL[f]}`);
 
   const today = opts.today ?? todayDateOnly();
   const thisYear = Number(today.slice(0, 4));
