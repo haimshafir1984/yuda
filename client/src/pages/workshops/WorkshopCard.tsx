@@ -7,6 +7,7 @@ import SendMessageDialog from '../../components/SendMessageDialog';
 import ActivityTypeFields from '../../components/ActivityTypeFields';
 import FamilyPanel from '../family/FamilyPanel';
 import { RemindersTab, WaitlistTab } from './WorkshopExtraTabs';
+import WorkshopContentTab from './WorkshopContentTab';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
@@ -236,6 +237,8 @@ export default function WorkshopCard() {
 
   const tabs = [
     { value: 'general', label: 'פרטים כלליים' },
+    // אירוע פנימי לא מתפרסם באתר
+    ...(w.isInternal ? [] : [{ value: 'content', label: 'תוכן לאתר' }]),
     { value: 'settings', label: 'הגדרות הרשמה' },
     { value: 'questions', label: 'שאלות הרשמה' },
     { value: 'registrants', label: `נרשמים (${w.registrantCount})` },
@@ -300,6 +303,7 @@ export default function WorkshopCard() {
       <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList tabs={tabs} />
         <TabsContent value="general"><GeneralTab w={w} /></TabsContent>
+        <TabsContent value="content"><WorkshopContentTab w={w} /></TabsContent>
         <TabsContent value="settings"><RegistrationSettingsTab w={w} /></TabsContent>
         <TabsContent value="questions"><QuestionsTab workshop={w} /></TabsContent>
         <TabsContent value="registrants"><RegistrantsTab workshop={w} /></TabsContent>

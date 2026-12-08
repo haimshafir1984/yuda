@@ -1,3 +1,4 @@
+import * as images from '../services/activityImages';
 import { hasAnyRole } from '../auth/roles';
 import { prisma } from '../db';
 import { Router } from 'express';
@@ -66,6 +67,23 @@ workshopsRouter.post(
   }),
 );
 
+// ----- תמונות לאתר -----
+// נתיב מפורש לכל תמונה, כדי שכלל ההרשאה יחול על כתובות קבועות
+for (const kind of ['main', 'facilitator'] as const) {
+  const path = `/workshops/:id/images/${kind}`;
+  workshopsRouter.get(path, asyncHandler(async (req, res) => {
+    const f = await images.readImage(idParam(req), kind);
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store' }).send(f.content);
+  }));
+  workshopsRouter.post(path, rawFile, asyncHandler(async (req, res) => {
+    await images.setImage(idParam(req), kind, req.body, fileName(req.query.name));
+    res.status(201).json(await workshops.getWorkshop(idParam(req)));
+  }));
+  workshopsRouter.delete(path, asyncHandler(async (req, res) => {
+    await images.removeImage(idParam(req), kind);
+    res.json(await workshops.getWorkshop(idParam(req)));
+  }));
+}
 workshopsRouter.post('/workshops/:id/unpublish', asyncHandler(async (req, res) => res.json(await workshops.updateWorkshop(idParam(req), { status: 'DRAFT' }))));
 
 // מפגשים

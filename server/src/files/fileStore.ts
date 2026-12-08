@@ -25,7 +25,7 @@ const cleanName = (name: string) => path.basename(name.replace(/\\/g, '/')).repl
 export interface SaveInput {
   data: unknown;
   name: string;
-  category: 'INTAKE_WAIVER' | 'SIGNED_CONTRACT' | 'SOCIAL_REPORT' | 'PAYMENT_REQUEST' | 'VENDOR_CONTRACT' | 'THERAPIST_CV' | 'THERAPIST_CERTIFICATE' | 'EXPENSE_INVOICE' | 'REGISTRATION_ANSWER';
+  category: 'INTAKE_WAIVER' | 'SIGNED_CONTRACT' | 'SOCIAL_REPORT' | 'PAYMENT_REQUEST' | 'VENDOR_CONTRACT' | 'THERAPIST_CV' | 'THERAPIST_CERTIFICATE' | 'EXPENSE_INVOICE' | 'REGISTRATION_ANSWER' | 'ACTIVITY_IMAGE';
   answerWorkshopId?: number | null;
   answerMemberId?: number | null;
   expenseId?: number | null;

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
+import { imageKind, readImage, siteImagePath } from './activityImages';
 import * as pub from './publicService';
 import { createRequest } from './serviceRequestService';
 import { addIdea } from './voteService';
@@ -35,6 +36,13 @@ function siteActivity(w: Row) {
     subtitle: w.subtitle,
     description: w.description,
     facilitator: w.facilitator,
+    facilitatorBio: w.facilitatorBio,
+    facilitatorLink: w.facilitatorLink,
+    facilitatorIsMember: w.facilitatorIsMember,
+    location: w.location,
+    audienceNote: w.audienceNote,
+    image: siteImagePath(w.id, 'main', w.imageFileId),
+    facilitatorImage: siteImagePath(w.id, 'facilitator', w.facilitatorImageFileId),
     status: w.status === 'PUBLISHED' ? 'UPCOMING' : w.status,
     activityType: w.activityType,
     fixedType: w.fixedType,
@@ -85,6 +93,12 @@ async function visible(id: number) {
   const [w] = await loadRows({ id, isInternal: false, status: { not: 'DRAFT' } });
   if (!w) throw notFound('הפעילות');
   return w;
+}
+
+/** תמונה נחשפת רק כשהפעילות עצמה גלויה לאתר */
+export async function getActivityImage(id: number, kind: string) {
+  await visible(id);
+  return readImage(id, imageKind(kind));
 }
 
 export async function getActivity(id: number) {

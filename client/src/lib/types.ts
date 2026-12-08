@@ -73,6 +73,14 @@ export interface Workshop {
   maxAge: number | null;
   requireNationalInsurance: boolean;
   summary: string | null;
+  /** תוכן לאתר */
+  facilitatorBio: string | null;
+  facilitatorLink: string | null;
+  facilitatorIsMember: boolean;
+  location: string | null;
+  audienceNote: string | null;
+  imageFileId: number | null;
+  facilitatorImageFileId: number | null;
   startDate: string | null;
   endDate: string | null;
   sessionCount: number;

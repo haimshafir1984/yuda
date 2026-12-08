@@ -14,7 +14,7 @@ export async function uploadFile<T>(path: string, file: File, headers: Record<st
   return data as T;
 }
 
-export function UploadButton<T>({ path, label, onDone, disabled }: { path: string; label: string; onDone: (result: T) => void; disabled?: boolean }) {
+export function UploadButton<T>({ path, label, onDone, disabled, accept = 'application/pdf,image/png,image/jpeg' }: { path: string; label: string; onDone: (result: T) => void; disabled?: boolean; accept?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -24,7 +24,7 @@ export function UploadButton<T>({ path, label, onDone, disabled }: { path: strin
         <Upload className="size-4" aria-hidden /> {busy ? 'מעלה...' : label}
       </button>
       <input
-        ref={input} type="file" className="sr-only" tabIndex={-1} aria-label={label} accept="application/pdf,image/png,image/jpeg"
+        ref={input} type="file" className="sr-only" tabIndex={-1} aria-label={label} accept={accept}
         onChange={async (e) => {
           const file = e.target.files?.[0];
           e.target.value = '';

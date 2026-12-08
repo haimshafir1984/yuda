@@ -22,6 +22,11 @@ const memberByPhone = (body: unknown) => pub.findMemberByPhone(publicPhoneSchema
 r.get('/activities', asyncHandler(async (req, res) => res.json(await site.listActivities(site.activityQuerySchema.parse(req.query)))));
 r.get('/activities/:id', asyncHandler(async (req, res) => res.json(await site.getActivity(idParam(req)))));
 
+r.get('/activities/:id/images/:kind', asyncHandler(async (req, res) => {
+  const f = await site.getActivityImage(idParam(req), req.params.kind);
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=3600' }).send(f.content);
+}));
+
 // ---------- רישום ----------
 r.post('/activities/:id/check', asyncHandler(async (req, res) => res.json(await pub.publicCheck(idParam(req), publicPhoneSchema.parse(req.body).phone))));
 // הטלפון בכותרת ולא בכתובת, כדי שלא יישמר ביומנים

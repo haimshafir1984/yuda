@@ -106,6 +106,14 @@ model Workshop {
   attendanceRequired  Boolean          @default(true) // האם מבצעים בדיקת נוכחות
   hasAcceptance       Boolean          @default(false) // תהליך קבלה: הרשמה מהאתר ממתינה לאישור
   plannedSessionCount Int? // בסדנה מרובת מפגשים: המספר שהוגדר, גם לפני שנקבע תאריך
+  // תוכן לאתר (מנוהל ב-CRM)
+  facilitatorBio         String?
+  facilitatorLink        String?
+  facilitatorIsMember    Boolean @default(false) // "המנחה משלנו"
+  location               String? // כשהפעילות לא בחצר
+  audienceNote           String?
+  imageFileId            Int?
+  facilitatorImageFileId Int?
   isInternal          Boolean          @default(false) // אירוע פנימי: לא מתפרסם באתר, ועובר סטטוסים לפי המועדים
   acceptanceMessage   String?
   waitlistEnabled     Boolean          @default(false) // רק כשההרשמה סגורה

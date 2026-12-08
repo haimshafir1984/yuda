@@ -5,10 +5,11 @@
 ## מקורות אמת
 
 - **האפיון הקובע:** [מסמך Google Docs](https://docs.google.com/document/d/1-MTXz2grMOLbDBcA8vvbMOdJ-pbEIcYrKU4ncUcyoKE/edit). **לקריאה בלבד, אין לשנות בו דבר.** מה שכתוב בקישור עכשיו הוא הקובע.
+- **מצב נוכחי, יומן שינויים ומה פתוח: `docs/project-status.md`** (להתחיל מכאן בשיחה חדשה). הוראות לסוכנים אחרים (Codex): `AGENTS.md`, שמפנה לקובץ הזה.
 - מה בנוי, מה חסר וברירות מחדל שמחכות לאישור: `docs/remaining-work.md`.
 - אתר העמותה: [אפיון האתר](https://docs.google.com/document/d/1uxGtFNeudeBHRNMWO56GPyJOyfLJdSuq7OrlPcAPICg/edit) (**לקריאה בלבד**) ו-`docs/site-api.md` (החוזה עם בונה האתר: שינוי שובר ב-`/api/site/v1` מחייב גרסה חדשה).
 - התחברות אמיתית, אבטחה ופערים פתוחים: `docs/going-live.md`.
-- בדיקות ידניות: `docs/qa-guide.md`.
+- בדיקות ידניות: `docs/qa-guide.md`. ייבוא חברים: `docs/members-import.md`.
 - ישנים, לא להסתמך עליהם: `prompt.md`, `docs/requirements-coverage.md`, `docs/stage-a-spec-update.md`, `docs/deploy-dokploy.md`.
 
 ## כללי עבודה
@@ -33,6 +34,7 @@ npm workspaces: `server` (Express, Prisma 6, SQLite, zod) ו-`client` (React, Vi
 | `npm start` | בנייה והגשה משרת אחד ב-http://localhost:3001 |
 | `npm test` | בדיקות השרת (Vitest, על `test.db` שנוצר מחדש בכל הרצה) |
 | `npm run typecheck` | TypeScript בשרת ובלקוח |
+| `npm run import:members -w server -- "<נתיב מלא>"` | ייבוא חברים מ-CSV. בדיקה מקדימה כברירת מחדל; כתיבה רק עם `--apply --db <נתיב>` |
 
 - `server/src/routes/` נתיבים, `server/src/services/` לוגיקה, `server/src/auth/` כניסה והרשאות, `server/src/messaging/` הודעות ומתזמן.
 - `client/src/pages/` מסכים, `client/src/components/` רכיבים משותפים (`ui.tsx`).
@@ -44,6 +46,7 @@ npm workspaces: `server` (Express, Prisma 6, SQLite, zod) ו-`client` (React, Vi
 - לכל נתיב חדש חייב להיות כלל ב-`AREA_RULES`, ופעולת ניהול גם ב-`MANAGE_ROUTES`. כתובת באותיות קטנות עם מזהים מספריים. נתיב בלי כלל נחסם, ויש בדיקה שעוברת על כל הנתיבים.
 - כמה תפקידים לאדם (`auth/roles.ts`): ההרשאות **לפי התפקיד הפעיל בלבד, לעולם לא חיבור**. עד שבוחרים תפקיד אין גישה. חיפוש משתמשים לפי תפקיד: `hasAnyRole`.
 - מנהל כללי ורכזי תחומים לא רואים מידע סוציאלי אישי. לא "לתקן" את זה.
+- **"קשר משפחתי" הוא אזור אחד** (הרשאת `family`): אירועים, גישור משפחתי (`/mediations`) ומפגשי הורים חיצוניים. אל תחזירו את הגישור להרשאת `requests`.
 - עו"סית רואה **ופועלת** גם על רשומות של עו"סית אחרת (כך באפיון).
 - מצבי כניסה: `AUTH_MODE=demo` (ברירת מחדל, בלי סיסמה) ו-`real`. `AUTH_DISABLED=1` לבדיקות בלבד.
 
@@ -52,9 +55,16 @@ npm workspaces: `server` (Express, Prisma 6, SQLite, zod) ו-`client` (React, Vi
 - אוטומציה חדשה: לעדכן את פאנל "אוטומציות באזור זה" (`client/src/components/Automations.tsx`).
 - אין ספק SMS או מייל: הודעות נשמרות בתיבת היוצאות (בהגדרות).
 - קבצים שמועלים נשמרים ב-`UPLOADS_DIR`, מחוץ ל-Git, והורדה רק לפי הרשאת האזור.
+- **ממשק האתר** `/api/site/v1` (`routes/site.ts`): מפתח `SITE_API_KEY`, הפניות מהשרת של האתר בלבד. החוזה ב-`docs/site-api.md`; שינוי שובר מחייב גרסה חדשה. נתיבי הצוות לעולם לא נפתחים עם המפתח.
+- **טלפון:** תמיד דרך `normalizePhone` (`lib/phone.ts`, משלים 0 שחסר). הזיהוי באתר ובמערכת הוא לפי הטלפון המנורמל.
+- **ייבוא חברים:** `services/memberImport.ts`. תעודות זהות וטקסט חופשי לא נקראים; הדוח כולל מספרים בלבד; אין עדכון ואין מחיקה; גיבוי אוטומטי לפני כתיבה. מסד שמכיל מידע אמיתי נשאר מקומי.
+- **נתוני הדגמה:** ה-seed מדלג לגמרי כש-`AUTH_MODE=real`. לא מערבבים חברים אמיתיים עם בדויים באותו מסד, כי אי אפשר למחוק חברים.
 
 ## מלכודות ידועות
 
 - **מיגרציה:** יוצרים את ה-SQL עם `prisma migrate diff` מול מסד צל. אם נוצר `RedefineTables`, מחליפים ל-`ALTER TABLE ... ADD COLUMN`, ומוודאים שה-diff אחרי השינוי ריק. לא ליצור תיקיית מיגרציה ריקה לפני ה-diff.
 - `prisma generate` נכשל ב-Windows כשהשרת רץ.
 - בקבצים עם עברית ו-CRLF: לשמור על סופי השורות. heredoc ב-bash עם עברית ולוכסנים נשבר.
+- בדיקת מסך: להריץ שרת על עותק מסד (`node ../node_modules/tsx/dist/cli.mjs src/index.ts` מתיקיית `server`) ולעצור אחרי הבדיקה (כל התהליך שמאזין ל-3001). לא להשאיר שרת רץ.
+- ב-bash על Windows, `powershell.exe` לפעמים קורס עם segfault. להריץ סקריפטי PowerShell דרך כלי ה-PowerShell.
+- בבדיקות עם `AUTH_DISABLED=0` מתחברים בכותרת `x-demo-user` עם מזהה משתמש (ראו `tests/familyArea.test.ts`).

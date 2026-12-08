@@ -121,6 +121,12 @@ export const workshopUpdateSchema = z
     maxAge: optInt(0, 120, 'גיל מקסימלי לא תקין'),
     requireNationalInsurance: z.boolean(),
     summary: optStr(10000),
+    facilitatorBio: optStr(600),
+    // רק קישור רגיל: האתר מציג אותו כקישור לחיץ
+    facilitatorLink: z.preprocess(emptyToNull, z.string().trim().max(300).url('קישור לא תקין').regex(/^https?:\/\//i, 'הקישור צריך להתחיל ב-http או https').nullable().optional()),
+    facilitatorIsMember: z.boolean(),
+    location: optStr(120),
+    audienceNote: optStr(150),
   })
   .partial()
   .superRefine((v, ctx) => {

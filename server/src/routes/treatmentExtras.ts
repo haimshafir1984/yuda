@@ -56,7 +56,7 @@ r.post('/treatments/:id/signed-contract', rawFile, asyncHandler(async (rq, res) 
 r.get('/files/:id/download', asyncHandler(async (rq, res) => {
   // קובץ של ספק או של הוצאה יורד רק דרך הנתיבים שלהם, שבודקים את ההרשאה המתאימה
   const meta = await prisma.fileAsset.findUnique({ where: { id: idParam(rq) }, select: { vendorId: true, category: true } });
-  if (meta && (meta.vendorId !== null || /^(VENDOR_|THERAPIST_|EXPENSE_|REGISTRATION_)/.test(meta.category))) throw notFound('הקובץ');
+  if (meta && (meta.vendorId !== null || /^(VENDOR_|THERAPIST_|EXPENSE_|REGISTRATION_|ACTIVITY_)/.test(meta.category))) throw notFound('הקובץ');
   const f = await readFile(idParam(rq));
   res.set({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` });
   res.send(f.content);
