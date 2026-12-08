@@ -7,6 +7,7 @@ import { imageKind, readImage, siteImagePath } from './activityImages';
 import * as pub from './publicService';
 import { createRequest } from './serviceRequestService';
 import { addIdea } from './voteService';
+import { waitlistOpen } from './waitlistService';
 
 /** בפעילויות האלה ההשתתפות נקבעת על ידי הצוות */
 const STAFF_ONLY_FAMILY = ['PARENTS_ACTIVITY', 'SUMMARY'];
@@ -26,8 +27,16 @@ export const activityQuerySchema = z.object({
 type Row = Awaited<ReturnType<typeof loadRows>>[number];
 const loadRows = (where: object) => prisma.workshop.findMany({ where, include: { sessions: { orderBy: { date: 'asc' } } } });
 
+/** מצב אחד לכפתור ההרשמה באתר. "בקרוב" הוא רשימה נפרדת (/soon) */
+function registrationState(w: Row, open: boolean) {
+  if (w.status === 'FINISHED' || w.status === 'CANCELLED') return w.status;
+  if (w.registrationMode === 'NOT_NEEDED') return 'NOT_REQUIRED';
+  if (open) return 'OPEN';
+  return waitlistOpen(w) ? 'CLOSED_WAITLIST' : 'CLOSED';
+}
+
 function siteActivity(w: Row) {
-  const sessions = w.sessions.map((s) => ({ date: toDateOnly(s.date)!, startTime: s.startTime ?? w.startTime, endTime: s.endTime ?? w.endTime }));
+  const sessions = w.sessions.map((s) => ({ date: toDateOnly(s.date)!, startTime: s.startTime ?? w.startTime, endTime: s.endTime ?? w.endTime, title: s.title, summary: s.summary }));
   const live = w.status === 'PUBLISHED' || w.status === 'ONGOING';
   return {
     id: w.id,
@@ -43,6 +52,12 @@ function siteActivity(w: Row) {
     audienceNote: w.audienceNote,
     image: siteImagePath(w.id, 'main', w.imageFileId),
     facilitatorImage: siteImagePath(w.id, 'facilitator', w.facilitatorImageFileId),
+    cardImage: siteImagePath(w.id, 'card', w.cardImageFileId),
+    shortDescription: w.shortDescription,
+    richDescription: w.richDescription,
+    priceNote: w.priceNote,
+    bringNote: w.bringNote,
+    facilitatorRole: w.facilitatorRole,
     status: w.status === 'PUBLISHED' ? 'UPCOMING' : w.status,
     activityType: w.activityType,
     fixedType: w.fixedType,
@@ -56,6 +71,7 @@ function siteActivity(w: Row) {
     priceType: w.isPaid ? w.priceType : null,
     registrationMode: w.registrationMode,
     registrationOpen: live && w.registrationOpen && !STAFF_ONLY_FAMILY.includes(w.familyType ?? ''),
+    registrationState: registrationState(w, live && w.registrationOpen && !STAFF_ONLY_FAMILY.includes(w.familyType ?? '')),
     startDate: sessions[0]?.date ?? null,
     endDate: sessions[sessions.length - 1]?.date ?? null,
     nextSession: sessions.find((s) => s.date >= todayDateOnly()) ?? null,
@@ -108,6 +124,8 @@ export async function getActivity(id: number) {
   return {
     ...activity,
     registrationOpen: activity.registrationOpen && details.registrationOpen,
+    // ההרשמה נסגרה בפועל (למשל המועד עבר) גם אם הדגל עדיין פתוח
+    registrationState: activity.registrationState === 'OPEN' && !details.registrationOpen ? (details.waitlistAvailable ? 'CLOSED_WAITLIST' : 'CLOSED') : activity.registrationState,
     waitlistAvailable: details.waitlistAvailable,
     closedReason: details.closedReason,
     familyChoices: details.familyChoices,

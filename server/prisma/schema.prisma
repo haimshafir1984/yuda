@@ -114,6 +114,12 @@ model Workshop {
   audienceNote           String?
   imageFileId            Int?
   facilitatorImageFileId Int?
+  cardImageFileId        Int?
+  shortDescription       String?
+  richDescription        String? // Markdown: כותרות, הדגשות ורשימות
+  priceNote              String?
+  bringNote              String?
+  facilitatorRole        String?
   isInternal          Boolean          @default(false) // אירוע פנימי: לא מתפרסם באתר, ועובר סטטוסים לפי המועדים
   acceptanceMessage   String?
   waitlistEnabled     Boolean          @default(false) // רק כשההרשמה סגורה
@@ -130,6 +136,8 @@ model WorkshopSession {
   date       DateTime
   startTime  String?
   endTime    String?
+  title      String? // לאתר: שם קצר למפגש
+  summary    String? // לאתר: מה עושים בו
   createdAt  DateTime @default(now())
 
   workshop   Workshop     @relation(fields: [workshopId], references: [id])

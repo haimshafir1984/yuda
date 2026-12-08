@@ -127,6 +127,11 @@ export const workshopUpdateSchema = z
     facilitatorIsMember: z.boolean(),
     location: optStr(120),
     audienceNote: optStr(150),
+    shortDescription: optStr(400),
+    richDescription: optStr(8000),
+    priceNote: optStr(120),
+    bringNote: optStr(200),
+    facilitatorRole: optStr(80),
   })
   .partial()
   .superRefine((v, ctx) => {
@@ -137,6 +142,10 @@ export const workshopUpdateSchema = z
     if (v.startTime && v.endTime && v.endTime <= v.startTime)
       ctx.addIssue({ code: 'custom', path: ['endTime'], message: 'שעת הסיום חייבת להיות אחרי שעת ההתחלה' });
   });
+
+export const sessionTextsSchema = z.object({
+  items: z.array(z.object({ id: z.number().int(), title: z.string().trim().max(80).optional(), summary: z.string().trim().max(250).optional() })).max(100),
+});
 
 export const sessionSchema = z.object({
   date: dateStr,

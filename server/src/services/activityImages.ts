@@ -1,15 +1,15 @@
-/** תמונות הפעילות לאתר: תמונה ראשית ותמונת מנחה. קובץ שהוחלף או הוסר נשאר באחסון ולא מוצג */
+/** תמונות הפעילות לאתר: תמונת כרטיס, תמונה ראשית ותמונת מנחה. קובץ שהוחלף או הוסר נשאר באחסון ולא מוצג */
 import { currentActorName } from '../auth/context';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { readFile, saveFile } from '../files/fileStore';
 
-const COLUMNS = { main: 'imageFileId', facilitator: 'facilitatorImageFileId' } as const;
+const COLUMNS = { card: 'cardImageFileId', main: 'imageFileId', facilitator: 'facilitatorImageFileId' } as const;
 export type ImageKind = keyof typeof COLUMNS;
 
 export const imageKind = (v: string): ImageKind => {
-  if (v !== 'main' && v !== 'facilitator') throw notFound('התמונה');
-  return v;
+  if (!Object.hasOwn(COLUMNS, v)) throw notFound('התמונה');
+  return v as ImageKind;
 };
 
 /** נתיב יחסי לבסיס ממשק האתר. הפרמטר v משתנה כשמחליפים תמונה */
@@ -17,7 +17,7 @@ export const siteImagePath = (workshopId: number, kind: ImageKind, fileId: numbe
   fileId ? `/activities/${workshopId}/images/${kind}?v=${fileId}` : null;
 
 const workshopOrFail = async (id: number) => {
-  const w = await prisma.workshop.findUnique({ where: { id }, select: { imageFileId: true, facilitatorImageFileId: true } });
+  const w = await prisma.workshop.findUnique({ where: { id }, select: { cardImageFileId: true, imageFileId: true, facilitatorImageFileId: true } });
   if (!w) throw notFound('הפעילות');
   return w;
 };

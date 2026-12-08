@@ -5,12 +5,14 @@ import { useAction } from '../../components/toast';
 import { Button, Card, Checkbox, Field, InlineAlert, Input, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import type { Workshop } from '../../lib/types';
+import RichTextField from './RichTextField';
+import SessionTexts from './SessionTexts';
 import { useQueryClient } from '@tanstack/react-query';
 
 /** תמונה אחת: תצוגה, העלאה והסרה. השמירה מיידית */
-function ImageField({ w, kind, label, hint }: { w: Workshop; kind: 'main' | 'facilitator'; label: string; hint: string }) {
+function ImageField({ w, kind, label, hint }: { w: Workshop; kind: 'card' | 'main' | 'facilitator'; label: string; hint: string }) {
   const qc = useQueryClient();
-  const fileId = kind === 'main' ? w.imageFileId : w.facilitatorImageFileId;
+  const fileId = { card: w.cardImageFileId, main: w.imageFileId, facilitator: w.facilitatorImageFileId }[kind];
   const path = `/workshops/${w.id}/images/${kind}`;
   const remove = useAction(() => api.del(path), { success: 'התמונה הוסרה' });
   return (
@@ -38,10 +40,12 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
   const init = () => ({
     facilitatorBio: w.facilitatorBio ?? '', facilitatorLink: w.facilitatorLink ?? '', facilitatorIsMember: w.facilitatorIsMember,
     location: w.location ?? '', audienceNote: w.audienceNote ?? '',
+    shortDescription: w.shortDescription ?? '', richDescription: w.richDescription ?? '', priceNote: w.priceNote ?? '',
+    bringNote: w.bringNote ?? '', facilitatorRole: w.facilitatorRole ?? '',
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => setV(init()), [w.facilitatorBio, w.facilitatorLink, w.facilitatorIsMember, w.location, w.audienceNote]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setV(init()), [w.facilitatorBio, w.facilitatorLink, w.facilitatorIsMember, w.location, w.audienceNote, w.shortDescription, w.richDescription, w.priceNote, w.bringNote, w.facilitatorRole]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setErrors((p) => ({ ...p, [k]: '' }));
@@ -54,12 +58,28 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
 
   return (
     <Card className="space-y-5 p-5">
-      <InlineAlert tone="blue">התוכן כאן מוצג בדף הפעילות באתר. שם, כותרת משנה, תיאור ושם המנחה נערכים בלשונית "פרטים כלליים".</InlineAlert>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <ImageField w={w} kind="main" label="תמונה ראשית" hint="JPG או PNG, עד 10MB. מומלץ תמונה לרוחב" />
+      <InlineAlert tone="blue">התוכן כאן מוצג בדף הפעילות באתר. שם, כותרת משנה, תיאור רגיל ושם המנחה נערכים בלשונית "פרטים כלליים".</InlineAlert>
+      <div className="grid gap-5 sm:grid-cols-3">
+        <ImageField w={w} kind="card" label="תמונת כרטיס" hint="לאורך, ביחס 3:4" />
+        <ImageField w={w} kind="main" label="תמונה ראשית" hint="JPG או PNG, עד 10MB. לרוחב, ביחס 3:2, הנושא במרכז" />
         <ImageField w={w} kind="facilitator" label="תמונת המנחה" hint="JPG או PNG. מומלץ תמונה ריבועית" />
       </div>
       <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) mut.mutate(undefined); }}>
+        <Field label="תיאור קצר" hint={`פסקה אחת, לפתיחת העמוד ולכרטיס. ${v.shortDescription.length}/400`} error={errors.shortDescription}>
+          <Textarea className="min-h-16" maxLength={400} value={v.shortDescription} onChange={(e) => set('shortDescription', e.target.value)} />
+        </Field>
+        <RichTextField label="תיאור מעוצב לגוף העמוד" value={v.richDescription} onChange={(t) => set('richDescription', t)} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="מחיר כטקסט" hint='למשל "450 ש״ח לכל הסדנה"' error={errors.priceNote}>
+            <Input maxLength={120} value={v.priceNote} onChange={(e) => set('priceNote', e.target.value)} />
+          </Field>
+          <Field label="מה להביא" error={errors.bringNote}>
+            <Input maxLength={200} value={v.bringNote} onChange={(e) => set('bringNote', e.target.value)} />
+          </Field>
+          <Field label="תפקיד המנחה" hint='למשל "אמנית עץ"' error={errors.facilitatorRole}>
+            <Input maxLength={80} value={v.facilitatorRole} onChange={(e) => set('facilitatorRole', e.target.value)} />
+          </Field>
+        </div>
         <Field label="על המנחה" hint={`תיאור קצר. ${v.facilitatorBio.length}/600`} error={errors.facilitatorBio}>
           <Textarea className="min-h-20" maxLength={600} value={v.facilitatorBio} onChange={(e) => set('facilitatorBio', e.target.value)} />
         </Field>
@@ -77,6 +97,7 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
         <Checkbox label='המנחה משלנו (תגית "המנחה משלנו!" באתר)' checked={v.facilitatorIsMember} onChange={(c) => set('facilitatorIsMember', c)} />
         <div><Button type="submit" variant="primary" loading={mut.isPending}>שמירה</Button></div>
       </form>
+      <SessionTexts workshopId={w.id} />
     </Card>
   );
 }

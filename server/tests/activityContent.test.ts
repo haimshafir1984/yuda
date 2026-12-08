@@ -126,3 +126,60 @@ describe('תמונות', () => {
     await upload(other, 'main', PNG).set('x-demo-user', by('PROGRAM_COORDINATOR')).expect(403);
   });
 });
+
+/** השדות מגיליון בונת האתר (12.2026) */
+describe('שדות נוספים לדף הפעילות', () => {
+  const EXTRA = { shortDescription: 'פסקה קצרה', richDescription: '## כותרת\n**מודגש**\n- פריט', priceNote: '450 ש"ח לכל הסדנה', bringNote: 'סינר', facilitatorRole: 'אמנית עץ' };
+
+  it('נשמרים ונשלחים לאתר', async () => {
+    const id = await activity();
+    expect((await api().put(`/api/workshops/${id}`).send(EXTRA).expect(200)).body).toMatchObject(EXTRA);
+    expect(await siteItem(id)).toMatchObject(EXTRA);
+  });
+
+  it('תמונת כרטיס נפרדת מהתמונה הראשית', async () => {
+    const id = await activity();
+    await upload(id, 'card', PNG).expect(201);
+    const item = await siteItem(id);
+    expect(item.cardImage).toMatch(new RegExp(`^/activities/${id}/images/card\\?v=\\d+$`));
+    expect(item.image).toBeNull();
+    await api().get(`${SITE}${item.cardImage}`).expect(200);
+    await api().delete(`/api/workshops/${id}/images/card`).expect(200);
+    expect((await siteItem(id)).cardImage).toBeNull();
+  });
+
+  it('שם והסבר לכל מפגש', async () => {
+    const id = await activity();
+    const [s] = (await api().get(`/api/workshops/${id}/sessions`).expect(200)).body;
+    const items = [{ id: s.id, title: 'מפגש ראשון', summary: 'מכירים את החומר' }];
+    await api().put(`/api/workshops/${id}/session-texts`).send({ items }).expect(200);
+    expect((await siteItem(id)).sessions[0]).toMatchObject({ title: 'מפגש ראשון', summary: 'מכירים את החומר' });
+    expect((await api().get(`/api/workshops/${id}/sessions`).expect(200)).body[0]).toMatchObject({ title: 'מפגש ראשון' });
+  });
+
+  it('אי אפשר לשנות מפגש של פעילות אחרת', async () => {
+    const a = await activity();
+    const b = await activity();
+    const [s] = (await api().get(`/api/workshops/${b}/sessions`).expect(200)).body;
+    await api().put(`/api/workshops/${a}/session-texts`).send({ items: [{ id: s.id, title: 'x' }] }).expect(404);
+    expect((await siteItem(b)).sessions[0].title).toBeNull();
+  });
+
+  it('מצב ההרשמה לאתר', async () => {
+    const id = await activity();
+    const state = async () => (await siteItem(id)).registrationState;
+    const set = (data: object) => prisma.workshop.update({ where: { id }, data });
+    expect(await state()).toBe('OPEN');
+    await set({ registrationOpen: false, waitlistEnabled: true });
+    expect(await state()).toBe('CLOSED_WAITLIST');
+    await set({ waitlistEnabled: false });
+    expect(await state()).toBe('CLOSED');
+    await set({ registrationMode: 'NOT_NEEDED' });
+    expect(await state()).toBe('NOT_REQUIRED');
+    await set({ status: 'FINISHED' });
+    expect(await state()).toBe('FINISHED');
+    await set({ status: 'CANCELLED' });
+    expect(await state()).toBe('CANCELLED');
+    expect((await api().get(`${SITE}/activities`).expect(200)).body.items).toEqual([]);
+  });
+});

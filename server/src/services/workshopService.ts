@@ -92,6 +92,12 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     facilitatorIsMember: w.facilitatorIsMember,
     location: w.location,
     audienceNote: w.audienceNote,
+    cardImageFileId: w.cardImageFileId,
+    shortDescription: w.shortDescription,
+    richDescription: w.richDescription,
+    priceNote: w.priceNote,
+    bringNote: w.bringNote,
+    facilitatorRole: w.facilitatorRole,
     imageFileId: w.imageFileId,
     facilitatorImageFileId: w.facilitatorImageFileId,
     startDate: toDateOnly(sessions[0]?.date),
@@ -267,6 +273,11 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
         ...(input.facilitatorIsMember !== undefined && { facilitatorIsMember: input.facilitatorIsMember }),
         ...(input.location !== undefined && { location: input.location }),
         ...(input.audienceNote !== undefined && { audienceNote: input.audienceNote }),
+        ...(input.shortDescription !== undefined && { shortDescription: input.shortDescription }),
+        ...(input.richDescription !== undefined && { richDescription: input.richDescription }),
+        ...(input.priceNote !== undefined && { priceNote: input.priceNote }),
+        ...(input.bringNote !== undefined && { bringNote: input.bringNote }),
+        ...(input.facilitatorRole !== undefined && { facilitatorRole: input.facilitatorRole }),
       },
     });
 
@@ -319,10 +330,19 @@ export async function listSessions(workshopId: number) {
     date: toDateOnly(s.date)!,
     startTime: s.startTime,
     endTime: s.endTime,
+    title: s.title,
+    summary: s.summary,
     attendanceRecorded: s.attendance.length > 0,
     presentCount: s.attendance.filter((a) => a.status === 'PRESENT').length,
     absentCount: s.attendance.filter((a) => a.status === 'ABSENT').length,
   }));
+}
+
+/** טקסטים לאתר בלבד: לא משנה מועדים ולכן לא מתזמן מחדש */
+export async function setSessionTexts(workshopId: number, items: { id: number; title?: string; summary?: string }[]) {
+  const own = new Set((await prisma.workshopSession.findMany({ where: { workshopId }, select: { id: true } })).map((s) => s.id));
+  if (items.some((i) => !own.has(i.id))) throw notFound('המפגש');
+  await prisma.$transaction(items.map((i) => prisma.workshopSession.update({ where: { id: i.id }, data: { title: i.title || null, summary: i.summary || null } })));
 }
 
 export async function addSession(workshopId: number, input: z.infer<typeof sessionSchema>) {

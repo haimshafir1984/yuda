@@ -81,6 +81,12 @@ export interface Workshop {
   audienceNote: string | null;
   imageFileId: number | null;
   facilitatorImageFileId: number | null;
+  cardImageFileId: number | null;
+  shortDescription: string | null;
+  richDescription: string | null;
+  priceNote: string | null;
+  bringNote: string | null;
+  facilitatorRole: string | null;
   startDate: string | null;
   endDate: string | null;
   sessionCount: number;
@@ -98,6 +104,8 @@ export interface SessionRow {
   date: string;
   startTime: string | null;
   endTime: string | null;
+  title: string | null;
+  summary: string | null;
   attendanceRecorded: boolean;
   presentCount: number;
   absentCount: number;

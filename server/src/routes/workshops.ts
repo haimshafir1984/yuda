@@ -15,6 +15,7 @@ import {
   questionSchema,
   registerSchema,
   sessionSchema,
+  sessionTextsSchema,
   workshopCreateSchema,
   workshopUpdateSchema,
 } from '../validation';
@@ -69,7 +70,7 @@ workshopsRouter.post(
 
 // ----- תמונות לאתר -----
 // נתיב מפורש לכל תמונה, כדי שכלל ההרשאה יחול על כתובות קבועות
-for (const kind of ['main', 'facilitator'] as const) {
+for (const kind of ['card', 'main', 'facilitator'] as const) {
   const path = `/workshops/:id/images/${kind}`;
   workshopsRouter.get(path, asyncHandler(async (req, res) => {
     const f = await images.readImage(idParam(req), kind);
@@ -87,6 +88,10 @@ for (const kind of ['main', 'facilitator'] as const) {
 workshopsRouter.post('/workshops/:id/unpublish', asyncHandler(async (req, res) => res.json(await workshops.updateWorkshop(idParam(req), { status: 'DRAFT' }))));
 
 // מפגשים
+workshopsRouter.put('/workshops/:id/session-texts', asyncHandler(async (req, res) => {
+  await workshops.setSessionTexts(idParam(req), sessionTextsSchema.parse(req.body).items);
+  res.json(await workshops.listSessions(idParam(req)));
+}));
 workshopsRouter.get('/workshops/:id/sessions', asyncHandler(async (req, res) => res.json(await workshops.listSessions(idParam(req)))));
 
 workshopsRouter.post(
