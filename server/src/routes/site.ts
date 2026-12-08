@@ -65,6 +65,7 @@ r.post('/contact', asyncHandler(async (req, res) => {
 
 /** מסך הצוות לפניות "יצירת קשר". אחרי אכיפת ההרשאות */
 export const contactStaffRouter = Router();
+contactStaffRouter.get('/contact-messages/new-count', asyncHandler(async (_req, res) => res.json(await contact.countNewContacts())));
 contactStaffRouter.get('/contact-messages', asyncHandler(async (_req, res) => res.json(await contact.listContacts())));
 contactStaffRouter.patch('/contact-messages/:id', asyncHandler(async (req, res) =>
   res.json(await contact.setContactStatus(idParam(req), contact.contactStatusSchema.parse(req.body).status))));

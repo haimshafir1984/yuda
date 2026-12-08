@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../lib/api';
 import clsx from 'clsx';
 import { CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -39,6 +41,12 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const { me, can } = useAuth();
+  const newContacts = useQuery({
+    queryKey: ['contact-new-count'],
+    queryFn: () => api.get<{ count: number }>('/contact-messages/new-count'),
+    enabled: can('settings'),
+    refetchInterval: 60_000,
+  }).data?.count ?? 0;
   const nav = NAV.filter((n) => can(n.area) && !n.hideForRoles?.includes(me?.user?.role ?? ''));
   const real = me?.authMode === 'real';
   const logout = useLogout();
@@ -114,6 +122,11 @@ export default function Layout() {
               >
                 <Icon className="size-5 shrink-0" aria-hidden />
                 <span className={clsx(collapsed && 'md:sr-only')}>{label}</span>
+                {to === '/contact-messages' && newContacts > 0 && (
+                  <span className="ms-auto rounded-full bg-red-600 px-1.5 text-xs font-bold text-white" title="פניות חדשות">
+                    {newContacts}<span className="sr-only"> פניות חדשות</span>
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>

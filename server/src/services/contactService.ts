@@ -1,6 +1,6 @@
 /**
  * "יצירת קשר": פניות מהטופס שבאתר. לפי האפיון נשמרים תאריך, פרטים וסטטוס (חדש, בטיפול, טופל).
- * מי מטפל, התראות ותזכורות עוד לא הוגדרו באפיון, ולכן לא נבנו.
+ * התראה: מונה בתפריט למי שרואה את הפניות. מי מטפל, הודעה במייל ותזכורות עוד לא הוגדרו באפיון, ולכן לא נבנו.
  */
 import { z } from 'zod';
 import { currentActorName } from '../auth/context';
@@ -34,6 +34,9 @@ export async function submitContact(input: z.infer<typeof contactSchema>) {
   if (await prisma.contactMessage.findFirst({ where: { ...data, createdAt: { gte: new Date(Date.now() - 10_000) } } })) return;
   await prisma.contactMessage.create({ data });
 }
+
+/** למונה ליד "יצירת קשר" בתפריט: בלי פרטים אישיים */
+export const countNewContacts = async () => ({ count: await prisma.contactMessage.count({ where: { status: 'NEW' } }) });
 
 export async function listContacts() {
   const rows = await prisma.contactMessage.findMany({ orderBy: { id: 'desc' } });

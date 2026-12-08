@@ -22,7 +22,10 @@ r.delete(/^\/social-work\//, archived);
 
 r.get('/service-meta', asyncHandler(async (_req, res) => {
   const names = await assignableNames(STAFF_ROLES);
-  res.json({ staff: names.length ? names : SOCIAL_WORKERS });
+  const mediators = await assignableNames(['MEDIATOR']);
+  const staff = names.length ? names : SOCIAL_WORKERS;
+  // בלי משתמש בתפקיד מגשר (מסד ישן): כל הצוות, כדי שאפשר יהיה לפתוח כרטיס
+  res.json({ staff, mediators: mediators.length ? mediators : staff });
 }));
 
 // ----- פניות -----

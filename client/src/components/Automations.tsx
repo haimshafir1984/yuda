@@ -1,5 +1,6 @@
 import { Zap } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { areaOfPathname, useAuth } from '../lib/auth';
 
 /**
  * דרישה רוחבית באפיון: בכל אזור לתעד את האוטומציות שקשורות אליו, כדי שמנהל ידע מה קורה מאחורי הקלעים.
@@ -63,7 +64,7 @@ const AREAS: { prefix: string; title: string; items: string[] }[] = [
     ],
   },
   { prefix: '/requests', title: 'פניות', items: ['שיוך אוטומטי לפי קטגוריה: ייעוץ בריאות לאחות, גישור משפחתי למגשר, והשאר לעו"סית.', 'בקשת סיוע שנשלחת מאתר העמותה נפתחת כפנייה חדשה במקור "אתר", ומשויכת באותה צורה.'] },
-  { prefix: '/contact-messages', title: 'יצירת קשר', items: ['הודעה מטופס "יצירת קשר" באתר נכנסת לכאן בסטטוס "חדש". עוד לא נשלחות התראות או תזכורות.'] },
+  { prefix: '/contact-messages', title: 'יצירת קשר', items: ['הודעה מטופס "יצירת קשר" באתר נכנסת לכאן בסטטוס "חדש". בתפריט מופיע מספר הפניות החדשות. לא נשלחים מייל או תזכורות.'] },
   {
     prefix: '/plans', title: 'תכניות אישיות וייעוץ',
     items: [
@@ -83,8 +84,11 @@ const AREAS: { prefix: string; title: string; items: string[] }[] = [
 
 export default function Automations() {
   const { pathname } = useLocation();
+  const { can } = useAuth();
   const area = AREAS.find((a) => pathname === a.prefix);
-  if (!area) return null;
+  const permission = areaOfPathname(pathname);
+  // במסך "אין הרשאה" לא מציגים גם את ההסבר על האזור
+  if (!area || (permission && !can(permission))) return null;
   return (
     <details className="mt-6 rounded-lg border border-slate-200 bg-white p-3 text-sm">
       <summary className="flex cursor-pointer items-center gap-2 font-medium text-slate-700"><Zap className="size-4 text-amber-600" aria-hidden /> אוטומציות באזור "{area.title}"</summary>

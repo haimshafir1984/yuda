@@ -12,7 +12,7 @@ import { fmtDate, mediationContactLabel, parentLabel, todayStr, withWhomLabel } 
 import type { Mediation, MediationContact } from '../../lib/types';
 import FamilySectionNav from '../family/FamilySectionNav';
 
-const useMediators = () => useQuery({ queryKey: ['service-meta'], queryFn: () => api.get<{ staff: string[] }>('/service-meta') });
+const useMediators = () => useQuery({ queryKey: ['service-meta'], queryFn: () => api.get<{ mediators: string[] }>('/service-meta') });
 
 export function MediationList() {
   const nav = useNavigate();
@@ -71,8 +71,8 @@ export function MediationList() {
         <div className="space-y-4">
           <MemberPicker value={member} onChange={setMember} presetId={preset} error={errors.memberId} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="המגשר" required error={errors.mediator}><Select value={f.mediator} onChange={(e) => setF({ ...f, mediator: e.target.value })}><option value="">בחירה</option>{(staff.data?.staff ?? []).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
-            <Field label="מגשר נוסף (אפשר שניים)"><Select value={f.mediator2} onChange={(e) => setF({ ...f, mediator2: e.target.value })}><option value="">ללא</option>{(staff.data?.staff ?? []).filter((s) => s !== f.mediator).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
+            <Field label="המגשר" required error={errors.mediator}><Select value={f.mediator} onChange={(e) => setF({ ...f, mediator: e.target.value })}><option value="">בחירה</option>{(staff.data?.mediators ?? []).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
+            <Field label="מגשר נוסף (אפשר שניים)"><Select value={f.mediator2} onChange={(e) => setF({ ...f, mediator2: e.target.value })}><option value="">ללא</option>{(staff.data?.mediators ?? []).filter((s) => s !== f.mediator).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
           </div>
           <fieldset>
             <legend className="mb-1 text-sm font-medium text-slate-700">ההורים המשתתפים בגישור <span className="text-red-600" aria-hidden>*</span></legend>
