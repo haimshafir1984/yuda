@@ -116,6 +116,11 @@ export const Badge = ({ tone = 'gray', children }: { tone?: Tone; children: Reac
   <span className={clsx('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium', tones[tone])}>{children}</span>
 );
 
+/** "שייך לתכנית ביטוח לאומי: כן": כחול ובולט, כי זה הצבע של ביטוח לאומי */
+export const NiYes = ({ children = 'כן' }: { children?: ReactNode }) => (
+  <span className="inline-flex items-center rounded-full bg-blue-600 px-3 py-1 text-sm font-bold text-white">{children}</span>
+);
+
 export const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={clsx('rounded-lg border border-slate-200 bg-white shadow-sm', className)}>{children}</div>
 );

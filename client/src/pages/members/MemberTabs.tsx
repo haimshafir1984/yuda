@@ -13,7 +13,7 @@ import { activityTypeLabel, attendanceLabel, copayPaymentLabel, fmtDate, fmtDate
 import { ShabbatSection } from '../shabbat/ShabbatMemberSection';
 import { MediationSection } from './MemberStatusTabs';
 import CareSection from './CareSection';
-import type { ActivityRow, ExceptionRow, Member, MemberCopayRow, MemberNote, MemberSessionAttendance, Restriction, ServiceRequest, SocialProcess, Treatment, TreatmentExceptionRow, Workshop } from '../../lib/types';
+import type { ActivityRow, ExceptionRow, Member, MemberCopayRow, MemberNote, Restriction, ServiceRequest, SocialProcess, Treatment, TreatmentExceptionRow, Workshop } from '../../lib/types';
 
 const FILTERS = [
   { value: 'all', label: 'הכל' },
@@ -30,7 +30,6 @@ export function ActivityTab({ memberId }: { memberId: number }) {
   const [viewing, setViewing] = useState<ActivityRow | null>(null);
   const [sort, setSort] = useState<{ sort: string; order: 'asc' | 'desc' }>({ sort: 'date', order: 'desc' });
   const activity = useQuery({ queryKey: ['member-activity', memberId], queryFn: () => api.get<ActivityRow[]>(`/members/${memberId}/activity`) });
-  const detail = useQuery({ queryKey: ['member-session-attendance', memberId], queryFn: () => api.get<MemberSessionAttendance[]>(`/members/${memberId}/session-attendance`) });
 
   if (activity.isLoading) return <Spinner />;
   if (activity.error) return <ErrorBlock error={activity.error} onRetry={() => activity.refetch()} />;
@@ -80,19 +79,6 @@ export function ActivityTab({ memberId }: { memberId: number }) {
           {r.details ? 'פרטים' : 'פתח סדנה'}
         </Button>
       ),
-    },
-  ];
-
-  const detailRows = detail.data ?? [];
-  const detailCols: Column<MemberSessionAttendance>[] = [
-    { key: 'w', header: 'סדנה', cell: (r) => r.workshopName },
-    { key: 'n', header: 'מפגש', cell: (r) => `מפגש ${r.sessionNumber}` },
-    { key: 'd', header: 'תאריך', cell: (r) => fmtDate(r.date) },
-    { key: 't', header: 'שעה', cell: (r) => r.startTime ?? '—' },
-    {
-      key: 's',
-      header: 'נוכחות',
-      cell: (r) => <Badge tone={r.status === 'PRESENT' ? 'green' : r.status === 'ABSENT' ? 'red' : 'gray'}>{attendanceLabel[r.status]}</Badge>,
     },
   ];
 
@@ -148,12 +134,10 @@ export function ActivityTab({ memberId }: { memberId: number }) {
           </div>
         )}
       </Dialog>
-      {detailRows.length > 0 && (
-        <Card>
-          <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">פירוט נוכחות לפי מפגש</h2>
-          <DataTable caption="נוכחות לפי מפגש" columns={detailCols} rows={detailRows} rowKey={(r) => `${r.registrationId}-${r.sessionId}`} />
-        </Card>
-      )}
+      <InlineAlert tone="red">
+        <strong className="block">השתתפות בתכניות עוד לא מוצגת כאן.</strong>
+        אזור התכניות (מלגות, צא ולמד, אלו לאלו ותכנית סדרה) עוד לא נבנה, ובנייתו תוסיף לכאן את ההשתתפות של החבר בתכניות. לבדוק בהמשך.
+      </InlineAlert>
       <ShabbatSection memberId={memberId} />
     </div>
   );
@@ -478,7 +462,7 @@ function ReceivedSection({ memberId }: { memberId: number }) {
           { key: 'p', header: 'מצב', cell: (r) => (r.paidDate ? `שולם ${fmtDate(r.paidDate)}` : `מתוכנן ל-${fmtDate(r.dueDate)}`) },
         ]} />
       )}
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">מלגות סטודנטים וצא ולמד יוצגו כשייבנו אזורי התכניות.</p>
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">קיימים סוגי מלגות נוספים: מלגות סטודנטים, צא ולמד ועוד. הם יוצגו כאן כשייבנו אזורי התכניות, ויש לציין כאן את כל הסוגים.</p>
     </Card>
   );
 }
@@ -486,6 +470,7 @@ function ReceivedSection({ memberId }: { memberId: number }) {
 export function LedgerTab({ memberId }: { memberId: number }) {
   return (
     <div className="space-y-4">
+      <WorkshopPaymentsSection memberId={memberId} />
       <CopaySection memberId={memberId} />
       <ReceivedSection memberId={memberId} />
     </div>
@@ -517,7 +502,35 @@ function CopaySection({ memberId }: { memberId: number }) {
         <Badge tone={pending > 0 ? 'amber' : 'green'}>יתרה שטרם שולמה: {fmtMoney(pending)}</Badge>
       </div>
       <DataTable caption="השתתפות עצמית בשפ״ח" columns={columns} rows={rows} rowKey={(r) => r.reportId} empty={<EmptyState title="אין נתוני השתתפות עצמית" text="הנתונים נגזרים מדיווחים חודשיים מאושרים בתהליכי שפ״ח." />} />
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">תשלומים על סדנאות ואירועים יוצגו כשתחובר סליקה. הסכומים כאן לצורכי מעקב בלבד.</p>
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">הסכומים כאן לצורכי מעקב בלבד.</p>
+    </Card>
+  );
+}
+
+interface WorkshopPaymentRow { registrationId: number; workshopId: number; workshopName: string; amount: number; reference: string | null; reportedAt: string }
+
+/** כספים ששילם: השתתפות עצמית בסדנאות ואירועים, כפי שדווחה בהרשמה */
+function WorkshopPaymentsSection({ memberId }: { memberId: number }) {
+  const nav = useNavigate();
+  const q = useQuery({ queryKey: ['member-workshop-payments', memberId], queryFn: () => api.get<WorkshopPaymentRow[]>(`/members/${memberId}/workshop-payments`) });
+  if (q.isLoading) return <Spinner />;
+  if (q.error) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  const rows = q.data ?? [];
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  const columns: Column<WorkshopPaymentRow>[] = [
+    { key: 'd', header: 'תאריך', cell: (r) => fmtDate(r.reportedAt) },
+    { key: 'w', header: 'סדנה או אירוע', cell: (r) => r.workshopName },
+    { key: 'a', header: 'סכום השתתפות עצמית', cell: (r) => fmtMoney(r.amount) },
+    { key: 'r', header: 'אסמכתה', cell: (r) => r.reference ?? '—' },
+    { key: 'o', header: 'פעולה', cell: (r) => <Button size="sm" onClick={() => nav(`/workshops/${r.workshopId}`)}>פתח סדנה</Button> },
+  ];
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3">
+        <h2 className="font-semibold text-slate-900">השתתפות עצמית בסדנאות ואירועים</h2>
+        <Badge tone="blue">סה״כ ששולם: {fmtMoney(total)}</Badge>
+      </div>
+      <DataTable caption="השתתפות עצמית בסדנאות ואירועים" columns={columns} rows={rows} rowKey={(r) => r.registrationId} empty={<EmptyState title="אין תשלומים מתועדים" text="תשלום מתועד כשהוא מדווח בהרשמה מהאתר. אין עדיין סליקה בתוך המערכת." />} />
     </Card>
   );
 }

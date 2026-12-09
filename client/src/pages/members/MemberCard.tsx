@@ -1,15 +1,14 @@
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useAuth, useCan, useEditState } from '../../lib/auth';
-import SendMessageDialog from '../../components/SendMessageDialog';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, MessageSquare, Pencil } from 'lucide-react';
+import { ArrowRight, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import MemberFamilyTab from '../family/MemberFamilyTab';
-import { Badge, Button, Card, ErrorBlock, Ltr, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
+import { Badge, Button, Card, ErrorBlock, Ltr, NiYes, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api } from '../../lib/api';
-import { channelLabel, fmtDate, fmtTenure, genderLabel, isRemoved, maritalLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
+import { fmtDate, fmtTenure, genderLabel, isRemoved, maritalLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
 import type { Member } from '../../lib/types';
 import MemberForm, { fromMember } from './MemberForm';
 import { ComplaintsTab, StaffNotes, StatusTab } from './MemberStatusTabs';
@@ -51,8 +50,7 @@ function PersonalTab({ member, editing, setEditing }: { member: Member; editing:
         <Detail label="שנת לידה">{member.birthYear ? String(member.birthYear) : ''}</Detail>
         <Detail label="מצב משפחתי">{member.maritalStatus ? maritalLabel[member.maritalStatus] : ''}</Detail>
         <Detail label="מספר ילדים">{member.childrenCount == null ? '' : String(member.childrenCount)}</Detail>
-        <Detail label="שייך לתכנית ביטוח לאומי">{member.nationalInsurance ? 'כן' : 'לא'}</Detail>
-        <Detail label="ערוץ תקשורת מועדף">{channelLabel[member.preferredChannel]}</Detail>
+        <Detail label="שייך לתכנית ביטוח לאומי">{member.nationalInsurance ? <NiYes /> : 'לא'}</Detail>
         <Detail label="תאריך הצטרפות">{fmtDate(member.joinDate)}</Detail>
         <Detail label="סטטוס"><Badge tone={memberStatusTone(member.status)}>{memberStatusLabel[member.status] ?? member.status}</Badge></Detail>
       </dl>
@@ -60,6 +58,7 @@ function PersonalTab({ member, editing, setEditing }: { member: Member; editing:
         <Pencil className="size-4" aria-hidden /> עריכת פרטים
       </Button>
     </Card>
+    <PreferencesTab member={member} />
     <StaffNotes memberId={member.id} />
     </div>
   );
@@ -75,7 +74,6 @@ export default function MemberCard() {
   const canSocial = useCan('socialWork', 1);
   const canFamily = useCan('family', 1);
   const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
-  const [sending, setSending] = useState(false);
 
   if (isLoading) return <Spinner />;
   if (error || !m) return <ErrorBlock error={error ?? new Error('החבר לא נמצא')} onRetry={() => refetch()} />;
@@ -89,11 +87,7 @@ export default function MemberCard() {
     { value: 'social', label: 'שירותים סוציאליים' },
     ...(canFamily ? [{ value: 'family', label: 'קשר משפחתי' }] : []),
     { value: 'ledger', label: 'כרטסת' },
-    { value: 'prefs', label: 'העדפות' },
-    { value: 'status', label: 'סטטוס והרחקות' },
-    ...(canSocial ? [{ value: 'complaints', label: 'דיווחים ותלונות' }] : []),
-    { value: 'restrictions', label: 'הגבלות' },
-    { value: 'exceptions', label: 'חריגות' },
+    { value: 'conduct', label: 'תקינות והתנהלות' },
   ];
   const activeTab = tabs.some((t) => t.value === tab) ? tab : 'personal';
 
@@ -108,7 +102,7 @@ export default function MemberCard() {
             <span>טלפון: <Ltr>{m.phone}</Ltr></span>
             <span>גיל: {m.age ?? 'לא ידוע'}</span>
             <span>ותק: {fmtTenure(m.tenure)}</span>
-            {m.nationalInsurance && <Badge tone="teal">ביטוח לאומי</Badge>}
+            {m.nationalInsurance && <NiYes>ביטוח לאומי</NiYes>}
             <Badge tone={memberStatusTone(m.status)}>{memberStatusLabel[m.status] ?? m.status}</Badge>
           </span>
         }
@@ -122,9 +116,6 @@ export default function MemberCard() {
               }}
             >
               <Pencil className="size-4" aria-hidden /> עריכה
-            </Button>
-            <Button disabled={readOnly} onClick={() => setSending(true)}>
-              <MessageSquare className="size-4" aria-hidden /> שליחת הודעה
             </Button>
             <Button onClick={() => nav('/members')}>
               <ArrowRight className="size-4" aria-hidden /> חזרה לרשימת החברים
@@ -159,23 +150,15 @@ export default function MemberCard() {
         <TabsContent value="ledger">
           <LedgerTab memberId={m.id} />
         </TabsContent>
-        <TabsContent value="prefs">
-          <PreferencesTab member={m} />
-        </TabsContent>
-        <TabsContent value="status">
-          <StatusTab member={m} />
-        </TabsContent>
-        <TabsContent value="complaints">
-          <ComplaintsTab member={m} />
-        </TabsContent>
-        <TabsContent value="restrictions">
-          <RestrictionsTab memberId={m.id} />
-        </TabsContent>
-        <TabsContent value="exceptions">
-          <ExceptionsTab memberId={m.id} />
+        <TabsContent value="conduct">
+          <div className="space-y-6">
+            <section aria-labelledby="conduct-status"><h2 id="conduct-status" className="mb-2 text-lg font-semibold text-slate-900">סטטוס והרחקות</h2><StatusTab member={m} /></section>
+            <section aria-labelledby="conduct-restrictions"><h2 id="conduct-restrictions" className="mb-2 text-lg font-semibold text-slate-900">הגבלות</h2><RestrictionsTab memberId={m.id} /></section>
+            <section aria-labelledby="conduct-exceptions"><h2 id="conduct-exceptions" className="mb-2 text-lg font-semibold text-slate-900">חריגות</h2><ExceptionsTab memberId={m.id} /></section>
+            {canSocial && <section aria-labelledby="conduct-complaints"><h2 id="conduct-complaints" className="mb-2 text-lg font-semibold text-slate-900">דיווחים ותלונות</h2><ComplaintsTab member={m} /></section>}
+          </div>
         </TabsContent>
       </Tabs>
-      <SendMessageDialog open={sending} onClose={() => setSending(false)} memberIds={[m.id]} recipientLabel={m.fullName} related={{ type: 'MEMBER', id: m.id }} />
       {isRemoved(m.status) && <span className="sr-only">חבר מורחק</span>}
     </>
   );

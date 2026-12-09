@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FileUp, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, Ltr, PageHeader, Pagination, Select, Spinner } from '../../components/ui';
+import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, Ltr, NiYes, PageHeader, Pagination, Select, Spinner } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate, genderLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
@@ -51,7 +51,7 @@ export default function MembersList() {
     { key: 'gender', header: 'מגדר', sortKey: 'gender', cell: (m) => (m.gender ? genderLabel[m.gender] : '—') },
     { key: 'joinDate', header: 'תאריך הצטרפות', sortKey: 'joinDate', cell: (m) => fmtDate(m.joinDate) },
     { key: 'status', header: 'סטטוס', cell: (m) => <Badge tone={memberStatusTone(m.status)}>{memberStatusLabel[m.status] ?? m.status}</Badge> },
-    { key: 'ni', header: 'ביטוח לאומי', sortKey: 'nationalInsurance', cell: (m) => (m.nationalInsurance ? <span className="inline-flex items-center rounded-full bg-blue-600 px-3 py-1 text-sm font-bold text-white">כן</span> : <Badge>לא</Badge>) },
+    { key: 'ni', header: 'ביטוח לאומי', sortKey: 'nationalInsurance', cell: (m) => (m.nationalInsurance ? <NiYes /> : <Badge>לא</Badge>) },
     {
       key: 'open',
       header: 'פעולה',

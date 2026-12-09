@@ -58,6 +58,7 @@ membersRouter.patch(
 
 membersRouter.get('/:id/activity', asyncHandler(async (req, res) => res.json(await members.memberActivity(idParam(req)))));
 membersRouter.get('/:id/session-attendance', asyncHandler(async (req, res) => res.json(await members.memberSessionAttendance(idParam(req)))));
+membersRouter.get('/:id/workshop-payments', asyncHandler(async (req, res) => res.json(await members.memberWorkshopPayments(idParam(req)))));
 membersRouter.get('/:id/exceptions', asyncHandler(async (req, res) => res.json(await members.memberExceptions(idParam(req)))));
 
 membersRouter.get('/:id/restrictions', asyncHandler(async (req, res) => res.json(await members.listRestrictions(idParam(req)))));

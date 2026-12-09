@@ -322,6 +322,20 @@ export async function memberExceptions(memberId: number) {
   ].sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** כספים ששילם החבר על סדנאות ואירועים: תשלומים שדווחו בהרשמה (מהאתר), מהחדש לישן */
+export async function memberWorkshopPayments(memberId: number) {
+  await getMember(memberId);
+  const rows = await prisma.registration.findMany({
+    where: { memberId, paymentAmount: { not: null } },
+    include: { workshop: { select: { id: true, name: true } } },
+    orderBy: [{ paymentReportedAt: 'desc' }, { id: 'desc' }],
+  });
+  return rows.map((r) => ({
+    registrationId: r.id, workshopId: r.workshopId, workshopName: r.workshop.name,
+    amount: r.paymentAmount!, reference: r.paymentReference, reportedAt: (r.paymentReportedAt ?? r.registeredAt).toISOString(),
+  }));
+}
+
 export async function addManualException(memberId: number, text: string, date: string | null | undefined) {
   await getMember(memberId);
   await prisma.memberManualException.create({ data: { memberId, text, date: parseDateOnly(date ?? todayDateOnly()), createdByName: currentActorName() } });
