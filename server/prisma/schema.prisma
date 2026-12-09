@@ -51,6 +51,7 @@ model Member {
   ideas           MemberIdea[]
   manualExceptions MemberManualException[]
   treatmentIntakes TreatmentIntake[]
+  shabbatInvitations ShabbatInvitation[]
   @@index([phoneNormalized])
 }
 
@@ -1679,4 +1680,44 @@ model UserRole {
   user AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, role])
+}
+
+// ======================= סעודות שבת (דצמבר 2026) =======================
+
+/// סעודת שבת: סוג אירוע נפרד מסדנה ומאירוע רגיל. הזמנות בגלים, אישור בקישור אישי, סימון נוכחות אחרי האירוע
+model ShabbatMeal {
+  id              Int      @id @default(autoincrement())
+  date            DateTime
+  status          String   @default("PLANNED") // PLANNED | HELD | CANCELLED
+  invitationText  String? // ריק = נוסח ברירת המחדל מהתבנית
+  responseDays    Int      @default(2) // תוך כמה ימים צריך לאשר
+  expensesAmount  Float?
+  expensesNote    String?
+  notes           String?
+  createdByName   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  invitations ShabbatInvitation[]
+
+  @@index([date])
+}
+
+model ShabbatInvitation {
+  id          Int       @id @default(autoincrement())
+  mealId      Int
+  memberId    Int
+  token       String    @unique // קוד אקראי לקישור האישי
+  status      String    @default("INVITED") // INVITED | CONFIRMED | DECLINED. "פג תוקף" נגזר מ-expiresAt
+  invitedAt   DateTime  @default(now())
+  expiresAt   DateTime
+  respondedAt DateTime?
+  confirmedAt DateTime? // מתי אישר לראשונה. מי שאישר ואחר כך ביטל נחשב חריגה
+  attended    Boolean? // ריק = טרם סומן
+
+  meal   ShabbatMeal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  member Member      @relation(fields: [memberId], references: [id])
+
+  @@unique([mealId, memberId])
+  @@index([memberId])
 }

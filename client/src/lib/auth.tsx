@@ -53,6 +53,7 @@ export const useCan = (area: Area, min: Level = LEVEL.EDIT) => useAuth().can(are
 export const AREA_PREFIX: [string, Area][] = [
   ['/members', 'members'],
   ['/workshops', 'workshops'],
+  ['/shabbat-meals', 'workshops'],
   ['/treatments', 'treatments'],
   ['/requests', 'requests'],
   ['/social-work', 'socialWork'],

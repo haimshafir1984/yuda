@@ -63,6 +63,32 @@ export function RsvpPage() {
   );
 }
 
+interface ShabbatInfo { firstName: string; date: string; state: 'OPEN' | 'EXPIRED' | 'CANCELLED' | 'OVER'; answer: 'CONFIRMED' | 'DECLINED' | null; expiresAt: string }
+
+/** הקישור האישי להזמנה לסעודת שבת: אישור או ביטול הגעה. אחרי תום הזמן שנקבע אי אפשר לאשר */
+export function ShabbatRsvpPage() {
+  const { token } = useParams();
+  const info = useQuery({ queryKey: ['shabbat-rsvp', token], queryFn: () => api.get<ShabbatInfo>(`/public/shabbat/${token}`), retry: false });
+  const answer = useMutation({ mutationFn: (a: 'confirm' | 'decline') => api.post<ShabbatInfo>(`/public/shabbat/${token}/${a}`), onSuccess: () => void info.refetch() });
+  if (info.isLoading) return <Spinner />;
+  if (info.error || !info.data) return <Shell title="הקישור לא נמצא"><ErrorBlock error={info.error} /></Shell>;
+  const d = info.data;
+  const blocked = { EXPIRED: 'הזמן שנקבע לתשובה חלף, ולכן כבר אי אפשר לאשר. אפשר לפנות אלינו.', CANCELLED: 'הסעודה בוטלה.', OVER: 'הסעודה כבר התקיימה.' } as const;
+  return (
+    <Shell title="הזמנה לסעודת שבת">
+      {d.state !== 'OPEN' ? <InlineAlert>{blocked[d.state]}</InlineAlert> : (
+        <>
+          <p>שלום {d.firstName}, אנחנו מזמינים אותך לסעודת שבת בחצר של יודה ב-{fmtDate(d.date)}.</p>
+          {d.answer && <p><Badge tone={d.answer === 'CONFIRMED' ? 'green' : 'gray'}>{d.answer === 'CONFIRMED' ? 'אישרת הגעה' : 'עדכנת שלא תגיע/י'}</Badge></p>}
+          {d.answer !== 'CONFIRMED' && <Button variant="primary" className="w-full" loading={answer.isPending} onClick={() => answer.mutate('confirm')}>אני אגיע</Button>}
+          {d.answer !== 'DECLINED' && <Button className="w-full" loading={answer.isPending} onClick={() => answer.mutate('decline')}>לא אוכל להגיע</Button>}
+          {answer.error && <InlineAlert tone="red">{message(answer.error)}</InlineAlert>}
+        </>
+      )}
+    </Shell>
+  );
+}
+
 const PhoneField = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
   <Field label="מספר טלפון של חבר/ה" hint="לחברי הארגון בלבד"><Input type="tel" ltr autoComplete="tel" value={value} onChange={(e) => onChange(e.target.value)} /></Field>
 );

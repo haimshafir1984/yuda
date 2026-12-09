@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as pub from '../services/publicService';
 import * as rsvp from '../services/rsvpService';
+import * as shabbat from '../services/shabbatService';
 import * as therapistReport from '../services/therapistReportService';
 import * as treatmentFeedback from '../services/treatmentFeedbackService';
 import { fileName, rawFile } from './treatmentExtras';
@@ -58,6 +59,9 @@ publicRouter.post('/workshops/:id/waitlist', asyncHandler(async (req, res) => {
 }));
 publicRouter.get('/rsvp/:token', asyncHandler(async (req, res) => res.json(await rsvp.rsvpInfo(String(req.params.token)))));
 publicRouter.post('/rsvp/:token/confirm', asyncHandler(async (req, res) => res.json(await rsvp.rsvpConfirm(String(req.params.token)))));
+publicRouter.get('/shabbat/:token', asyncHandler(async (req, res) => res.json(await shabbat.shabbatInfo(String(req.params.token)))));
+publicRouter.post('/shabbat/:token/confirm', asyncHandler(async (req, res) => res.json(await shabbat.shabbatConfirm(String(req.params.token)))));
+publicRouter.post('/shabbat/:token/decline', asyncHandler(async (req, res) => res.json(await shabbat.shabbatDecline(String(req.params.token)))));
 publicRouter.post('/rsvp/:token/cancel', asyncHandler(async (req, res) => res.json(await rsvp.rsvpCancel(String(req.params.token)))));
 
 const memberByPhone = async (body: unknown) => pub.findMemberByPhone(publicPhoneSchema.parse(body).phone);

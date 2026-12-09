@@ -187,7 +187,7 @@ export interface MemberSessionAttendance {
 
 export interface ExceptionRow {
   id: string;
-  type: 'CANCELLATION' | 'ABSENCE' | 'MANUAL';
+  type: 'CANCELLATION' | 'ABSENCE' | 'MANUAL' | 'SHABBAT_DECLINED' | 'SHABBAT_NO_SHOW';
   workshopId: number | null;
   workshopName: string;
   date: string;

@@ -19,6 +19,8 @@ import OrdersPage from './pages/finance/OrdersPage';
 import BureaucracyPage from './pages/partners/BureaucracyPage';
 import ContactMessagesPage from './pages/ContactMessagesPage';
 import ReportsPage from './pages/ReportsPage';
+import ShabbatMealPage from './pages/shabbat/ShabbatMealPage';
+import ShabbatMealsPage from './pages/shabbat/ShabbatMealsPage';
 import ImportMembersPage from './pages/members/ImportMembersPage';
 import FormCard from './pages/forms/FormCard';
 import FormsPage from './pages/forms/FormsPage';
@@ -32,7 +34,7 @@ import MemberCreate from './pages/members/MemberCreate';
 import MembersList from './pages/members/MembersList';
 import MyEvents from './pages/MyEvents';
 import PublicRegister from './pages/PublicRegister';
-import { ComingSoonPage, PublicVotePage, RsvpPage } from './pages/PublicExtras';
+import { ComingSoonPage, PublicVotePage, RsvpPage, ShabbatRsvpPage } from './pages/PublicExtras';
 import SoonPage from './pages/workshops/SoonPage';
 import VotePage from './pages/workshops/VotePage';
 import WorkshopSettingsPage from './pages/workshops/WorkshopSettingsPage';
@@ -118,6 +120,7 @@ export default function App() {
       <Route path="/join" element={<JoinPage />} />
       <Route path="/form/:token" element={<PublicForm />} />
       <Route path="/rsvp/:token" element={<RsvpPage />} />
+      <Route path="/shabbat/:token" element={<ShabbatRsvpPage />} />
       <Route path="/therapist-report/:token" element={<PublicTherapistReport />} />
       <Route path="/treatment-feedback/:token" element={<PublicTreatmentFeedback />} />
       <Route path="/coming-soon" element={<ComingSoonPage />} />
@@ -169,6 +172,8 @@ export default function App() {
           <Route path="/family" element={g('family', <FamilyPage />)} />
           <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />
           <Route path="/reports" element={g('reports', <ReportsPage />)} />
+          <Route path="/shabbat-meals" element={g('workshops', <ShabbatMealsPage />)} />
+          <Route path="/shabbat-meals/:id" element={g('workshops', <ShabbatMealPage />)} />
           <Route path="/contact-messages" element={g('settings', <ContactMessagesPage />)} />
           <Route path="/forms" element={g('forms', <FormsPage />)} />
           <Route path="/forms/:id" element={g('forms', <FormCard />)} />

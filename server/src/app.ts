@@ -15,6 +15,7 @@ import { publicRouter } from './routes/public';
 import { siteAccess } from './auth/siteAccess';
 import { contactStaffRouter, siteRouter } from './routes/site';
 import { reportsRouter } from './routes/reports';
+import { shabbatRouter } from './routes/shabbat';
 import { socialRouter } from './routes/social';
 import { stageARouter } from './routes/stageA';
 import { intakeRouter } from './routes/intake';
@@ -68,6 +69,7 @@ export function createApp() {
   app.use('/api', workshopsRouter);
   app.use('/api', treatmentsRouter);
   app.use('/api', reportsRouter);
+  app.use('/api', shabbatRouter);
   app.use('/api', socialRouter);
   app.use('/api', messagesRouter);
   app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'הנתיב לא נמצא' } }));

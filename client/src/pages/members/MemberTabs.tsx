@@ -10,6 +10,7 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { activityTypeLabel, attendanceLabel, copayPaymentLabel, fmtDate, fmtDateRange, fmtDateTime, fmtMoney, kindLabel,  requestStatusLabel, requestStatusTone, requestTypeLabel, statusLabel, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
+import { ShabbatSection } from '../shabbat/ShabbatMemberSection';
 import { MediationSection } from './MemberStatusTabs';
 import CareSection from './CareSection';
 import type { ActivityRow, ExceptionRow, Member, MemberCopayRow, MemberNote, MemberSessionAttendance, Restriction, ServiceRequest, SocialProcess, Treatment, TreatmentExceptionRow, Workshop } from '../../lib/types';
@@ -153,6 +154,7 @@ export function ActivityTab({ memberId }: { memberId: number }) {
           <DataTable caption="נוכחות לפי מפגש" columns={detailCols} rows={detailRows} rowKey={(r) => `${r.registrationId}-${r.sessionId}`} />
         </Card>
       )}
+      <ShabbatSection memberId={memberId} />
     </div>
   );
 }
@@ -302,6 +304,8 @@ const exceptionLabel: Record<AnyException['type'], { text: string; tone: 'amber'
   TREATMENT_LATE_PAYMENT: { text: 'שפ״ח: איחור בתשלום', tone: 'amber' },
   TREATMENT_VIOLATION: { text: 'שפ״ח: השהיה בעקבות הפרה', tone: 'red' },
   TREATMENT_MANUAL: { text: 'שפ״ח: חריגה ידנית', tone: 'gray' },
+  SHABBAT_DECLINED: { text: 'סעודת שבת: אישר וביטל', tone: 'amber' },
+  SHABBAT_NO_SHOW: { text: 'סעודת שבת: אישר ולא הגיע', tone: 'red' },
   MANUAL: { text: 'חריגה ידנית', tone: 'gray' },
 };
 
@@ -325,7 +329,7 @@ export function ExceptionsTab({ memberId }: { memberId: number }) {
 
   const columns: Column<AnyException>[] = [
     { key: 'w', header: 'שם הסדנה / התהליך', cell: (r) => r.title },
-    { key: 'd', header: 'תאריך', cell: (r) => (r.type === 'ABSENCE' || r.type === 'MANUAL' ? fmtDate(r.date) : fmtDateTime(r.date)) },
+    { key: 'd', header: 'תאריך', cell: (r) => (r.type === 'ABSENCE' || r.type === 'MANUAL' || r.type.startsWith('SHABBAT') ? fmtDate(r.date) : fmtDateTime(r.date)) },
     { key: 't', header: 'סוג חריגה', cell: (r) => <Badge tone={exceptionLabel[r.type].tone}>{exceptionLabel[r.type].text}</Badge> },
     { key: 'x', header: 'פרטים נוספים', cell: (r) => r.details ?? '—' },
     { key: 'a', header: 'פעולה', cell: (r) => (r.treatmentId ? <Button size="sm" onClick={() => nav(`/treatments/${r.treatmentId}`)}>פתח כרטיס שפ״ח</Button> : null) },
@@ -336,6 +340,7 @@ export function ExceptionsTab({ memberId }: { memberId: number }) {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 p-3" aria-label="ספירת חריגות">
         <Badge tone="amber">ביטולים של החבר: {count(['CANCELLATION'])}</Badge>
         <Badge tone="red">אי-הגעות: {count(['ABSENCE'])}</Badge>
+        <Badge tone="amber">סעודות שבת: {count(['SHABBAT_DECLINED', 'SHABBAT_NO_SHOW'])}</Badge>
         <Badge tone="gray">חריגות שפ״ח: {count(['TREATMENT_LATE_PAYMENT', 'TREATMENT_VIOLATION', 'TREATMENT_MANUAL'])}</Badge>
         <Badge tone="gray">ידניות: {count(['MANUAL'])}</Badge>
         <Button size="sm" className="ms-auto" disabled={!canAdd} onClick={() => { setDate(todayStr()); setAdding(true); }}><Plus className="size-4" aria-hidden /> הוסף חריגה</Button>

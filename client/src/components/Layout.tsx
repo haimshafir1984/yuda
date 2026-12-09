@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import clsx from 'clsx';
-import { BarChart3, CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Wallet } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Area, useAuth } from '../lib/auth';
@@ -11,6 +11,7 @@ import Automations from './Automations';
 const NAV: { to: string; label: string; icon: typeof Users; area: Area; hideForRoles?: string[]; also?: string[] }[] = [
   { to: '/members', label: 'חברים', icon: Users, area: 'members' },
   { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
+  { to: '/shabbat-meals', label: 'סעודות שבת', icon: Utensils, area: 'workshops' },
   { to: '/treatments', label: 'ליווי טיפול פסיכולוגי (שפ"ח)', icon: HeartHandshake, area: 'treatments' },
   { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },
   { to: '/plans', label: 'תכניות אישיות וייעוץ', icon: LifeBuoy, area: 'socialWork' },

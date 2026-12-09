@@ -7,6 +7,7 @@ import { addDays, ageFromBirthYear, parseDateOnly, tenureFromJoinDate, toDateOnl
 import { normalizePhone } from '../lib/phone';
 import { MemberInput } from '../validation';
 import { SELF_CANCEL } from './registrationService';
+import { memberShabbatExceptions } from './shabbatService';
 
 export const MEMBER_STATUSES = ['ACTIVE', 'INACTIVE', 'REMOVED_TEMP', 'REMOVED_CONDITIONAL', 'REMOVED_PERMANENT'] as const;
 export const REMOVAL_KINDS = ['TEMPORARY', 'CONDITIONAL', 'PERMANENT'] as const;
@@ -313,8 +314,10 @@ export async function memberExceptions(memberId: number) {
       details: null as string | null,
     })),
   ];
+  const shabbatRows = await memberShabbatExceptions(memberId);
   return [
     ...rows,
+    ...shabbatRows,
     ...manual.map((x) => ({ id: `m${x.id}`, type: 'MANUAL' as const, workshopId: null, workshopName: 'חריגה ידנית', date: x.date.toISOString(), details: x.createdByName ? `${x.text} (${x.createdByName})` : x.text })),
   ].sort((a, b) => b.date.localeCompare(a.date));
 }

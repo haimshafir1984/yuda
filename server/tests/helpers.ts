@@ -90,5 +90,7 @@ export async function resetDb() {
   await prisma.workshopQuestion.deleteMany();
   await prisma.workshopSession.deleteMany();
   await prisma.workshop.deleteMany();
+  await prisma.shabbatInvitation.deleteMany();
+  await prisma.shabbatMeal.deleteMany();
   await prisma.member.deleteMany();
 }
