@@ -31,7 +31,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   INTAKE_COORDINATOR: 'רכז קבלה',
 };
 
-export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family' | 'vendors' | 'finance' | 'orders';
+export type Area = 'members' | 'workshops' | 'treatments' | 'requests' | 'socialWork' | 'settings' | 'intake' | 'forms' | 'family' | 'vendors' | 'finance' | 'orders' | 'reports';
 export const AREA_LABEL: Record<Area, string> = {
   members: 'חברים',
   workshops: 'סדנאות ואירועים',
@@ -45,14 +45,15 @@ export const AREA_LABEL: Record<Area, string> = {
   vendors: 'ספקים',
   finance: 'כספים (הוצאות)',
   orders: 'הזמנת הוצאות',
+  reports: 'דוחות',
 };
 
 /** 0 אין גישה, 1 צפייה, 2 עריכה, 3 ניהול (כולל אישורים) */
 export type Level = 0 | 1 | 2 | 3;
 export const LEVEL = { NONE: 0, VIEW: 1, EDIT: 2, MANAGE: 3 } as const;
 
-const m = (members: Level, workshops: Level, treatments: Level, requests: Level, socialWork: Level, settings: Level, intake: Level, forms: Level, family: Level = 0, vendors: Level = 0, finance: Level = 0, orders: Level = 0): Record<Area, Level> => ({
-  members, workshops, treatments, requests, socialWork, settings, intake, forms, family, vendors, finance, orders,
+const m = (members: Level, workshops: Level, treatments: Level, requests: Level, socialWork: Level, settings: Level, intake: Level, forms: Level, family: Level = 0, vendors: Level = 0, finance: Level = 0, orders: Level = 0, reports: Level = 0): Record<Area, Level> => ({
+  members, workshops, treatments, requests, socialWork, settings, intake, forms, family, vendors, finance, orders, reports,
 });
 
 /**
@@ -64,18 +65,19 @@ const m = (members: Level, workshops: Level, treatments: Level, requests: Level,
  */
 export const MATRIX: Record<Role, Record<Area, Level>> = {
   // שאלונים: כל איש צוות יוצר טיוטה (2). הפצה, נעילה ותוצאות: ניהול (3). האפיון משאיר את זה לאישור
-  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה שאלונים משפחה ספקים כספים הזמנות
-  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3),
-  GENERAL_MANAGER: m(3, 3, 0, 0, 0, 3, 3, 3, 0, 3, 3, 3),
+  //                          חברים סדנאות שפ"ח פניות סוציאלי הגדרות קבלה שאלונים משפחה ספקים כספים הזמנות דוחות
+  // דוחות: מספרים בלבד. שורות של שירותים סוציאליים מסוננות בשירות לפי האזור של המבקש
+  DEMO_ADMIN: m(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3),
+  GENERAL_MANAGER: m(3, 3, 0, 0, 0, 3, 3, 3, 0, 3, 3, 3, 1),
   FINANCE_MANAGER: m(0, 1, 0, 0, 0, 0, 0, 2, 0, 3, 3, 3),
-  LEAD_SOCIAL_WORKER: m(2, 1, 3, 3, 3, 1, 1, 3, 3, 2),
-  SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0, 0, 2, 2, 2),
+  LEAD_SOCIAL_WORKER: m(2, 1, 3, 3, 3, 1, 1, 3, 3, 2, 0, 0, 1),
+  SOCIAL_WORKER: m(2, 1, 2, 2, 2, 0, 0, 2, 2, 2, 0, 0, 1),
   NURSE: m(1, 0, 0, 2, 0, 0, 0, 2),
-  IDENTITY_COORDINATOR: m(2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 2),
-  WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 2),
-  MEDIATOR: m(2, 2, 0, 2, 0, 0, 0, 2, 2),
+  IDENTITY_COORDINATOR: m(2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 2, 1),
+  WORKSHOP_MANAGER: m(2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 2, 1),
+  MEDIATOR: m(2, 2, 0, 2, 0, 0, 0, 2, 2, 0, 0, 0, 1),
   PROGRAM_COORDINATOR: m(1, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2),
-  INTAKE_COORDINATOR: m(1, 1, 0, 0, 0, 0, 3, 2),
+  INTAKE_COORDINATOR: m(1, 1, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 1),
 };
 
 /** האם לתפקיד יש גישה למידע סוציאלי אישי */
@@ -111,6 +113,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
   [/^\/service-requests(\/|$)/, 'requests'],
   [/^\/(vendors|vendor-uploads|vendor-domains)(\/|$)/, 'vendors'],
+  [/^\/reports(\/|$)/, 'reports'],
   [/^\/finance(\/|$)/, 'finance'],
   [/^\/expense-orders(\/|$)/, 'orders'],
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
