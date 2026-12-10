@@ -1,0 +1,376 @@
+/**
+ * תכנית המלגות לסטודנטים: מחזורים שנתיים, מרצים, מפגשים וימי גיבוש, מועמדים, משתתפים, נוכחות ומשימות.
+ * הזכאות למלגה מחושבת בכל קריאה מהנוכחות (scholarshipCalc), ולא נשמרת.
+ * נוכחות מסומנת ידנית עד שיחובר שעון טביעת האצבע.
+ */
+import { z } from 'zod';
+import { currentActorName } from '../auth/context';
+import { prisma } from '../db';
+import { AppError, notFound } from '../errors';
+import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
+import { sendToMember } from '../messaging/messageService';
+import { eligibility, Participation } from './scholarshipCalc';
+
+const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').refine((s) => !Number.isNaN(parseDateOnly(s).getTime()) && toDateOnly(parseDateOnly(s)) === s, 'תאריך לא תקין');
+const timeField = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'שעה לא תקינה').nullish();
+const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v === undefined ? undefined : v || null));
+const id = z.number().int().positive();
+const money = z.number().min(0).max(1_000_000);
+const participation = z.enum(['FULL', 'WINTER', 'SUMMER']);
+
+const cycleFields = {
+  name: z.string().trim().min(1, 'יש להזין שם למחזור').max(120),
+  year: z.number({ required_error: 'יש להזין שנה' }).int().min(2000).max(2100),
+  weekday: z.number().int().min(0).max(6).nullish(),
+  startDate: dateField.nullish(),
+  nationalInsurance: z.boolean().optional(),
+};
+export const cycleCreateSchema = z.object(cycleFields);
+export const cycleUpdateSchema = z.object({
+  ...cycleFields,
+  marketingUrl: z.string().trim().max(500).regex(/^(https?:\/\/.+)?$/, 'קישור חייב להתחיל ב-http').nullish().transform((v) => (v === undefined ? undefined : v || null)),
+  status: z.enum(['UPCOMING', 'RUNNING', 'FINISHED']),
+  registrationOpen: z.boolean(),
+  bonusMinPercent: z.number().int().min(1).max(100).nullish(),
+  bonusAmount: money.nullish(),
+}).partial();
+export const settingsSchema = z.object({
+  coordinatorName: text(120),
+  contentManagerName: text(120),
+  rejectionReasons: z.array(z.string().trim().min(1).max(120)).min(1, 'צריך לפחות סיבת דחייה אחת').max(30).optional(),
+});
+export const lecturerSchema = z.object({ vendorId: id, pricePerSession: money });
+export const lecturerUpdateSchema = z.object({ pricePerSession: money });
+const sessionFields = {
+  date: dateField,
+  kind: z.enum(['STUDY', 'BONDING']).optional(),
+  name: text(120),
+  startTime: timeField,
+  endTime: timeField,
+  topic: text(300),
+  vendorId: id.nullish(),
+};
+export const sessionsSchema = z.object({ sessions: z.array(z.object(sessionFields)).min(1).max(120) });
+export const sessionUpdateSchema = z.object({ ...sessionFields, paid: z.boolean() }).partial();
+export const attendanceSchema = z.object({ held: z.boolean(), presentParticipantIds: z.array(id).max(500) });
+export const candidateSchema = z.object({ memberId: id, answers: text(4000) });
+export const candidateUpdateSchema = z.object({ status: z.enum(['NEW', 'INTERVIEW']), interviewDate: dateField.nullish(), interviewer: text(120), interviewNote: text(2000) }).partial();
+export const acceptSchema = z.object({ participation });
+export const rejectSchema = z.object({ reason: z.string({ required_error: 'יש לבחור סיבת דחייה' }).trim().min(1, 'יש לבחור סיבת דחייה').max(120) });
+export const participantUpdateSchema = z.object({ status: z.enum(['ACTIVE', 'LEFT']), participation }).partial();
+export const taskSchema = z.object({ name: z.string().trim().min(1, 'יש להזין שם משימה').max(120), description: text(1000), isGroup: z.boolean(), bonusAmount: money.nullish() });
+export const submissionsSchema = z.object({ participantIds: z.array(id).max(500) });
+export const reportSchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'חודש לא תקין') });
+
+/* ---------- הגדרות התכנית ---------- */
+
+const SETTINGS_KEY = 'scholarship.program';
+const DEFAULT_SETTINGS = { coordinatorName: null as string | null, contentManagerName: null as string | null, rejectionReasons: ['חוסר התאמה'] };
+
+async function getSettings(): Promise<typeof DEFAULT_SETTINGS> {
+  const row = await prisma.appSetting.findUnique({ where: { key: SETTINGS_KEY } });
+  return { ...DEFAULT_SETTINGS, ...(row ? JSON.parse(row.value) : {}) };
+}
+
+export async function updateSettings(input: z.infer<typeof settingsSchema>) {
+  const value = JSON.stringify({ ...(await getSettings()), ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) });
+  await prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, create: { key: SETTINGS_KEY, value }, update: { value } });
+  return main();
+}
+
+/* ---------- טעינה וחישוב ---------- */
+
+const full = {
+  lecturers: { include: { vendor: { select: { name: true } } }, orderBy: { id: 'asc' as const } },
+  sessions: { include: { vendor: { select: { name: true } }, attendance: true }, orderBy: [{ date: 'asc' as const }, { id: 'asc' as const }] },
+  candidates: { include: { member: { select: { firstName: true, lastName: true, phone: true } } }, orderBy: { submittedAt: 'asc' as const } },
+  participants: { include: { member: { select: { firstName: true, lastName: true, phone: true } } }, orderBy: { id: 'asc' as const } },
+  tasks: { include: { submissions: true }, orderBy: { id: 'asc' as const } },
+};
+const findCycle = (cycleId: number) => prisma.scholarshipCycle.findUnique({ where: { id: cycleId }, include: full });
+type Cycle = NonNullable<Awaited<ReturnType<typeof findCycle>>>;
+
+async function loadCycle(cycleId: number): Promise<Cycle> {
+  const c = await findCycle(cycleId);
+  if (!c) throw notFound('המחזור');
+  return c;
+}
+
+/** "מתקיים כעת" נקבע ידנית, או לבד כשהגיע תאריך המפגש הראשון */
+function statusOf(c: { status: string; sessions: { date: string }[] }) {
+  if (c.status === 'UPCOMING' && c.sessions.some((s) => s.date <= todayDateOnly())) return 'RUNNING';
+  return c.status;
+}
+
+function eligibilityOf(c: Cycle, p: Cycle['participants'][number]) {
+  return eligibility({
+    participation: p.participation as Participation,
+    leftAt: p.leftAt,
+    today: todayDateOnly(),
+    finished: c.status === 'FINISHED',
+    sessions: c.sessions.map((s) => ({ id: s.id, date: s.date, kind: s.kind as 'STUDY' | 'BONDING', held: s.held })),
+    attended: new Set(c.sessions.filter((s) => s.attendance.some((a) => a.participantId === p.id)).map((s) => s.id)),
+    taskBonuses: c.tasks.filter((t) => t.bonusAmount && t.submissions.some((s) => s.participantId === p.id)).map((t) => ({ name: t.name, amount: t.bonusAmount! })),
+    bonus: c.bonusMinPercent && c.bonusAmount ? { minPercent: c.bonusMinPercent, amount: c.bonusAmount } : null,
+  });
+}
+
+const fullName = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`;
+
+function basics(c: Cycle) {
+  return {
+    id: c.id, name: c.name, year: c.year, weekday: c.weekday, startDate: c.startDate, endDate: c.endDate,
+    status: statusOf(c), nationalInsurance: c.nationalInsurance, marketingUrl: c.marketingUrl,
+    bonusMinPercent: c.bonusMinPercent, bonusAmount: c.bonusAmount, registrationOpen: c.registrationOpen,
+    studySessionsHeld: c.sessions.filter((s) => s.kind === 'STUDY' && s.held).length,
+    participantCounts: {
+      full: c.participants.filter((p) => p.status === 'ACTIVE' && p.participation === 'FULL').length,
+      winter: c.participants.filter((p) => p.status === 'ACTIVE' && p.participation === 'WINTER').length,
+      summer: c.participants.filter((p) => p.status === 'ACTIVE' && p.participation === 'SUMMER').length,
+    },
+    pendingCandidates: c.candidates.filter((x) => x.status === 'NEW' || x.status === 'INTERVIEW').length,
+  };
+}
+
+export async function cycleDetail(cycleId: number) {
+  const c = await loadCycle(cycleId);
+  const participants = c.participants.map((p) => ({
+    id: p.id, memberId: p.memberId, fullName: fullName(p.member), phone: p.member.phone,
+    participation: p.participation, status: p.status, leftAt: p.leftAt, acceptedAt: p.acceptedAt.toISOString(),
+    eligibility: eligibilityOf(c, p),
+  }));
+  return {
+    ...basics(c),
+    lecturers: c.lecturers.map((l) => ({ id: l.id, vendorId: l.vendorId, name: l.vendor.name, pricePerSession: l.pricePerSession })),
+    sessions: c.sessions.map((s) => ({
+      id: s.id, kind: s.kind, name: s.name, date: s.date, startTime: s.startTime, endTime: s.endTime, topic: s.topic,
+      vendorId: s.vendorId, lecturerName: s.vendor?.name ?? null, price: s.price, held: s.held, paid: s.paid,
+      presentIds: s.attendance.map((a) => a.participantId),
+    })),
+    candidates: c.candidates.map((x) => ({
+      id: x.id, memberId: x.memberId, fullName: fullName(x.member), phone: x.member.phone, answers: x.answers, status: x.status,
+      submittedAt: x.submittedAt.toISOString(), interviewDate: x.interviewDate, interviewer: x.interviewer, interviewNote: x.interviewNote,
+      rejectionReason: x.rejectionReason, decidedByName: x.decidedByName,
+    })),
+    participants,
+    tasks: c.tasks.map((t) => ({ id: t.id, name: t.name, description: t.description, isGroup: t.isGroup, bonusAmount: t.bonusAmount, submittedIds: t.submissions.map((s) => s.participantId) })),
+    // עלויות שנסכמות אוטומטית. ימי גיבוש, כיבוד ושונות יגיעו מאזור הכספים כשהוצאה תוכל להשתייך למחזור
+    costs: {
+      sessions: c.sessions.filter((s) => s.held).reduce((n, s) => n + (s.price ?? 0), 0),
+      scholarships: participants.reduce((n, p) => n + p.eligibility.total, 0),
+    },
+  };
+}
+
+export async function main() {
+  const [settings, cycles] = await Promise.all([getSettings(), prisma.scholarshipCycle.findMany({ include: full, orderBy: [{ year: 'desc' }, { id: 'desc' }] })]);
+  return { ...settings, cycles: cycles.map(basics) };
+}
+
+/* ---------- מחזורים ---------- */
+
+export async function createCycle(input: z.infer<typeof cycleCreateSchema>) {
+  const c = await prisma.scholarshipCycle.create({ data: input });
+  return cycleDetail(c.id);
+}
+
+export async function updateCycle(cycleId: number, input: z.infer<typeof cycleUpdateSchema>) {
+  const c = await loadCycle(cycleId);
+  const finishing = input.status === 'FINISHED' && c.status !== 'FINISHED';
+  const reopening = input.status && input.status !== 'FINISHED' && c.status === 'FINISHED';
+  await prisma.scholarshipCycle.update({ where: { id: cycleId }, data: { ...input, ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(reopening ? { endDate: null } : {}) } });
+  return cycleDetail(cycleId);
+}
+
+/** מפגש בכל שבוע, באותו יום, מתאריך ההתחלה ולאורך שנה. המנהל מוחק ומזיז לפי הצורך */
+export async function sessionSuggestions(cycleId: number) {
+  const c = await loadCycle(cycleId);
+  if (!c.startDate) throw new AppError(400, 'VALIDATION', 'כדי להציע מועדים צריך להגדיר תאריך התחלה');
+  const end = addDays(c.startDate, 365);
+  const dates: string[] = [];
+  for (let d = c.startDate; d < end; d = addDays(d, 7)) dates.push(d);
+  return dates;
+}
+
+/* ---------- מרצים ומפגשים ---------- */
+
+/** לבחירת מרצה: שם ומזהה בלבד, כי לרכזי פעילות אין גישה לאזור הספקים. ספקי טיפול לא מוצגים */
+export const lecturerOptions = () => prisma.vendor.findMany({ where: { kind: 'REGULAR' }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+
+export async function addLecturer(cycleId: number, input: z.infer<typeof lecturerSchema>) {
+  const c = await loadCycle(cycleId);
+  if (!(await prisma.vendor.findUnique({ where: { id: input.vendorId }, select: { id: true } }))) throw notFound('הספק');
+  if (c.lecturers.some((l) => l.vendorId === input.vendorId)) throw new AppError(409, 'DUPLICATE', 'המרצה כבר מוגדר במחזור');
+  await prisma.scholarshipLecturer.create({ data: { cycleId, ...input } });
+  return cycleDetail(cycleId);
+}
+
+export async function updateLecturer(lecturerId: number, input: z.infer<typeof lecturerUpdateSchema>) {
+  const l = await prisma.scholarshipLecturer.findUnique({ where: { id: lecturerId } });
+  if (!l) throw notFound('המרצה');
+  await prisma.$transaction([
+    prisma.scholarshipLecturer.update({ where: { id: lecturerId }, data: input }),
+    // תעריף חדש משפיע רק קדימה: מפגשים עתידיים שעוד לא סומנו
+    prisma.scholarshipSession.updateMany({ where: { cycleId: l.cycleId, vendorId: l.vendorId, held: null, date: { gt: todayDateOnly() } }, data: { price: input.pricePerSession } }),
+  ]);
+  return cycleDetail(l.cycleId);
+}
+
+const rateOf = (c: Cycle, vendorId: number | null | undefined) => {
+  if (!vendorId) return null;
+  const l = c.lecturers.find((x) => x.vendorId === vendorId);
+  if (!l) throw new AppError(400, 'VALIDATION', 'המרצה לא מוגדר במחזור. יש להוסיף אותו בלשונית המרצים');
+  return l.pricePerSession;
+};
+
+export async function addSessions(cycleId: number, input: z.infer<typeof sessionsSchema>) {
+  const c = await loadCycle(cycleId);
+  const data = input.sessions.map((s) => ({ ...s, cycleId, price: rateOf(c, s.vendorId) }));
+  await prisma.$transaction(data.map((d) => prisma.scholarshipSession.create({ data: d })));
+  return cycleDetail(cycleId);
+}
+
+async function loadSession(sessionId: number) {
+  const s = await prisma.scholarshipSession.findUnique({ where: { id: sessionId } });
+  if (!s) throw notFound('המפגש');
+  return s;
+}
+
+export async function updateSession(sessionId: number, input: z.infer<typeof sessionUpdateSchema>) {
+  const s = await loadSession(sessionId);
+  const changedLecturer = input.vendorId !== undefined && input.vendorId !== s.vendorId;
+  await prisma.scholarshipSession.update({ where: { id: sessionId }, data: { ...input, ...(changedLecturer ? { price: rateOf(await loadCycle(s.cycleId), input.vendorId) } : {}) } });
+  return cycleDetail(s.cycleId);
+}
+
+export async function deleteSession(sessionId: number) {
+  const s = await loadSession(sessionId);
+  if (s.held !== null || s.paid) throw new AppError(409, 'HAS_DATA', 'אי אפשר למחוק מפגש שסומנה בו נוכחות או ששולם');
+  await prisma.scholarshipSession.delete({ where: { id: sessionId } });
+  return cycleDetail(s.cycleId);
+}
+
+async function assertParticipants(cycleId: number, ids: number[]) {
+  const found = await prisma.scholarshipParticipant.count({ where: { cycleId, id: { in: ids } } });
+  if (found !== new Set(ids).size) throw new AppError(400, 'VALIDATION', 'אחד המסומנים אינו משתתף במחזור זה');
+}
+
+export async function markAttendance(sessionId: number, input: z.infer<typeof attendanceSchema>) {
+  const s = await loadSession(sessionId);
+  const ids = input.held ? [...new Set(input.presentParticipantIds)] : [];
+  await assertParticipants(s.cycleId, ids);
+  await prisma.$transaction([
+    prisma.scholarshipAttendance.deleteMany({ where: { sessionId } }),
+    ...ids.map((participantId) => prisma.scholarshipAttendance.create({ data: { sessionId, participantId } })),
+    prisma.scholarshipSession.update({ where: { id: sessionId }, data: { held: input.held } }),
+  ]);
+  return cycleDetail(s.cycleId);
+}
+
+/* ---------- מועמדים ומשתתפים ---------- */
+
+const notify = (memberId: number, templateKey: 'scholarship.received' | 'scholarship.accepted' | 'scholarship.rejected', cycle: { id: number; name: string; year: number }, vars: Record<string, string> = {}) =>
+  sendToMember({ memberId, templateKey, vars: { מחזור: `מחזור "${cycle.name}" ${cycle.year}`, ...vars }, related: { type: 'SCHOLARSHIP', id: cycle.id } });
+
+export async function addCandidate(cycleId: number, input: z.infer<typeof candidateSchema>) {
+  const c = await loadCycle(cycleId);
+  const m = await prisma.member.findUnique({ where: { id: input.memberId } });
+  if (!m) throw notFound('החבר');
+  if (m.status.startsWith('REMOVED')) throw new AppError(409, 'MEMBER_REMOVED', 'חבר מורחק לא יכול להגיש מועמדות');
+  if (c.candidates.some((x) => x.memberId === m.id)) throw new AppError(409, 'DUPLICATE', 'החבר כבר הגיש מועמדות למחזור זה');
+  const created = await prisma.scholarshipCandidate.create({ data: { cycleId, memberId: m.id, answers: input.answers ?? null } });
+  await notify(m.id, 'scholarship.received', c);
+  return { id: created.id };
+}
+
+async function openCandidate(candidateId: number) {
+  const x = await prisma.scholarshipCandidate.findUnique({ where: { id: candidateId }, include: { cycle: true } });
+  if (!x) throw notFound('המועמדות');
+  if (x.status === 'ACCEPTED' || x.status === 'REJECTED') throw new AppError(409, 'DECIDED', 'כבר התקבלה החלטה על המועמדות');
+  return x;
+}
+
+export async function updateCandidate(candidateId: number, input: z.infer<typeof candidateUpdateSchema>) {
+  const x = await openCandidate(candidateId);
+  await prisma.scholarshipCandidate.update({ where: { id: candidateId }, data: input });
+  return cycleDetail(x.cycleId);
+}
+
+/** מקסימום שנה וחצי בתכנית: שנה מלאה וחצי, בכל סדר. לא שלושה מחזורים ולא שתי שנים מלאות */
+async function assertWithinMaximum(memberId: number, cycleId: number, next: Participation) {
+  const others = await prisma.scholarshipParticipant.findMany({ where: { memberId, cycleId: { not: cycleId } } });
+  const halves = (p: string) => (p === 'FULL' ? 2 : 1);
+  if (others.length >= 2 || others.reduce((n, p) => n + halves(p.participation), 0) + halves(next) > 3) {
+    throw new AppError(409, 'MAX_PARTICIPATION', 'אפשר להשתתף בתכנית הסטודנטים שנה וחצי לכל היותר, בשני מחזורים');
+  }
+}
+
+export async function acceptCandidate(candidateId: number, input: z.infer<typeof acceptSchema>) {
+  const x = await openCandidate(candidateId);
+  await assertWithinMaximum(x.memberId, x.cycleId, input.participation);
+  await prisma.$transaction([
+    prisma.scholarshipCandidate.update({ where: { id: candidateId }, data: { status: 'ACCEPTED', decidedAt: new Date(), decidedByName: currentActorName() } }),
+    prisma.scholarshipParticipant.create({ data: { cycleId: x.cycleId, memberId: x.memberId, participation: input.participation } }),
+  ]);
+  await notify(x.memberId, 'scholarship.accepted', x.cycle);
+  return cycleDetail(x.cycleId);
+}
+
+export async function rejectCandidate(candidateId: number, input: z.infer<typeof rejectSchema>) {
+  const x = await openCandidate(candidateId);
+  await prisma.scholarshipCandidate.update({ where: { id: candidateId }, data: { status: 'REJECTED', rejectionReason: input.reason, decidedAt: new Date(), decidedByName: currentActorName() } });
+  await notify(x.memberId, 'scholarship.rejected', x.cycle, { סיבה: input.reason });
+  return cycleDetail(x.cycleId);
+}
+
+export async function updateParticipant(participantId: number, input: z.infer<typeof participantUpdateSchema>) {
+  const p = await prisma.scholarshipParticipant.findUnique({ where: { id: participantId } });
+  if (!p) throw notFound('המשתתף');
+  if (input.participation && input.participation !== p.participation) await assertWithinMaximum(p.memberId, p.cycleId, input.participation);
+  const leftAt = input.status === 'LEFT' && p.status !== 'LEFT' ? todayDateOnly() : input.status === 'ACTIVE' ? null : undefined;
+  await prisma.scholarshipParticipant.update({ where: { id: participantId }, data: { ...input, leftAt } });
+  return cycleDetail(p.cycleId);
+}
+
+/* ---------- משימות ---------- */
+
+export async function addTask(cycleId: number, input: z.infer<typeof taskSchema>) {
+  await loadCycle(cycleId);
+  await prisma.scholarshipTask.create({ data: { ...input, cycleId } });
+  return cycleDetail(cycleId);
+}
+
+export async function setSubmissions(taskId: number, participantIds: number[]) {
+  const t = await prisma.scholarshipTask.findUnique({ where: { id: taskId } });
+  if (!t) throw notFound('המשימה');
+  const ids = [...new Set(participantIds)];
+  await assertParticipants(t.cycleId, ids);
+  await prisma.$transaction([
+    prisma.scholarshipSubmission.deleteMany({ where: { taskId } }),
+    ...ids.map((participantId) => prisma.scholarshipSubmission.create({ data: { taskId, participantId } })),
+  ]);
+  return cycleDetail(t.cycleId);
+}
+
+/* ---------- דוח זכאות וכרטיס חבר ---------- */
+
+/** דוח זכאות למלגות לחודש, להנהלת החשבונות. סכום המפגשים של החודש בלבד, בלי בונוסים */
+export async function monthlyReport(month: string) {
+  const cycles = await prisma.scholarshipCycle.findMany({ include: full });
+  const rows = cycles.flatMap((c) => c.participants.flatMap((p) => {
+    const m = eligibilityOf(c, p).months.find((x) => x.month === month);
+    return m ? [{ memberId: p.memberId, fullName: fullName(p.member), cycleId: c.id, cycleName: `${c.name} ${c.year}`, held: m.held, attended: m.attended, amount: m.amount, state: m.state }] : [];
+  }));
+  rows.sort((a, b) => a.fullName.localeCompare(b.fullName, 'he'));
+  return { month, rows, total: rows.reduce((n, r) => n + (r.amount ?? 0), 0), incomplete: rows.filter((r) => r.state !== 'FINAL').length };
+}
+
+export async function memberScholarships(memberId: number) {
+  if (!(await prisma.member.findUnique({ where: { id: memberId }, select: { id: true } }))) throw notFound('החבר');
+  const cycles = await prisma.scholarshipCycle.findMany({ where: { participants: { some: { memberId } } }, include: full, orderBy: { year: 'desc' } });
+  return cycles.map((c) => {
+    const p = c.participants.find((x) => x.memberId === memberId)!;
+    const e = eligibilityOf(c, p);
+    return { cycleId: c.id, cycleName: c.name, year: c.year, participation: p.participation, status: p.status, attended: e.attended, held: e.held, percent: e.percent, total: e.total };
+  });
+}

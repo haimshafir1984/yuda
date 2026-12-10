@@ -1,0 +1,401 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import MemberPicker, { PickedMember } from '../../components/MemberPicker';
+import { useAction } from '../../components/toast';
+import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { api } from '../../lib/api';
+import { useCan } from '../../lib/auth';
+import { fmtDate, fmtMoney } from '../../lib/format';
+import SessionPlanner from './SessionPlanner';
+import {
+  Candidate, CycleDetail, CycleStatus, Participant, Participation, ProgramMain, Session, Task,
+  candidateStatusLabel, cycleStatusLabel, fmtMonth, monthStateLabel, participationLabel, participationShort, sessionKindLabel, weekdayLabel,
+} from './types';
+import { LecturersEditor } from './util';
+
+type Props = { c: CycleDetail; canEdit: boolean };
+
+const Info = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{children}</dd></div>
+);
+
+/* ---------- פרטים בסיסיים ---------- */
+
+function DetailsTab({ c, canEdit }: Props) {
+  const [v, setV] = useState({
+    name: c.name, year: String(c.year), weekday: c.weekday === null ? '' : String(c.weekday), startDate: c.startDate ?? '', nationalInsurance: c.nationalInsurance,
+    marketingUrl: c.marketingUrl ?? '', bonusMinPercent: c.bonusMinPercent ? String(c.bonusMinPercent) : '', bonusAmount: c.bonusAmount ? String(c.bonusAmount) : '',
+  });
+  const save = useAction(
+    () => api.put(`/scholarships/cycles/${c.id}`, {
+      name: v.name, year: Number(v.year), weekday: v.weekday === '' ? null : Number(v.weekday), startDate: v.startDate || null, nationalInsurance: v.nationalInsurance,
+      marketingUrl: v.marketingUrl, bonusMinPercent: v.bonusMinPercent ? Number(v.bonusMinPercent) : null, bonusAmount: v.bonusAmount ? Number(v.bonusAmount) : null,
+    }),
+    { success: 'הפרטים נשמרו' },
+  );
+  const registration = useAction((open: boolean) => api.put(`/scholarships/cycles/${c.id}`, { registrationOpen: open }), { success: 'נשמר' });
+  const counts = c.participantCounts;
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <dl className="grid gap-4 sm:grid-cols-4">
+          <Info label="תאריך סיום">{c.endDate ? fmtDate(c.endDate) : 'מתמלא בסיום'}</Info>
+          <Info label="מפגשי לימוד שהתקיימו">{c.studySessionsHeld}</Info>
+          <Info label="משתתפי שנה מלאה">{counts.full}</Info>
+          <Info label="משתתפי חצי (חורף / קיץ)">{counts.winter} / {counts.summer}</Info>
+          <Info label="רישום דרך האתר">{c.registrationOpen ? 'פתוח' : 'סגור'} {canEdit && c.status !== 'FINISHED' && <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate(!c.registrationOpen)}>{c.registrationOpen ? 'סגירה' : 'פתיחה'}</button>}</Info>
+        </dl>
+      </Card>
+      <Card className="p-4">
+        <fieldset disabled={!canEdit} className="grid gap-3 sm:grid-cols-2">
+          <Field label="שם המחזור" required><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+          <Field label="שנה" required><Input type="number" value={v.year} onChange={(e) => setV({ ...v, year: e.target.value })} /></Field>
+          <Field label="יום בשבוע"><Select value={v.weekday} onChange={(e) => setV({ ...v, weekday: e.target.value })}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
+          <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={(e) => setV({ ...v, startDate: e.target.value })} /></Field>
+          <Field label="לינק לדף השיווק באתר"><Input ltr value={v.marketingUrl} onChange={(e) => setV({ ...v, marketingUrl: e.target.value })} /></Field>
+          <div className="flex items-end"><Checkbox label="המחזור משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(x) => setV({ ...v, nationalInsurance: x })} /></div>
+          <Field label="בונוס מיוחד: אחוז השתתפות מינימלי" hint="לא חובה. מחושב כשהמחזור מסומן כהסתיים."><Input type="number" min={1} max={100} value={v.bonusMinPercent} onChange={(e) => setV({ ...v, bonusMinPercent: e.target.value })} /></Field>
+          <Field label="בונוס מיוחד: סכום בש״ח"><Input type="number" min={0} value={v.bonusAmount} onChange={(e) => setV({ ...v, bonusAmount: e.target.value })} /></Field>
+        </fieldset>
+        {canEdit && <Button variant="primary" className="mt-3" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>}
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- מועמדים ---------- */
+
+function CandidatesTab({ c, canEdit }: Props) {
+  const [filter, setFilter] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<Candidate | null>(null);
+  const rows = c.candidates.filter((x) => !filter || x.status === filter);
+  const columns: Column<Candidate>[] = [
+    { key: 'n', header: 'שם', cell: (x) => <span className="font-medium">{x.fullName}</span> },
+    { key: 'd', header: 'תאריך הגשה', cell: (x) => fmtDate(x.submittedAt) },
+    { key: 's', header: 'סטטוס', cell: (x) => <Badge tone={candidateStatusLabel[x.status].tone}>{candidateStatusLabel[x.status].text}</Badge> },
+    { key: 'i', header: 'ראיון', cell: (x) => (x.interviewDate ? fmtDate(x.interviewDate) : '—') },
+    // לפי האפיון: אם לא טופלה מועמדות תוך 3 ימים צריך להתריע
+    { key: 'w', header: '', cell: (x) => (x.status === 'NEW' && Date.now() - new Date(x.submittedAt).getTime() > 3 * 86_400_000 ? <Badge tone="red">ממתין מעל 3 ימים</Badge> : null) },
+    { key: 'o', header: 'פעולה', cell: (x) => <Button size="sm" onClick={() => setOpen(x)}>פתיחה</Button> },
+  ];
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3">
+        <Select aria-label="סינון לפי סטטוס" className="w-44" value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">כל הסטטוסים</option>
+          {Object.entries(candidateStatusLabel).map(([k, l]) => <option key={k} value={k}>{l.text}</option>)}
+        </Select>
+        {canEdit && <Button variant="primary" onClick={() => setAdding(true)}>הוספת מועמד</Button>}
+      </div>
+      <DataTable caption="מועמדים" columns={columns} rows={rows} rowKey={(x) => x.id} empty={<EmptyState title="אין מועמדים" />} />
+      {adding && <AddCandidate cycleId={c.id} onClose={() => setAdding(false)} />}
+      {open && <CandidateDialog candidate={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
+    </Card>
+  );
+}
+
+function AddCandidate({ cycleId, onClose }: { cycleId: number; onClose: () => void }) {
+  const [member, setMember] = useState<PickedMember | null>(null);
+  const [answers, setAnswers] = useState('');
+  const save = useAction(() => api.post(`/scholarships/cycles/${cycleId}/candidates`, { memberId: member!.id, answers }), { success: 'המועמדות נרשמה ונשלח אישור קבלה', onSuccess: onClose });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title="הוספת מועמד" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!member} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
+      <div className="space-y-3">
+        <MemberPicker value={member} onChange={setMember} />
+        <Field label="תשובות מטופס המועמדות (רשות)"><Textarea value={answers} onChange={(e) => setAnswers(e.target.value)} /></Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candidate; canEdit: boolean; onClose: () => void }) {
+  const decided = x.status === 'ACCEPTED' || x.status === 'REJECTED';
+  const [interviewDate, setDate] = useState(x.interviewDate ?? '');
+  const [interviewer, setInterviewer] = useState(x.interviewer ?? '');
+  const [note, setNote] = useState(x.interviewNote ?? '');
+  const [participation, setParticipation] = useState<Participation>('FULL');
+  const [reason, setReason] = useState('');
+  const main = useQuery({ queryKey: ['scholarships'], queryFn: () => api.get<ProgramMain>('/scholarships') });
+  const interview = useAction(() => api.put(`/scholarships/candidates/${x.id}`, { status: 'INTERVIEW', interviewDate: interviewDate || null, interviewer, interviewNote: note }), { success: 'פרטי הראיון נשמרו', onSuccess: onClose });
+  const accept = useAction(() => api.post(`/scholarships/candidates/${x.id}/accept`, { participation }), { success: 'המועמד התקבל ונשלחה לו הודעה', onSuccess: onClose });
+  const reject = useAction(() => api.post(`/scholarships/candidates/${x.id}/reject`, { reason }), { success: 'המועמדות נדחתה ונשלחה הודעה', onSuccess: onClose });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title={x.fullName} footer={<Button onClick={onClose}>סגירה</Button>}>
+      <div className="space-y-4">
+        <p className="text-sm text-slate-600"><Link className="text-teal-700 hover:underline" to={`/members/${x.memberId}`}>לכרטיס החבר</Link> · <Ltr>{x.phone}</Ltr> · הוגש ב-{fmtDate(x.submittedAt)}</p>
+        {x.answers && <div className="rounded-md bg-slate-50 p-3 text-sm whitespace-pre-wrap">{x.answers}</div>}
+        {decided ? (
+          <InlineAlert tone={x.status === 'ACCEPTED' ? 'green' : 'amber'}>
+            {candidateStatusLabel[x.status].text}{x.rejectionReason ? `: ${x.rejectionReason}` : ''}{x.decidedByName ? ` (${x.decidedByName})` : ''}
+            {x.interviewNote && <span className="mt-1 block">הערת המראיין: {x.interviewNote}</span>}
+          </InlineAlert>
+        ) : canEdit && (
+          <>
+            <fieldset className="space-y-2 rounded-md border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-medium">ראיון (לא חובה)</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="תאריך ראיון"><Input type="date" value={interviewDate} onChange={(e) => setDate(e.target.value)} /></Field>
+                <Field label="המראיין"><Input value={interviewer} onChange={(e) => setInterviewer(e.target.value)} /></Field>
+              </div>
+              <Field label="הערה בסוף הראיון"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+              <Button loading={interview.isPending} onClick={() => interview.mutate(undefined)}>שמירה כ"הוזמן לראיון"</Button>
+            </fieldset>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="סוג השתתפות"><Select value={participation} onChange={(e) => setParticipation(e.target.value as Participation)}>{Object.entries(participationLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+              <Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(undefined)}>קבלה לתכנית</Button>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="סיבת דחייה"><Select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">בחירה</option>{main.data?.rejectionReasons.map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
+              <Button disabled={!reason} loading={reject.isPending} onClick={() => reject.mutate(undefined)}>דחייה</Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ---------- משתתפים וזכאות ---------- */
+
+function ParticipantsTab({ c, canEdit }: Props) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  const open = c.participants.find((p) => p.id === openId);
+  const update = useAction((v: { id: number; status: 'ACTIVE' | 'LEFT' }) => api.put(`/scholarships/participants/${v.id}`, { status: v.status }), { success: 'נשמר' });
+  const columns: Column<Participant>[] = [
+    { key: 'n', header: 'שם', cell: (p) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.fullName}</Link> },
+    { key: 't', header: 'סוג השתתפות', cell: (p) => participationShort[p.participation] },
+    { key: 'a', header: 'נוכחות', cell: (p) => `${p.eligibility.attended} מתוך ${p.eligibility.held} (${p.eligibility.percent}%)` },
+    { key: 'm', header: 'זכאות עד עכשיו', cell: (p) => fmtMoney(p.eligibility.total) },
+    { key: 's', header: 'סטטוס', cell: (p) => (p.status === 'ACTIVE' ? <Badge tone="green">משתתף כעת</Badge> : <Badge>יצא מהמחזור{p.leftAt ? ` ב-${fmtDate(p.leftAt)}` : ''}</Badge>) },
+    { key: 'o', header: 'פעולה', cell: (p) => <Button size="sm" onClick={() => setOpenId(p.id)}>פרטים</Button> },
+  ];
+  return (
+    <Card>
+      <DataTable caption="משתתפים" columns={columns} rows={c.participants} rowKey={(p) => p.id} empty={<EmptyState title="אין עדיין משתתפים" text="משתתפים מתווספים כשמקבלים מועמדים." />} />
+      {open && (
+        <Dialog
+          open onOpenChange={(o) => !o && setOpenId(null)} wide title={open.fullName} description={participationLabel[open.participation]}
+          footer={<>
+            {canEdit && <Button loading={update.isPending} onClick={() => update.mutate({ id: open.id, status: open.status === 'ACTIVE' ? 'LEFT' : 'ACTIVE' })}>{open.status === 'ACTIVE' ? 'הוצאה מהמחזור' : 'החזרה למחזור'}</Button>}
+            <Button onClick={() => setOpenId(null)}>סגירה</Button>
+          </>}
+        >
+          <div className="space-y-3 text-sm">
+            <p>השתתף ב-{open.eligibility.attended} מפגשים מתוך {open.eligibility.held}, סה״כ {open.eligibility.percent}%.</p>
+            <table className="w-full text-right">
+              <caption className="sr-only">זכאות לפי חודש</caption>
+              <thead><tr className="border-b border-slate-200 text-xs text-slate-500"><th className="py-1">חודש</th><th>התקיימו</th><th>השתתף</th><th>זכאות</th></tr></thead>
+              <tbody>
+                {open.eligibility.months.map((m) => (
+                  <tr key={m.month} className="border-b border-slate-100"><td className="py-1">{fmtMonth(m.month)}</td><td>{m.held}</td><td>{m.attended}</td><td>{m.amount === null ? <span className="text-slate-500">{monthStateLabel[m.state]}</span> : fmtMoney(m.amount)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            {open.eligibility.taskBonuses.map((t) => <p key={t.name}>בונוס משימה "{t.name}": {fmtMoney(t.amount)}</p>)}
+            {open.eligibility.specialBonus > 0 && <p>בונוס מיוחד: {fmtMoney(open.eligibility.specialBonus)}</p>}
+            <p className="text-base font-semibold">סך המלגה עד עכשיו: {fmtMoney(open.eligibility.total)}</p>
+          </div>
+        </Dialog>
+      )}
+    </Card>
+  );
+}
+
+/* ---------- מפגשים ונוכחות ---------- */
+
+function SessionsTab({ c, canEdit }: Props) {
+  const [marking, setMarking] = useState<Session | null>(null);
+  const [editing, setEditing] = useState<Session | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const remove = useAction((id: number) => api.del(`/scholarships/sessions/${id}`), { success: 'המפגש נמחק' });
+  const columns: Column<Session>[] = [
+    { key: 'd', header: 'תאריך', cell: (s) => `${fmtDate(s.date)}${s.startTime ? ` ${s.startTime}` : ''}` },
+    { key: 'k', header: 'סוג', cell: (s) => (s.kind === 'BONDING' ? `${sessionKindLabel.BONDING}${s.name ? `: ${s.name}` : ''}` : sessionKindLabel.STUDY) },
+    { key: 't', header: 'נושא', cell: (s) => s.topic ?? '—' },
+    { key: 'l', header: 'מרצה', cell: (s) => s.lecturerName ?? '—' },
+    { key: 'h', header: 'נוכחות', cell: (s) => (s.held === null ? <Badge tone="amber">טרם סומנה</Badge> : s.held ? <Badge tone="green">{s.presentIds.length} נכחו</Badge> : <Badge>לא התקיים</Badge>) },
+    ...(canEdit ? [{ key: 'o', header: 'פעולה', cell: (s: Session) => (
+      <div className="flex gap-1">
+        <Button size="sm" onClick={() => setMarking(s)}>נוכחות</Button>
+        <Button size="sm" onClick={() => setEditing(s)}>עריכה</Button>
+        {s.held === null && !s.paid && <Button size="sm" onClick={() => remove.mutate(s.id)}>מחיקה</Button>}
+      </div>
+    ) }] : []),
+  ];
+  return (
+    <div className="space-y-3">
+      <InlineAlert tone="blue">הנוכחות מסומנת ידנית. החיבור לשעון טביעת האצבע עוד לא קיים. לפי האפיון, איחור של 10 דקות ומעלה נחשב חיסור.</InlineAlert>
+      <Card>
+        {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מועדים'}</Button></div>}
+        {planning && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} startDate={c.startDate} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
+        <DataTable caption="מפגשים וימי גיבוש" columns={columns} rows={c.sessions} rowKey={(s) => s.id} empty={<EmptyState title="עוד לא הוגדרו מפגשים" />} />
+      </Card>
+      {marking && <AttendanceDialog session={marking} participants={c.participants} onClose={() => setMarking(null)} />}
+      {editing && <SessionDialog session={editing} c={c} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+function AttendanceDialog({ session, participants, onClose }: { session: Session; participants: Participant[]; onClose: () => void }) {
+  const list = participants.filter((p) => p.status === 'ACTIVE' || session.presentIds.includes(p.id));
+  const [present, setPresent] = useState(new Set(session.presentIds));
+  const toggle = (id: number) => setPresent((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const save = useAction((held: boolean) => api.put(`/scholarships/sessions/${session.id}/attendance`, { held, presentParticipantIds: [...present] }), { success: 'הנוכחות נשמרה', onSuccess: onClose });
+  return (
+    <Dialog
+      open onOpenChange={(o) => !o && onClose()} title={`נוכחות: ${fmtDate(session.date)}`}
+      footer={<><Button onClick={onClose}>ביטול</Button><Button loading={save.isPending} onClick={() => save.mutate(false)}>המפגש לא התקיים</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(true)}>שמירת נוכחות</Button></>}
+    >
+      {list.length === 0 ? <p className="text-sm text-slate-600">אין משתתפים במחזור.</p> : (
+        <div className="space-y-2">
+          <Button size="sm" onClick={() => setPresent(new Set(list.map((p) => p.id)))}>סימון כולם</Button>
+          <ul className="space-y-1">{list.map((p) => <li key={p.id}><Checkbox label={`${p.fullName} (${participationShort[p.participation]})`} checked={present.has(p.id)} onChange={() => toggle(p.id)} /></li>)}</ul>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function SessionDialog({ session, c, onClose }: { session: Session; c: CycleDetail; onClose: () => void }) {
+  const [v, setV] = useState({ date: session.date, startTime: session.startTime ?? '', endTime: session.endTime ?? '', topic: session.topic ?? '', name: session.name ?? '', vendorId: session.vendorId ? String(session.vendorId) : '', paid: session.paid });
+  const save = useAction(
+    () => api.put(`/scholarships/sessions/${session.id}`, { date: v.date, startTime: v.startTime || null, endTime: v.endTime || null, topic: v.topic, name: v.name, vendorId: v.vendorId ? Number(v.vendorId) : null, paid: v.paid }),
+    { success: 'המפגש עודכן', onSuccess: onClose },
+  );
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="עריכת מפגש" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="תאריך" required><Input type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
+        {session.kind === 'BONDING'
+          ? <Field label="שם יום הגיבוש"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+          : <Field label="מרצה"><Select value={v.vendorId} onChange={(e) => setV({ ...v, vendorId: e.target.value })}><option value="">בלי מרצה</option>{c.lecturers.map((l) => <option key={l.vendorId} value={l.vendorId}>{l.name}</option>)}</Select></Field>}
+        <Field label="שעת התחלה"><Input type="time" value={v.startTime} onChange={(e) => setV({ ...v, startTime: e.target.value })} /></Field>
+        <Field label="שעת סיום"><Input type="time" value={v.endTime} onChange={(e) => setV({ ...v, endTime: e.target.value })} /></Field>
+        <Field label="נושא"><Input value={v.topic} onChange={(e) => setV({ ...v, topic: e.target.value })} /></Field>
+        {session.price !== null && <div className="flex items-end"><Checkbox label={`שולם למרצה (${fmtMoney(session.price)})`} checked={v.paid} onChange={(x) => setV({ ...v, paid: x })} /></div>}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ---------- משימות ---------- */
+
+function TasksTab({ c, canEdit }: Props) {
+  const [adding, setAdding] = useState(false);
+  const [marking, setMarking] = useState<Task | null>(null);
+  const columns: Column<Task>[] = [
+    { key: 'n', header: 'שם המשימה', cell: (t) => <span className="font-medium">{t.name}</span> },
+    { key: 'd', header: 'תיאור', cell: (t) => t.description ?? '—' },
+    { key: 'g', header: 'פרטי / קבוצתי', cell: (t) => (t.isGroup ? 'קבוצתי' : 'פרטי') },
+    { key: 'b', header: 'בונוס', cell: (t) => (t.bonusAmount ? fmtMoney(t.bonusAmount) : 'ללא') },
+    { key: 's', header: 'הגישו', cell: (t) => `${t.submittedIds.length} מתוך ${c.participants.length}` },
+    ...(canEdit ? [{ key: 'o', header: 'פעולה', cell: (t: Task) => <Button size="sm" onClick={() => setMarking(t)}>סימון הגשות</Button> }] : []),
+  ];
+  return (
+    <Card>
+      {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setAdding(true)}>משימה חדשה</Button></div>}
+      <DataTable caption="משימות ותוצרים" columns={columns} rows={c.tasks} rowKey={(t) => t.id} empty={<EmptyState title="אין משימות" />} />
+      {adding && <TaskDialog cycleId={c.id} onClose={() => setAdding(false)} />}
+      {marking && <SubmissionsDialog task={marking} participants={c.participants} onClose={() => setMarking(null)} />}
+    </Card>
+  );
+}
+
+function TaskDialog({ cycleId, onClose }: { cycleId: number; onClose: () => void }) {
+  const [v, setV] = useState({ name: '', description: '', isGroup: false, bonusAmount: '' });
+  const save = useAction(() => api.post(`/scholarships/cycles/${cycleId}/tasks`, { name: v.name, description: v.description, isGroup: v.isGroup, bonusAmount: v.bonusAmount ? Number(v.bonusAmount) : null }), { success: 'המשימה נוספה', onSuccess: onClose });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="משימה חדשה" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
+      <div className="space-y-3">
+        <Field label="שם המשימה" required><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+        <Field label="תיאור"><Textarea value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></Field>
+        <Checkbox label="משימה קבוצתית" checked={v.isGroup} onChange={(x) => setV({ ...v, isGroup: x })} />
+        <Field label="בונוס על הגשה (ש״ח)" hint="ריק = ההגשה לא מזכה בבונוס"><Input type="number" min={0} value={v.bonusAmount} onChange={(e) => setV({ ...v, bonusAmount: e.target.value })} /></Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function SubmissionsDialog({ task, participants, onClose }: { task: Task; participants: Participant[]; onClose: () => void }) {
+  const [ids, setIds] = useState(new Set(task.submittedIds));
+  const toggle = (id: number) => setIds((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const save = useAction(() => api.put(`/scholarships/tasks/${task.id}/submissions`, { participantIds: [...ids] }), { success: 'נשמר', onSuccess: onClose });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`מי הגיש: ${task.name}`} footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
+      <ul className="space-y-1">{participants.map((p) => <li key={p.id}><Checkbox label={p.fullName} checked={ids.has(p.id)} onChange={() => toggle(p.id)} /></li>)}</ul>
+    </Dialog>
+  );
+}
+
+/* ---------- הדף ---------- */
+
+export default function CyclePage() {
+  const { id } = useParams();
+  const canEdit = useCan('workshops');
+  const [tab, setTab] = useState('details');
+  const q = useQuery({ queryKey: ['scholarship-cycle', Number(id)], queryFn: () => api.get<CycleDetail>(`/scholarships/cycles/${id}`) });
+  const setStatus = useAction((status: CycleStatus) => api.put(`/scholarships/cycles/${id}`, { status }), { success: 'הסטטוס עודכן' });
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  const c = q.data;
+  // בזמן רישום מוצגים רק הטאבים של התקופה. כל היתר נפתחים כשהמחזור מתקיים
+  const running = c.status !== 'UPCOMING';
+  const tabs = [
+    { value: 'details', label: 'פרטים בסיסיים' },
+    { value: 'lecturers', label: 'מרצים' },
+    { value: 'candidates', label: c.pendingCandidates ? `מועמדים (${c.pendingCandidates} ממתינים)` : 'מועמדים' },
+    { value: 'participants', label: 'משתתפים' },
+    { value: 'sessions', label: running ? 'מפגשים וימי גיבוש' : 'מפגשים' },
+    ...(running ? [{ value: 'tasks', label: 'משימות' }, { value: 'costs', label: 'הוצאות' }, { value: 'feedback', label: 'משובים', future: true }] : []),
+  ];
+  return (
+    <>
+      <PageHeader
+        title={<span className="inline-flex flex-wrap items-center gap-2">{c.name} {c.year} <Badge tone={cycleStatusLabel[c.status].tone}>{cycleStatusLabel[c.status].text}</Badge></span>}
+        breadcrumbs={[{ label: 'תכנית מלגות', to: '/scholarships' }, { label: `${c.name} ${c.year}` }]}
+        actions={canEdit && (
+          <>
+            {c.status === 'UPCOMING' && <Button onClick={() => setStatus.mutate('RUNNING')}>סימון כ"מתקיים כעת"</Button>}
+            {c.status === 'RUNNING' && <Button onClick={() => window.confirm('לסמן שהמחזור הסתיים? הרישום ייסגר והבונוס המיוחד יחושב.') && setStatus.mutate('FINISHED')}>סימון כ"הסתיים"</Button>}
+            {c.status === 'FINISHED' && <Button onClick={() => setStatus.mutate('RUNNING')}>החזרה ל"מתקיים כעת"</Button>}
+          </>
+        )}
+      />
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList tabs={tabs} />
+        <TabsContent value="details"><DetailsTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="lecturers">
+          <Card className="space-y-4 p-4">
+            <LecturersEditor cycleId={c.id} lecturers={c.lecturers} disabled={!canEdit} />
+            {running && c.lecturers.map((l) => {
+              const taught = c.sessions.filter((s) => s.vendorId === l.vendorId);
+              return (
+                <div key={l.id} className="text-sm">
+                  <h3 className="font-semibold"><Link className="text-teal-700 hover:underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link>: {taught.length} מפגשים</h3>
+                  <ul>{taught.map((s) => <li key={s.id}>{fmtDate(s.date)} · {s.held === null ? 'טרם התקיים' : s.held ? 'התקיים' : 'לא התקיים'} · {fmtMoney(s.price)} · {s.paid ? 'שולם' : 'לא שולם'}</li>)}</ul>
+                </div>
+              );
+            })}
+          </Card>
+        </TabsContent>
+        <TabsContent value="candidates"><CandidatesTab c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="participants"><ParticipantsTab c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="tasks"><TasksTab c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="costs">
+          <Card className="p-4">
+            <dl className="grid gap-4 sm:grid-cols-3">
+              <Info label="עלות מפגשי לימוד">{fmtMoney(c.costs.sessions)}</Info>
+              <Info label="עלות מלגות">{fmtMoney(c.costs.scholarships)}</Info>
+              <Info label="סה״כ">{fmtMoney(c.costs.sessions + c.costs.scholarships)}</Info>
+            </dl>
+            <p className="mt-3 text-sm text-slate-500">הוצאות ימי גיבוש, כיבוד ושונות יתווספו כשאפשר יהיה לשייך הוצאה למחזור באזור הכספים.</p>
+          </Card>
+        </TabsContent>
+        <TabsContent value="feedback"><InlineAlert>משוב אמצע ומשוב סוף עוד לא נבנו. באפיון לא הוחלט אם הם נשלחים ידנית או אוטומטית, ומה קורה למי שלא ממלא.</InlineAlert></TabsContent>
+      </Tabs>
+    </>
+  );
+}

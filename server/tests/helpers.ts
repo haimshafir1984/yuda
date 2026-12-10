@@ -3,6 +3,7 @@ import { prisma } from '../src/db';
 /** מנקה את כל הטבלאות לפי סדר תלויות (בסיס נתונים נפרד לבדיקות בלבד) */
 export async function resetDb() {
   await prisma.contactMessage.deleteMany();
+  await prisma.scholarshipCycle.deleteMany(); // מוחק גם את כל מה שתחת המחזור
   await prisma.session.deleteMany();
   await prisma.accessLog.deleteMany();
   await prisma.userRole.deleteMany();
@@ -92,5 +93,6 @@ export async function resetDb() {
   await prisma.workshop.deleteMany();
   await prisma.shabbatInvitation.deleteMany();
   await prisma.shabbatMeal.deleteMany();
+  await prisma.seriesProgram.deleteMany();
   await prisma.member.deleteMany();
 }

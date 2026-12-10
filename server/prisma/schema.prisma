@@ -52,6 +52,9 @@ model Member {
   manualExceptions MemberManualException[]
   treatmentIntakes TreatmentIntake[]
   shabbatInvitations ShabbatInvitation[]
+  seriesPrograms     SeriesProgram[]
+  scholarshipCandidacies    ScholarshipCandidate[]
+  scholarshipParticipations ScholarshipParticipant[]
   @@index([phoneNormalized])
 }
 
@@ -1523,6 +1526,8 @@ model Vendor {
 
   domain     VendorDomain?   @relation(fields: [domainId], references: [id])
   contacts   VendorContact[]
+  scholarshipLecturers ScholarshipLecturer[]
+  scholarshipSessions  ScholarshipSession[]
   therapists Therapist[]
   files      FileAsset[]
 
@@ -1720,4 +1725,145 @@ model ShabbatInvitation {
 
   @@unique([mealId, memberId])
   @@index([memberId])
+}
+
+/// תכנית סדרה (למשל "החצר של יודית"). האירועים משויכים אליה לפי Workshop.seriesName
+model SeriesProgram {
+  id                  Int      @id @default(autoincrement())
+  name                String   @unique
+  coordinatorMemberId Int? // החבר שמנהל את התכנית
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  coordinator Member? @relation(fields: [coordinatorMemberId], references: [id])
+}
+
+/// מחזור בתכנית המלגות לסטודנטים. תאריכים נשמרים כ-YYYY-MM-DD
+model ScholarshipCycle {
+  id                Int      @id @default(autoincrement())
+  name              String
+  year              Int
+  weekday           Int? // 0 = ראשון
+  startDate         String?
+  endDate           String? // מתמלא בסיום
+  status            String   @default("UPCOMING") // UPCOMING | RUNNING | FINISHED. "מתקיים" נגזר גם מתאריך המפגש הראשון
+  nationalInsurance Boolean  @default(false)
+  marketingUrl      String?
+  bonusMinPercent   Int?
+  bonusAmount       Float?
+  registrationOpen  Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  lecturers    ScholarshipLecturer[]
+  sessions     ScholarshipSession[]
+  candidates   ScholarshipCandidate[]
+  participants ScholarshipParticipant[]
+  tasks        ScholarshipTask[]
+}
+
+model ScholarshipLecturer {
+  id              Int   @id @default(autoincrement())
+  cycleId         Int
+  vendorId        Int
+  pricePerSession Float
+
+  cycle  ScholarshipCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  vendor Vendor           @relation(fields: [vendorId], references: [id])
+
+  @@unique([cycleId, vendorId])
+}
+
+model ScholarshipSession {
+  id        Int      @id @default(autoincrement())
+  cycleId   Int
+  kind      String   @default("STUDY") // STUDY | BONDING (יום גיבוש)
+  name      String? // שם יום הגיבוש
+  date      String
+  startTime String?
+  endTime   String?
+  topic     String?
+  vendorId  Int? // המרצה
+  price     Float? // התעריף בזמן השיבוץ. שינוי תעריף משפיע רק קדימה
+  held      Boolean? // ריק = טרם סומנה נוכחות. false = לא התקיים
+  paid      Boolean  @default(false)
+
+  cycle      ScholarshipCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  vendor     Vendor?                 @relation(fields: [vendorId], references: [id])
+  attendance ScholarshipAttendance[]
+
+  @@index([cycleId, date])
+}
+
+model ScholarshipCandidate {
+  id              Int       @id @default(autoincrement())
+  cycleId         Int
+  memberId        Int
+  answers         String? // התשובות מטופס הגשת המועמדות
+  status          String    @default("NEW") // NEW | INTERVIEW | ACCEPTED | REJECTED
+  submittedAt     DateTime  @default(now())
+  interviewDate   String?
+  interviewer     String?
+  interviewNote   String?
+  rejectionReason String?
+  decidedAt       DateTime?
+  decidedByName   String?
+
+  cycle  ScholarshipCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  member Member           @relation(fields: [memberId], references: [id])
+
+  @@unique([cycleId, memberId])
+  @@index([memberId])
+}
+
+model ScholarshipParticipant {
+  id            Int      @id @default(autoincrement())
+  cycleId       Int
+  memberId      Int
+  participation String   @default("FULL") // FULL | WINTER (אוקטובר-מרץ) | SUMMER (אפריל-ספטמבר)
+  status        String   @default("ACTIVE") // ACTIVE | LEFT
+  leftAt        String?
+  acceptedAt    DateTime @default(now())
+
+  cycle       ScholarshipCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  member      Member                  @relation(fields: [memberId], references: [id])
+  attendance  ScholarshipAttendance[]
+  submissions ScholarshipSubmission[]
+
+  @@unique([cycleId, memberId])
+  @@index([memberId])
+}
+
+/// שורה = המשתתף נכח במפגש
+model ScholarshipAttendance {
+  sessionId     Int
+  participantId Int
+
+  session     ScholarshipSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participant ScholarshipParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, participantId])
+}
+
+model ScholarshipTask {
+  id          Int     @id @default(autoincrement())
+  cycleId     Int
+  name        String
+  description String?
+  isGroup     Boolean @default(false)
+  bonusAmount Float? // ריק = ההגשה לא מזכה בבונוס
+
+  cycle       ScholarshipCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  submissions ScholarshipSubmission[]
+}
+
+model ScholarshipSubmission {
+  taskId        Int
+  participantId Int
+
+  task        ScholarshipTask        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  participant ScholarshipParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, participantId])
 }

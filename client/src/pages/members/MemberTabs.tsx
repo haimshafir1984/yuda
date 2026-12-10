@@ -1,3 +1,4 @@
+import { participationShort } from '../scholarships/types';
 import { useCan } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
@@ -134,9 +135,10 @@ export function ActivityTab({ memberId }: { memberId: number }) {
           </div>
         )}
       </Dialog>
+      <ScholarshipSection memberId={memberId} />
       <InlineAlert tone="red">
-        <strong className="block">השתתפות בתכניות עוד לא מוצגת כאן.</strong>
-        אזור התכניות (מלגות, צא ולמד, אלו לאלו ותכנית סדרה) עוד לא נבנה, ובנייתו תוסיף לכאן את ההשתתפות של החבר בתכניות. לבדוק בהמשך.
+        <strong className="block">השתתפות בצא ולמד ובאלו לאלו עוד לא מוצגת כאן.</strong>
+        התכניות האלה עוד לא נבנו, ובנייתן תוסיף לכאן את ההשתתפות של החבר. לבדוק בהמשך.
       </InlineAlert>
       <ShabbatSection memberId={memberId} />
     </div>
@@ -462,7 +464,7 @@ function ReceivedSection({ memberId }: { memberId: number }) {
           { key: 'p', header: 'מצב', cell: (r) => (r.paidDate ? `שולם ${fmtDate(r.paidDate)}` : `מתוכנן ל-${fmtDate(r.dueDate)}`) },
         ]} />
       )}
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">קיימים סוגי מלגות נוספים: מלגות סטודנטים, צא ולמד ועוד. הם יוצגו כאן כשייבנו אזורי התכניות, ויש לציין כאן את כל הסוגים.</p>
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">קיימים סוגי מלגות נוספים. מלגות סטודנטים מוצגות בקטע הבא. צא ולמד ואלו לאלו יוצגו כשייבנו.</p>
     </Card>
   );
 }
@@ -473,6 +475,7 @@ export function LedgerTab({ memberId }: { memberId: number }) {
       <WorkshopPaymentsSection memberId={memberId} />
       <CopaySection memberId={memberId} />
       <ReceivedSection memberId={memberId} />
+      <ScholarshipSection memberId={memberId} />
     </div>
   );
 }
@@ -503,6 +506,31 @@ function CopaySection({ memberId }: { memberId: number }) {
       </div>
       <DataTable caption="השתתפות עצמית בשפ״ח" columns={columns} rows={rows} rowKey={(r) => r.reportId} empty={<EmptyState title="אין נתוני השתתפות עצמית" text="הנתונים נגזרים מדיווחים חודשיים מאושרים בתהליכי שפ״ח." />} />
       <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">הסכומים כאן לצורכי מעקב בלבד.</p>
+    </Card>
+  );
+}
+
+interface MemberScholarship { cycleId: number; cycleName: string; year: number; participation: 'FULL' | 'WINTER' | 'SUMMER'; status: string; attended: number; held: number; percent: number; total: number }
+
+/** השתתפות בתכנית המלגות לסטודנטים, כולל סכום הזכאות */
+function ScholarshipSection({ memberId }: { memberId: number }) {
+  const nav = useNavigate();
+  const can = useCan('workshops', 1);
+  const q = useQuery({ queryKey: ['member-scholarships', memberId], queryFn: () => api.get<MemberScholarship[]>(`/members/${memberId}/scholarships`), enabled: can });
+  if (!can) return null;
+  const columns: Column<MemberScholarship>[] = [
+    { key: 'n', header: 'מחזור', cell: (r) => `${r.cycleName} ${r.year}` },
+    { key: 't', header: 'סוג השתתפות', cell: (r) => participationShort[r.participation] },
+    { key: 'a', header: 'נוכחות', cell: (r) => `${r.attended} מתוך ${r.held} (${r.percent}%)` },
+    { key: 'm', header: 'זכאות למלגה', cell: (r) => fmtMoney(r.total) },
+    { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'ACTIVE' ? 'משתתף' : 'יצא מהמחזור') },
+  ];
+  return (
+    <Card>
+      <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תכנית מלגות לסטודנטים</h2>
+      {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
+        <DataTable caption="השתתפות בתכנית המלגות" columns={columns} rows={q.data ?? []} rowKey={(r) => r.cycleId} onRowClick={(r) => nav(`/scholarships/${r.cycleId}`)} empty={<EmptyState title="לא משתתף בתכנית המלגות" />} />
+      )}
     </Card>
   );
 }

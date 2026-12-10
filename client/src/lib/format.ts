@@ -223,8 +223,7 @@ export const activityTypeLabel: Record<string, string> = { REGULAR: 'רגיל', 
 export const socialTypeLabel: Record<string, string> = {
   GENERAL: 'סוציאלי כללי', STUDENT_DAY: 'יום סטודנטים', SCHOLARSHIP_FAIR: 'יריד מלגות', BUREAUCRACY_HAPPENING: 'הפנינג בירוקרטיה', BUREAUCRACY_SMALL: 'אירוע בירוקרטי קטן', OTHER: 'סוג אחר',
 };
-/** רשימות ראשוניות. מודול תכניות הסדרה טרם נבנה */
+/** רשימה ראשונית של אירועים קבועים */
 export const FIXED_EVENT_OPTIONS = ['חמישי בחצר'];
-export const SERIES_OPTIONS = ['החצר של יודית'];
 export const activityText = (w: { activityType: string; fixedType: string | null; seriesName: string | null; socialType: string | null }) =>
   w.activityType === 'FIXED' ? w.fixedType : w.activityType === 'SERIES' ? w.seriesName : w.activityType === 'SOCIAL' ? socialTypeLabel[w.socialType ?? 'GENERAL'] : null;

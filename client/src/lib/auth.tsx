@@ -54,6 +54,8 @@ export const AREA_PREFIX: [string, Area][] = [
   ['/members', 'members'],
   ['/workshops', 'workshops'],
   ['/shabbat-meals', 'workshops'],
+  ['/series-programs', 'workshops'],
+  ['/scholarships', 'workshops'],
   ['/treatments', 'treatments'],
   ['/requests', 'requests'],
   ['/social-work', 'socialWork'],

@@ -93,6 +93,8 @@ export const permissionsOf = (role: Role) => MATRIX[role];
 const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/members\/\d+\/(treatments|treatment-copay|treatment-exceptions)$/, 'treatments'],
   [/^\/members\/\d+\/(social-work|care)$/, 'socialWork'],
+  // מלגות בכרטיס חבר: לפי הרשאת התכניות, ולא לכל מי שרואה חברים
+  [/^\/members\/\d+\/scholarships$/, 'workshops'],
   [/^\/intake(\/|$)/, 'intake'],
   [/^\/family(\/|$)/, 'family'],
   [/^\/members\/\d+\/family$/, 'family'],
@@ -109,7 +111,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
   [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
-  [/^\/(soon|proposals|workshop-settings|shabbat-meals)(\/|$)/, 'workshops'],
+  [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships)(\/|$)/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
   [/^\/service-requests(\/|$)/, 'requests'],
   [/^\/(vendors|vendor-uploads|vendor-domains)(\/|$)/, 'vendors'],

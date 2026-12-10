@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import clsx from 'clsx';
-import { BarChart3, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
+import { BarChart3, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Repeat, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Area, useAuth } from '../lib/auth';
@@ -20,6 +20,8 @@ const NAV: NavGroup[] = [
   { key: 'community', title: 'חברתי', items: [
     { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
     { to: '/shabbat-meals', label: 'סעודות שבת', icon: Utensils, area: 'workshops' },
+    { to: '/scholarships', label: 'תכנית מלגות', icon: GraduationCap, area: 'workshops' },
+    { to: '/series-programs', label: 'תכניות סדרה', icon: Repeat, area: 'workshops' },
   ] },
   { key: 'social', title: 'סוציאלי', items: [
     { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },

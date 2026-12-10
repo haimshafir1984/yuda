@@ -19,6 +19,9 @@ import OrdersPage from './pages/finance/OrdersPage';
 import BureaucracyPage from './pages/partners/BureaucracyPage';
 import ContactMessagesPage from './pages/ContactMessagesPage';
 import ReportsPage from './pages/ReportsPage';
+import { SeriesProgramPage, SeriesProgramsPage } from './pages/programs/SeriesPrograms';
+import CyclePage from './pages/scholarships/CyclePage';
+import ScholarshipsPage, { ScholarshipReportPage } from './pages/scholarships/ScholarshipsPage';
 import ShabbatMealPage from './pages/shabbat/ShabbatMealPage';
 import ShabbatMealsPage from './pages/shabbat/ShabbatMealsPage';
 import ImportMembersPage from './pages/members/ImportMembersPage';
@@ -172,6 +175,11 @@ export default function App() {
           <Route path="/family" element={g('family', <FamilyPage />)} />
           <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />
           <Route path="/reports" element={g('reports', <ReportsPage />)} />
+          <Route path="/scholarships" element={g('workshops', <ScholarshipsPage />)} />
+          <Route path="/scholarships/report" element={g('workshops', <ScholarshipReportPage />)} />
+          <Route path="/scholarships/:id" element={g('workshops', <CyclePage />)} />
+          <Route path="/series-programs" element={g('workshops', <SeriesProgramsPage />)} />
+          <Route path="/series-programs/:id" element={g('workshops', <SeriesProgramPage />)} />
           <Route path="/shabbat-meals" element={g('workshops', <ShabbatMealsPage />)} />
           <Route path="/shabbat-meals/:id" element={g('workshops', <ShabbatMealPage />)} />
           <Route path="/contact-messages" element={g('settings', <ContactMessagesPage />)} />
