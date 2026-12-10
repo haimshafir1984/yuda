@@ -26,6 +26,7 @@ r.post('/scholarships/cycles/:id/sessions', asyncHandler(async (rq, res) => res.
 r.put('/scholarships/sessions/:id', asyncHandler(async (rq, res) => res.json(await sch.updateSession(idParam(rq), sch.sessionUpdateSchema.parse(rq.body)))));
 r.delete('/scholarships/sessions/:id', asyncHandler(async (rq, res) => res.json(await sch.deleteSession(idParam(rq)))));
 r.put('/scholarships/sessions/:id/attendance', asyncHandler(async (rq, res) => res.json(await sch.markAttendance(idParam(rq), sch.attendanceSchema.parse(rq.body)))));
+r.post('/scholarships/cycles/:id/send-reminders', asyncHandler(async (rq, res) => res.json(await sch.sendReminders(idParam(rq)))));
 r.post('/scholarships/cycles/:id/candidates', asyncHandler(async (rq, res) => res.status(201).json(await sch.addCandidate(idParam(rq), sch.candidateSchema.parse(rq.body)))));
 r.put('/scholarships/candidates/:id', asyncHandler(async (rq, res) => res.json(await sch.updateCandidate(idParam(rq), sch.candidateUpdateSchema.parse(rq.body)))));
 r.post('/scholarships/candidates/:id/accept', asyncHandler(async (rq, res) => res.json(await sch.acceptCandidate(idParam(rq), sch.acceptSchema.parse(rq.body)))));

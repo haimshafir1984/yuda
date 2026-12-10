@@ -4,7 +4,8 @@ export interface CycleBasics {
   status: CycleStatus; nationalInsurance: boolean; marketingUrl: string | null; bonusMinPercent: number | null; bonusAmount: number | null;
   registrationOpen: boolean; studySessionsHeld: number; participantCounts: { full: number; winter: number; summer: number }; pendingCandidates: number;
 }
-export interface ProgramMain { coordinatorName: string | null; contentManagerName: string | null; rejectionReasons: string[]; cycles: CycleBasics[] }
+export interface ReminderRequest { id: number; memberId: number; fullName: string; requestedAt: string }
+export interface ProgramMain { coordinatorName: string | null; contentManagerName: string | null; rejectionReasons: string[]; cycles: CycleBasics[]; reminderRequests: ReminderRequest[] }
 export interface Lecturer { id: number; vendorId: number; name: string; pricePerSession: number }
 export interface Session {
   id: number; kind: 'STUDY' | 'BONDING'; name: string | null; date: string; startTime: string | null; endTime: string | null; topic: string | null;

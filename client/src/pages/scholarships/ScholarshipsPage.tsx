@@ -7,11 +7,12 @@ import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, E
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
+import { ReminderList, ReminderNotice, missingLinkText, useSendReminders } from './Reminders';
 import SessionPlanner from './SessionPlanner';
 import { CycleBasics, CycleDetail, MonthState, ProgramMain, cycleStatusLabel, fmtMonth, monthStateLabel, weekdayLabel } from './types';
 import { LecturersEditor } from './util';
 
-/** אשף הקמת מחזור, לפי המסכים באפיון: פרטים, מרצים, מועדי מפגשים, פתיחת רישום, סיום */
+/** אשף הקמת מחזור, לפי המסכים באפיון: פרטים, מרצים, מועדי מפגשים, פתיחת רישום, שליחת תזכורות, סיום */
 function NewCycleWizard({ onClose }: { onClose: () => void }) {
   const nav = useNavigate();
   const [step, setStep] = useState(1);
@@ -23,19 +24,29 @@ function NewCycleWizard({ onClose }: { onClose: () => void }) {
     { onSuccess: (c) => { setCycleId(c.id); setStep(2); } },
   );
   const openRegistration = useAction(() => api.put(`/scholarships/cycles/${cycleId}`, { registrationOpen: true }), { success: 'הרישום נפתח' });
-  const titles = ['פרטים בסיסיים', 'מרצים', 'מועדי מפגשים', 'פתיחת רישום', 'סיום'];
+  const main = useQuery({ queryKey: ['scholarships'], queryFn: () => api.get<ProgramMain>('/scholarships') });
+  const requests = main.data?.reminderRequests ?? [];
+  const sendReminders = useSendReminders(cycleId, () => setStep(6));
+  const titles = ['פרטים בסיסיים', 'מרצים', 'מועדי מפגשים', 'פתיחת רישום', 'שליחת תזכורות', 'סיום'];
   const c = cycle.data;
+  // מסך התזכורות מוצג רק כשיש מי שביקש
+  const next = () => setStep(step === 4 && !requests.length ? 6 : step + 1);
   const footer = step === 1
     ? <><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim() || !v.year} loading={create.isPending} onClick={() => create.mutate(undefined)}>המשך</Button></>
-    : step === 5
+    : step === 6
       ? <Button variant="primary" onClick={() => nav(`/scholarships/${cycleId}`)}>לכרטיס המחזור</Button>
-      : <>
-          <Button onClick={onClose}>סגירה (המחזור נשמר)</Button>
-          {step < 4 && <Button onClick={() => setStep(step + 1)}>דלג והגדר בהמשך</Button>}
-          <Button variant="primary" disabled={step === 4 && !c?.registrationOpen} onClick={() => setStep(step + 1)}>המשך</Button>
-        </>;
+      : step === 5
+        ? <>
+            <Button onClick={() => setStep(6)}>דלג והגדר בהמשך</Button>
+            <Button variant="primary" disabled={!requests.length} loading={sendReminders.isPending} onClick={() => sendReminders.mutate(undefined)}>שלח תזכורת לכולם</Button>
+          </>
+        : <>
+            <Button onClick={onClose}>סגירה (המחזור נשמר)</Button>
+            {step < 4 && <Button onClick={next}>דלג והגדר בהמשך</Button>}
+            <Button variant="primary" disabled={step === 4 && !c?.registrationOpen} onClick={next}>המשך</Button>
+          </>;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} wide title={`מחזור חדש: ${titles[step - 1]}`} description={step < 5 ? `שלב ${step} מתוך 4` : undefined} footer={footer}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title={`מחזור חדש: ${titles[step - 1]}`} description={step < 6 ? `שלב ${step} מתוך 5` : undefined} footer={footer}>
       {step === 1 && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="שם" required><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
@@ -55,11 +66,18 @@ function NewCycleWizard({ onClose }: { onClose: () => void }) {
       {step === 4 && (
         <div className="space-y-3">
           <p className="text-sm text-slate-700">שימו בדף התכנית באתר כפתור "הגשת מועמדות", חברו אותו לכרטיס המחזור, ורק כשזה מוכן לחצו על הכפתור.</p>
-          <InlineAlert>החיבור של טופס המועמדות באתר למערכת עוד לא נבנה. בינתיים מוסיפים מועמדים ידנית בכרטיס המחזור.</InlineAlert>
+          <p className="text-sm text-slate-700">מספר המחזור לבונה האתר: <strong>{cycleId}</strong></p>
           <Button variant="primary" disabled={c?.registrationOpen} loading={openRegistration.isPending} onClick={() => openRegistration.mutate(undefined)}>{c?.registrationOpen ? 'הרישום פתוח' : 'פתח רישום דרך האתר'}</Button>
         </div>
       )}
-      {step === 5 && <p className="text-slate-800">המחזור החדש הוגדר!</p>}
+      {step === 5 && (
+        <div className="space-y-3">
+          <p className="text-slate-800">{requests.length === 1 ? 'אדם אחד ביקש' : `${requests.length} אנשים ביקשו`} לקבל תזכורת כשהמחזור ייפתח לרישום.</p>
+          <ReminderList requests={requests} />
+          {!c?.marketingUrl && <InlineAlert>{missingLinkText}</InlineAlert>}
+        </div>
+      )}
+      {step === 6 && <p className="text-slate-800">המחזור החדש הוגדר!</p>}
     </Dialog>
   );
 }
@@ -109,6 +127,7 @@ export default function ScholarshipsPage() {
           <Button variant="primary" disabled={!canEdit} onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden /> מחזור חדש</Button>
         </>}
       />
+      {main.reminderRequests.length > 0 && <div className="mb-3"><ReminderNotice requests={main.reminderRequests} /></div>}
       <Card>
         <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">מחזורים</h2>
         <DataTable caption="מחזורי תכנית המלגות" columns={columns} rows={main.cycles} rowKey={(c) => c.id} onRowClick={(c) => nav(`/scholarships/${c.id}`)} empty={<EmptyState title="עוד לא הוגדרו מחזורים" />} />

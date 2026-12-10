@@ -7,6 +7,7 @@ import { asyncHandler, idParam } from '../http';
 import * as intake from '../intake/intakeService';
 import * as contact from '../services/contactService';
 import * as pub from '../services/publicService';
+import * as scholarships from '../services/scholarshipService';
 import * as site from '../services/siteService';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
@@ -49,6 +50,11 @@ r.post('/soon/:id/interest', asyncHandler(async (req, res) => res.json(await soo
 r.get('/proposals', asyncHandler(async (_req, res) => res.json(await vote.publicProposals())));
 r.post('/proposals/:id/vote', asyncHandler(async (req, res) => res.json(await vote.vote(idParam(req), await memberByPhone(req.body)))));
 r.post('/ideas', asyncHandler(async (req, res) => res.status(201).json(await site.submitIdea(site.ideaSchema.parse(req.body)))));
+
+// ---------- תכנית מלגות לסטודנטים ----------
+r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: await scholarships.openCycles() })));
+r.post('/scholarships/cycles/:id/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyForScholarship(idParam(req), site.scholarshipApplySchema.parse(req.body)))));
+r.post('/scholarships/reminder', asyncHandler(async (req, res) => res.status(201).json(await site.requestScholarshipReminder(site.reminderSchema.parse(req.body)))));
 
 // ---------- הצטרפות, בקשות סיוע ויצירת קשר ----------
 r.get('/join/options', (_req, res) => res.json(site.JOIN_OPTIONS));

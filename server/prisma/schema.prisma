@@ -54,6 +54,7 @@ model Member {
   shabbatInvitations ShabbatInvitation[]
   seriesPrograms     SeriesProgram[]
   scholarshipCandidacies    ScholarshipCandidate[]
+  scholarshipReminders ScholarshipReminderRequest[]
   scholarshipParticipations ScholarshipParticipant[]
   @@index([phoneNormalized])
 }
@@ -1794,6 +1795,19 @@ model ScholarshipSession {
   attendance ScholarshipAttendance[]
 
   @@index([cycleId, date])
+}
+
+/// בקשה מהאתר: "תזכירו לי כשתיפתח ההרשמה למחזור הבא". sentAt ריק = עוד לא נשלחה תזכורת
+model ScholarshipReminderRequest {
+  id          Int       @id @default(autoincrement())
+  memberId    Int
+  member      Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  requestedAt DateTime  @default(now())
+  sentAt      DateTime?
+  sentCycleId Int?
+
+  @@index([sentAt])
+  @@index([memberId])
 }
 
 model ScholarshipCandidate {

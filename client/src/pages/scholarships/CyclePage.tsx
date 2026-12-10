@@ -7,6 +7,7 @@ import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, E
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney } from '../../lib/format';
+import { ReminderNotice } from './Reminders';
 import SessionPlanner from './SessionPlanner';
 import {
   Candidate, CycleDetail, CycleStatus, Participant, Participation, ProgramMain, Session, Task,
@@ -36,10 +37,13 @@ function DetailsTab({ c, canEdit }: Props) {
   );
   const registration = useAction((open: boolean) => api.put(`/scholarships/cycles/${c.id}`, { registrationOpen: open }), { success: 'נשמר' });
   const counts = c.participantCounts;
+  const main = useQuery({ queryKey: ['scholarships'], queryFn: () => api.get<ProgramMain>('/scholarships') });
   return (
     <div className="space-y-4">
+      {canEdit && c.registrationOpen && c.status !== 'FINISHED' && <ReminderNotice requests={main.data?.reminderRequests ?? []} cycle={c} />}
       <Card className="p-4">
         <dl className="grid gap-4 sm:grid-cols-4">
+          <Info label="מספר המחזור לבונה האתר">{c.id}</Info>
           <Info label="תאריך סיום">{c.endDate ? fmtDate(c.endDate) : 'מתמלא בסיום'}</Info>
           <Info label="מפגשי לימוד שהתקיימו">{c.studySessionsHeld}</Info>
           <Info label="משתתפי שנה מלאה">{counts.full}</Info>

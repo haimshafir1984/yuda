@@ -5,6 +5,7 @@ import { AppError, notFound } from '../errors';
 import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { imageKind, readImage, siteImagePath } from './activityImages';
 import * as pub from './publicService';
+import * as scholarships from './scholarshipService';
 import { createRequest } from './serviceRequestService';
 import { addIdea } from './voteService';
 import { waitlistOpen } from './waitlistService';
@@ -194,6 +195,41 @@ export async function submitAidRequest(input: z.infer<typeof aidSchema>) {
   } as Parameters<typeof createRequest>[0]);
   // לא מחזירים מזהה או פרט כלשהו על הפנייה
   return { ok: true, message: input.category === 'BUREAUCRATIC' ? BUREAUCRACY_MESSAGE : AID_MESSAGE };
+}
+
+// ---------- תכנית מלגות לסטודנטים ----------
+
+const CANDIDACY_MESSAGE = 'המועמדות שלך התקבלה, נבדוק אותה ידנית, ונודיע לך אם התקבלת.';
+const REMINDER_MESSAGE = 'רשמנו. נשלח לך הודעה כשתיפתח ההרשמה למחזור הבא.';
+const BLOCKED_MESSAGE = 'לא ניתן להשלים את הבקשה דרך האתר. אנא פנו למשרד הארגון.';
+
+const phoneField = z.string({ required_error: 'יש להזין מספר טלפון' }).trim().min(1, 'יש להזין מספר טלפון');
+export const scholarshipApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(4000).optional() });
+export const reminderSchema = z.object({ phone: phoneField });
+
+/** חבר לפי טלפון. מורחק נדחה בהודעה כללית, בלי לגלות את הסיבה */
+async function allowedMember(phone: string) {
+  const memberId = await pub.findMemberByPhone(phone);
+  const m = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { status: true } });
+  if (m.status.startsWith('REMOVED')) throw new AppError(409, 'BLOCKED', BLOCKED_MESSAGE);
+  return memberId;
+}
+
+export async function applyForScholarship(cycleId: number, input: z.infer<typeof scholarshipApplySchema>) {
+  await scholarships.assertTakesApplications(cycleId);
+  const memberId = await allowedMember(input.phone);
+  try {
+    await scholarships.addCandidate(cycleId, { memberId, answers: input.answers || null });
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'DUPLICATE') throw new AppError(409, 'ALREADY_APPLIED', 'כבר הגשת מועמדות למחזור זה, ואין צורך להגיש שוב.');
+    throw e;
+  }
+  return { ok: true, message: CANDIDACY_MESSAGE };
+}
+
+export async function requestScholarshipReminder(input: z.infer<typeof reminderSchema>) {
+  await scholarships.requestReminder(await allowedMember(input.phone));
+  return { ok: true, message: REMINDER_MESSAGE };
 }
 
 // ---------- רעיונות של חברים ----------

@@ -163,8 +163,16 @@ export async function cycleDetail(cycleId: number) {
 }
 
 export async function main() {
-  const [settings, cycles] = await Promise.all([getSettings(), prisma.scholarshipCycle.findMany({ include: full, orderBy: [{ year: 'desc' }, { id: 'desc' }] })]);
-  return { ...settings, cycles: cycles.map(basics) };
+  const [settings, cycles, reminders] = await Promise.all([
+    getSettings(),
+    prisma.scholarshipCycle.findMany({ include: full, orderBy: [{ year: 'desc' }, { id: 'desc' }] }),
+    pendingReminders(),
+  ]);
+  return {
+    ...settings,
+    cycles: cycles.map(basics),
+    reminderRequests: reminders.map((r) => ({ id: r.id, memberId: r.memberId, fullName: fullName(r.member), requestedAt: r.requestedAt.toISOString() })),
+  };
 }
 
 /* ---------- מחזורים ---------- */
@@ -330,6 +338,51 @@ export async function updateParticipant(participantId: number, input: z.infer<ty
   const leftAt = input.status === 'LEFT' && p.status !== 'LEFT' ? todayDateOnly() : input.status === 'ACTIVE' ? null : undefined;
   await prisma.scholarshipParticipant.update({ where: { id: participantId }, data: { ...input, leftAt } });
   return cycleDetail(p.cycleId);
+}
+
+/* ---------- האתר: מחזורים פתוחים ובקשות תזכורת ---------- */
+
+const takesApplications = (c: { registrationOpen: boolean; status: string }) => c.registrationOpen && c.status !== 'FINISHED';
+
+/** מה שמותר להציג לציבור */
+export async function openCycles() {
+  const cycles = await prisma.scholarshipCycle.findMany({ where: { registrationOpen: true, status: { not: 'FINISHED' } }, orderBy: [{ year: 'asc' }, { id: 'asc' }] });
+  return cycles.map((c) => ({ id: c.id, name: c.name, year: c.year, startDate: c.startDate, weekday: c.weekday }));
+}
+
+/** האם המחזור מקבל כרגע מועמדויות. זורק אם לא */
+export async function assertTakesApplications(cycleId: number) {
+  const c = await prisma.scholarshipCycle.findUnique({ where: { id: cycleId } });
+  if (!c) throw notFound('המחזור');
+  if (!takesApplications(c)) throw new AppError(409, 'REGISTRATION_CLOSED', 'ההרשמה למחזור זה סגורה');
+  return c;
+}
+
+const pendingReminders = () => prisma.scholarshipReminderRequest.findMany({
+  where: { sentAt: null },
+  include: { member: { select: { firstName: true, lastName: true, status: true } } },
+  orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
+});
+
+/** בקשה אחת ממתינה לכל חבר. בקשה חוזרת לא יוצרת כפילות */
+export async function requestReminder(memberId: number) {
+  if (!(await prisma.scholarshipReminderRequest.findFirst({ where: { memberId, sentAt: null } }))) {
+    await prisma.scholarshipReminderRequest.create({ data: { memberId } });
+  }
+}
+
+/** שולח לכל מי שממתין, ומוריד את כולם מהרשימה. מי שהורחק בינתיים לא מקבל */
+export async function sendReminders(cycleId: number) {
+  const c = await assertTakesApplications(cycleId);
+  let sent = 0;
+  for (const r of await pendingReminders()) {
+    // מסמנים לפני השליחה, כדי שלחיצה כפולה לא תשלח פעמיים
+    const claimed = await prisma.scholarshipReminderRequest.updateMany({ where: { id: r.id, sentAt: null }, data: { sentAt: new Date(), sentCycleId: cycleId } });
+    if (!claimed.count || r.member.status.startsWith('REMOVED')) continue;
+    await sendToMember({ memberId: r.memberId, templateKey: 'scholarship.reminder', vars: { מחזור: `מחזור "${c.name}" ${c.year}`, קישור: c.marketingUrl ? `לפרטים ולהרשמה: ${c.marketingUrl} .` : '' }, related: { type: 'SCHOLARSHIP', id: c.id } });
+    sent += 1;
+  }
+  return { sent };
 }
 
 /* ---------- משימות ---------- */
