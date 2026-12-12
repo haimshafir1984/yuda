@@ -120,6 +120,8 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/expense-orders(\/|$)/, 'orders'],
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
   [/^\/(service-meta|treatment-meta|workshop-coordinators)$/, 'staff'],
+  // המסך הראשי: כל איש צוות מזוהה. הסינון לפי התפקיד הפעיל נעשה בשירות
+  [/^\/home\/pending$/, 'staff'],
   [/^\/messages(\/|$)/, 'settings'],
   // פניות "יצירת קשר" מהאתר. מי מטפל בהן עוד לא הוגדר באפיון, ולכן בינתיים לפי הרשאת ההגדרות
   [/^\/contact-messages(\/|$)/, 'settings'],

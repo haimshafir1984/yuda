@@ -9,6 +9,7 @@ import { attachUser, requireAccess } from './auth/middleware';
 import { errorHandler } from './http';
 import { adminRouter, authRouter } from './routes/auth';
 import { meRouter } from './routes/me';
+import { homeRouter } from './routes/home';
 import { memberImportRouter } from './routes/memberImport';
 import { membersRouter } from './routes/members';
 import { publicRouter } from './routes/public';
@@ -56,6 +57,7 @@ export function createApp() {
   app.use('/api', requireAccess);
   app.use('/api', adminRouter);
   app.use('/api', contactStaffRouter);
+  app.use('/api', homeRouter);
   app.use('/api', careRouter);
   app.use('/api', formsRouter);
   app.use('/api', familyRouter);

@@ -18,6 +18,7 @@ import FinancePage from './pages/finance/FinancePage';
 import OrdersPage from './pages/finance/OrdersPage';
 import BureaucracyPage from './pages/partners/BureaucracyPage';
 import ContactMessagesPage from './pages/ContactMessagesPage';
+import HomePage from './pages/HomePage';
 import ReportsPage from './pages/ReportsPage';
 import { SeriesProgramPage, SeriesProgramsPage } from './pages/programs/SeriesPrograms';
 import CyclePage from './pages/scholarships/CyclePage';
@@ -102,13 +103,11 @@ const Guard = ({ area, children }: { area: Area; children: ReactNode }) => {
   return can(area) ? <>{children}</> : <NoAccess />;
 };
 
-/** דף הבית: האזור הראשון שהתפקיד מורשה אליו */
+/** דף הבית: המסך הראשי עם מה שממתין למשתמש. תפקיד בלי אף אזור מקבל הודעת "אין גישה" */
 function Home() {
   const { can } = useAuth();
-  const first = (
-    [['members', '/members'], ['workshops', '/workshops'], ['requests', '/requests'], ['treatments', '/treatments'], ['socialWork', '/plans'], ['intake', '/intake'], ['family', '/family'], ['vendors', '/vendors'], ['finance', '/finance'], ['forms', '/forms']] as [Area, string][]
-  ).find(([area]) => can(area));
-  return first ? <Navigate to={first[1]} replace /> : <NoAccess />;
+  const hasArea = (['members', 'workshops', 'requests', 'treatments', 'socialWork', 'intake', 'family', 'vendors', 'finance', 'orders', 'forms', 'reports', 'settings'] as Area[]).some((a) => can(a));
+  return hasArea ? <HomePage /> : <NoAccess />;
 }
 
 const g = (area: Area, el: ReactNode) => <Guard area={area}>{el}</Guard>;

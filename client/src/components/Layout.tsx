@@ -1,18 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import clsx from 'clsx';
-import { BarChart3, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, HandHeart, HeartHandshake, LifeBuoy, LogOut, Mail, Menu, Receipt, Repeat, Settings, ShieldAlert, Sparkles, Store, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
+import { BarChart3, BookOpen, CalendarDays, CalendarHeart, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, HandCoins, HandHeart, HeartHandshake, Home, LifeBuoy, LineChart, LogOut, Mail, Menu, Receipt, Repeat, Settings, ShieldAlert, ShieldCheck, Sparkles, Store, UserCog, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Area, useAuth } from '../lib/auth';
 import { RoleSwitcher, useLogout } from './RolePicker';
 import Automations from './Automations';
 
-type NavItem = { to: string; label: string; icon: typeof Users; area: Area; hideForRoles?: string[]; also?: string[] };
+/** soon: אזור שעוד לא פותח. מוצג עם תווית "בקרוב" למי שיש לו הרשאה לאזור, ובלי קישור. מסירים את הסימון כשהאזור עולה */
+type NavItem = { to: string; label: string; icon: typeof Users; area?: Area; hideForRoles?: string[]; also?: string[]; soon?: boolean; end?: boolean };
 type NavGroup = { key: string; title?: string; items: NavItem[] };
 
 /** החלוקה והסדר לפי כרטיסיות-העל במסמך האפיון. קבוצה בלי כותרת היא קישור שעומד בפני עצמו */
 const NAV: NavGroup[] = [
+  { key: 'home', items: [{ to: '/', label: 'מסך ראשי', icon: Home, end: true }] },
   { key: 'membership', title: 'חברות בחצר', items: [
     { to: '/members', label: 'חברים', icon: Users, area: 'members' },
     { to: '/intake', label: 'קבלת חברים', icon: UserPlus, area: 'intake' },
@@ -21,7 +23,9 @@ const NAV: NavGroup[] = [
     { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
     { to: '/shabbat-meals', label: 'סעודות שבת', icon: Utensils, area: 'workshops' },
     { to: '/scholarships', label: 'תכנית מלגות', icon: GraduationCap, area: 'workshops' },
+    { to: '/soon/club', label: 'צא ולמד', icon: BookOpen, area: 'workshops', soon: true },
     { to: '/series-programs', label: 'תכניות סדרה', icon: Repeat, area: 'workshops' },
+    { to: '/soon/mutual', label: 'אלו לאלו', icon: HandHeart, area: 'workshops', soon: true },
   ] },
   { key: 'social', title: 'סוציאלי', items: [
     { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },
@@ -30,16 +34,21 @@ const NAV: NavGroup[] = [
     { to: '/treatments', label: 'ליווי טיפול פסיכולוגי (שפ"ח)', icon: HeartHandshake, area: 'treatments' },
     { to: '/social-events', label: 'אירועים סוציאליים', icon: Sparkles, area: 'socialWork' },
     { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },
+    { to: '/soon/social-calendar', label: 'יומן עו"ס ופגישות', icon: CalendarHeart, area: 'socialWork', soon: true },
     { to: '/partnerships', label: 'שיתופי פעולה', icon: HandHeart, area: 'socialWork' },
   ] },
   { key: 'family', items: [{ to: '/family', label: 'קשר משפחתי', icon: UsersRound, area: 'family', also: ['/mediations'] }] },
   { key: 'forms', items: [{ to: '/forms', label: 'שאלונים ומשובים', icon: ClipboardCheck, area: 'forms' }] },
+  { key: 'national-insurance', items: [{ to: '/soon/national-insurance', label: 'ביטוח לאומי', icon: ShieldCheck, area: 'reports', soon: true }] },
   { key: 'finance', title: 'כספים', items: [
     { to: '/finance', label: 'כספים', icon: Wallet, area: 'finance' },
+    { to: '/soon/income', label: 'הכנסות', icon: HandCoins, area: 'finance', soon: true },
     { to: '/expense-orders', label: 'הזמנת הוצאות', icon: Receipt, area: 'orders' },
+    { to: '/soon/budget', label: 'רווח, תקציב ותזרים', icon: LineChart, area: 'finance', soon: true },
     { to: '/vendors', label: 'ספקים', icon: Store, area: 'vendors' },
   ] },
   { key: 'office', title: 'משרדי', items: [
+    { to: '/soon/staff', label: 'אנשי צוות', icon: UserCog, area: 'settings', soon: true },
     { to: '/reports', label: 'דוחות', icon: BarChart3, area: 'reports' },
     { to: '/contact-messages', label: 'יצירת קשר', icon: Mail, area: 'settings' },
     { to: '/settings', label: 'הגדרות', icon: Settings, area: 'settings' },
@@ -85,7 +94,7 @@ export default function Layout() {
     refetchInterval: 60_000,
   }).data?.count ?? 0;
   const nav = NAV
-    .map((g) => ({ ...g, items: g.items.filter((n) => can(n.area) && !n.hideForRoles?.includes(me?.user?.role ?? '')) }))
+    .map((g) => ({ ...g, items: g.items.filter((n) => (!n.area || can(n.area)) && !n.hideForRoles?.includes(me?.user?.role ?? '')) }))
     .filter((g) => g.items.length);
   const [openGroups, setOpenGroups] = useState(readOpenGroups);
   const setGroup = (key: string, open: boolean) =>
@@ -183,10 +192,21 @@ export default function Layout() {
                   )}
                   {/* בתפריט המכווץ (אייקונים בלבד) אין כותרות, ולכן כל הפריטים מוצגים */}
                   <div id={`nav-group-${g.key}`} className={clsx('flex-col gap-1', open ? 'flex' : 'hidden', collapsed && 'md:flex')}>
-                    {g.items.map(({ to, label, icon: Icon, also }) => (
+                    {g.items.map(({ to, label, icon: Icon, also, soon, end }) => soon ? (
+                      <div
+                        key={to}
+                        title={collapsed ? `${label} (בקרוב)` : undefined}
+                        className={clsx('flex cursor-default items-center gap-3 rounded-md py-2 pe-3 text-sm text-slate-500', g.title ? 'ps-6 font-medium' : 'ps-3 font-bold', collapsed && 'md:justify-center md:pe-0 md:ps-0')}
+                      >
+                        <Icon className="size-5 shrink-0" aria-hidden />
+                        <span className={clsx(collapsed && 'md:sr-only')}>{label}</span>
+                        <span className={clsx('ms-auto rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800', collapsed && 'md:sr-only')}>בקרוב</span>
+                      </div>
+                    ) : (
                       <NavLink
                         key={to}
                         to={to}
+                        end={end}
                         title={collapsed ? label : undefined}
                         className={({ isActive }) =>
                           clsx(
@@ -202,7 +222,7 @@ export default function Layout() {
                         <span className={clsx(collapsed && 'md:sr-only')}>{label}</span>
                         {to === '/contact-messages' && newContacts > 0 && <ContactBadge count={newContacts} />}
                       </NavLink>
-                    ))}
+                      ))}
                   </div>
                 </div>
               );
