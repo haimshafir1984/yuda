@@ -58,7 +58,11 @@ describe('מצב בדיקות', () => {
     expect(r.body).toMatchObject({ roleRequired: true, authMode: 'test' });
     const roles = r.body.user.roles.map((x: { role: string }) => x.role);
     expect(roles).toEqual(expect.arrayContaining(['GENERAL_MANAGER', 'SOCIAL_WORKER', 'NURSE', 'FINANCE_MANAGER']));
-    expect(roles).not.toContain('DEMO_ADMIN');
+    // הדגמה: "רואה הכל" ראשון ברשימה
+    expect(roles[0]).toBe('DEMO_ADMIN');
+    const all = await pick(r.cookie, 'DEMO_ADMIN').expect(200);
+    expect(Object.values(all.body.permissions).every((l) => l === 3)).toBe(true);
+    await get('/api/treatments', r.cookie).expect(200);
     await pick(r.cookie, 'SOCIAL_WORKER').expect(200);
     await get('/api/members', r.cookie).expect(200);
     await login(EMAIL, PASSWORD);

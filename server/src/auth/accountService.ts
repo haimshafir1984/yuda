@@ -43,8 +43,8 @@ const activationLink = (token: string) => `${base()}/activate/${token}`;
 
 type Account = AppUser & { extraRoles: { role: string }[] };
 
-/** אילו תפקידים אפשר לבחור אחרי הכניסה. במצב בדיקות: כולם */
-const sessionRoles = (u: Account): Role[] => (isTest() ? [...REAL_ROLES] : rolesOf(u).filter((r) => r !== 'DEMO_ADMIN'));
+/** אילו תפקידים אפשר לבחור אחרי הכניסה. במצב בדיקות: כולם, כולל "הדגמה: רואה הכל" */
+const sessionRoles = (u: Account): Role[] => (isTest() ? ['DEMO_ADMIN', ...REAL_ROLES] : rolesOf(u).filter((r) => r !== 'DEMO_ADMIN'));
 /** מצב בדיקות: הרשימה בסביבה היא שקובעת, גם לסשן פתוח */
 const canSignIn = (u: AppUser) => (isTest() ? !!u.email && loginEmails().includes(u.email) : !!u.totpEnabledAt);
 
