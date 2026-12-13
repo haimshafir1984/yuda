@@ -40,6 +40,7 @@ export interface MemberListQuery {
   nationalInsurance?: string;
   status?: string;
   selectable?: string;
+  hidden?: string;
   sort?: string;
   order?: string;
   page?: number;
@@ -73,6 +74,7 @@ export async function listMembers(query: MemberListQuery) {
   else if (query.status && (MEMBER_STATUSES as readonly string[]).includes(query.status)) where.status = query.status;
   // בחירת חברים להשתתפות: מורחקים, לא פעילים וחברים מרחוק לא מוצעים
   if (query.selectable === 'true') where.status = 'ACTIVE';
+  if (query.hidden === 'true') where.hiddenAt = { not: null };
 
   const dir: 'asc' | 'desc' = query.order === 'desc' ? 'desc' : 'asc';
   const page = Math.max(1, query.page ?? 1);
@@ -122,6 +124,13 @@ export async function listMembers(query: MemberListQuery) {
     page,
     pageSize,
   };
+}
+
+/** "הסרה" והחזרה: החבר וההיסטוריה נשמרים, ורק לא מוצגים */
+export async function setHidden(id: number, hidden: boolean) {
+  if (!(await prisma.member.findUnique({ where: { id } }))) throw notFound('החבר');
+  await prisma.member.update({ where: { id }, data: { hiddenAt: hidden ? new Date() : null } });
+  return { ok: true };
 }
 
 export async function getMember(id: number) {

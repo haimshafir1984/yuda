@@ -1,12 +1,18 @@
 /**
  * מצב הכניסה, מוגדר בסביבה בלבד:
  * demo (ברירת מחדל) - בחירת משתמש בלי סיסמה, להצגה עם נתונים בדויים.
- * real - מייל, סיסמה וקוד מאפליקציית אימות. במצב זה אין שום דרך להזדהות בלי סשן.
+ * test - לשלב ההדגמה: רק המיילים ב-LOGIN_EMAILS, עם הסיסמה LOGIN_PASSWORD, וכל תפקיד לבחירה.
+ * real - מייל, סיסמה וקוד מאפליקציית אימות.
+ * ב-test וב-real אין שום דרך להזדהות בלי סשן.
  */
-export type AuthMode = 'demo' | 'real';
+export type AuthMode = 'demo' | 'test' | 'real';
 
-export const authMode = (): AuthMode => (process.env.AUTH_MODE === 'real' ? 'real' : 'demo');
-export const isReal = () => authMode() === 'real';
+export const authMode = (): AuthMode => (process.env.AUTH_MODE === 'real' || process.env.AUTH_MODE === 'test' ? process.env.AUTH_MODE : 'demo');
+/** נדרשת כניסה (test ו-real) */
+export const isReal = () => authMode() !== 'demo';
+export const isTest = () => authMode() === 'test';
+/** מצב בדיקות: מי רשאי להיכנס */
+export const loginEmails = (env: NodeJS.ProcessEnv = process.env) => (env.LOGIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const positive = (v: string | undefined, fallback: number) => (Number(v) > 0 ? Number(v) : fallback);
 export const sessionIdleMs = () => positive(process.env.SESSION_IDLE_MINUTES, 30) * 60_000;
@@ -17,9 +23,10 @@ export const cookieSecure = () => process.env.COOKIE_SECURE !== '0';
 /** נבדק בעלייה. עדיף לא לעלות מאשר לעלות בהגדרה לא בטוחה */
 export function configErrors(env: NodeJS.ProcessEnv = process.env): string[] {
   const errors: string[] = [];
-  if (env.AUTH_MODE && !['demo', 'real'].includes(env.AUTH_MODE)) errors.push('AUTH_MODE חייב להיות demo או real');
-  if (env.AUTH_MODE !== 'real') return errors;
-  if ((env.APP_SECRET ?? '').length < 32) errors.push('במצב אמיתי חובה להגדיר APP_SECRET באורך 32 תווים לפחות');
+  if (env.AUTH_MODE && !['demo', 'test', 'real'].includes(env.AUTH_MODE)) errors.push('AUTH_MODE חייב להיות demo, test או real');
+  if (env.AUTH_MODE !== 'real' && env.AUTH_MODE !== 'test') return errors;
+  if (env.AUTH_MODE === 'test' && (!loginEmails(env).length || !env.LOGIN_PASSWORD)) errors.push('במצב בדיקות חובה להגדיר LOGIN_EMAILS ו-LOGIN_PASSWORD');
+  if (env.AUTH_MODE === 'real' && (env.APP_SECRET ?? '').length < 32) errors.push('במצב אמיתי חובה להגדיר APP_SECRET באורך 32 תווים לפחות');
   if (env.AUTH_DISABLED === '1') errors.push('במצב אמיתי אסור להגדיר AUTH_DISABLED=1');
   const base = env.PUBLIC_BASE_URL ?? '';
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(base);

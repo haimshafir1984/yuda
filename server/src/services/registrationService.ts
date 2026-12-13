@@ -109,12 +109,13 @@ export async function assertCanRegister(
   opts: RegisterOptions,
 ) {
   const member = await db.member.findUnique({ where: { id: memberId } });
-  if (!member) throw new AppError(404, 'MEMBER_NOT_FOUND', 'החבר לא נמצא');
+  if (!member || member.hiddenAt) throw new AppError(404, 'MEMBER_NOT_FOUND', 'החבר לא נמצא');
   assertMayJoin(member.status, opts.source === 'PUBLIC');
   const workshop = await db.workshop.findUnique({
     where: { id: workshopId },
     include: { questions: { include: { options: true }, orderBy: { sortOrder: 'asc' } } },
   });
+  if (workshop?.hiddenAt) throw new AppError(409, 'WORKSHOP_REMOVED', 'הפעילות הוסרה');
   if (!workshop) throw new AppError(404, 'WORKSHOP_NOT_FOUND', 'הסדנה לא נמצאה');
 
   const label = workshop.kind === 'EVENT' ? 'האירוע' : 'הסדנה';

@@ -16,7 +16,7 @@ export const soonSendSchema = z.object({
   text: z.string().trim().min(1, 'יש לכתוב את נוסח ההודעה').max(1000),
 });
 
-const include = { interests: { include: { member: true }, orderBy: { createdAt: 'asc' as const } } };
+const include = { interests: { where: { member: { hiddenAt: null } }, include: { member: true }, orderBy: { createdAt: 'asc' as const } } };
 
 async function load(id: number) {
   const c = await prisma.soonCard.findUnique({ where: { id }, include });

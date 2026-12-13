@@ -14,8 +14,8 @@ export interface Me {
   roleRequired?: boolean;
   permissions: Record<Area, Level> | null;
   authDisabled: boolean;
-  /** demo: בחירת משתמש בלי סיסמה. real: כניסה אמיתית */
-  authMode: 'demo' | 'real';
+  /** demo: בחירת משתמש בלי סיסמה. test: מיילים מורשים וסיסמה. real: כניסה אמיתית */
+  authMode: 'demo' | 'test' | 'real';
 }
 
 interface AuthValue {

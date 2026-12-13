@@ -72,6 +72,7 @@ export async function deliver(id: number) {
 export async function sendToMember(input: SendInput) {
   const member = await prisma.member.findUnique({ where: { id: input.memberId } });
   if (!member) throw notFound('החבר');
+  if (member.hiddenAt) return null; // הוסר
   const tpl = await prisma.messageTemplate.findUnique({ where: { key: input.templateKey } });
   if (!tpl || !tpl.active) return null; // תבנית כבויה: לא שולחים
 

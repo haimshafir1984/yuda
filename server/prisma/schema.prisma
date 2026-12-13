@@ -10,6 +10,8 @@ datasource db {
 // ערכי enum נשמרים כמחרוזות (SQLite) ומאומתים בשכבת השרת.
 
 model Member {
+  /// "הוסר": לא מופיע ברשימות. לא נמחק
+  hiddenAt DateTime?
   id                Int      @id @default(autoincrement()) // משמש גם כמספר חבר פנימי
   firstName         String
   lastName          String
@@ -62,6 +64,7 @@ model Member {
 }
 
 model Workshop {
+  hiddenAt DateTime?
   id                              Int      @id @default(autoincrement())
   kind                            String // WORKSHOP | EVENT
   name                            String

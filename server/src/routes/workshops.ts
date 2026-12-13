@@ -37,6 +37,7 @@ workshopsRouter.get(
         q: q.q as string | undefined,
         status: q.status as string | undefined,
         kind: q.kind as string | undefined,
+        hidden: q.hidden as string | undefined,
         sort: q.sort as string | undefined,
         order: q.order as string | undefined,
       }),
@@ -85,6 +86,8 @@ for (const kind of ['card', 'main', 'facilitator'] as const) {
     res.json(await workshops.getWorkshop(idParam(req)));
   }));
 }
+workshopsRouter.post('/workshops/:id/hide', asyncHandler(async (req, res) => res.json(await workshops.setHidden(idParam(req), true))));
+workshopsRouter.post('/workshops/:id/unhide', asyncHandler(async (req, res) => res.json(await workshops.setHidden(idParam(req), false))));
 workshopsRouter.post('/workshops/:id/unpublish', asyncHandler(async (req, res) => res.json(await workshops.updateWorkshop(idParam(req), { status: 'DRAFT' }))));
 
 // מפגשים

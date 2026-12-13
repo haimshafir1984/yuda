@@ -11,7 +11,7 @@ import { Button, Card } from './ui';
 export function useLogout() {
   const { me } = useAuth();
   const qc = useQueryClient();
-  const real = me?.authMode === 'real';
+  const real = !!me && me.authMode !== 'demo';
   // בהדגמה: הסימון "להציג את מסך הבחירה" נשמר לפני ההתנתקות. אם הוא נשמר אחריה, הכניסה האוטומטית מקדימה אותו והמסך נתקע
   return useAction(() => {
     if (!real) { try { sessionStorage.setItem('crm-pick-user', '1'); } catch { /* ignore */ } }
@@ -32,7 +32,7 @@ const useSelectRole = () => useAction((role: string) => api.post('/auth/role', {
 export function RolePickerPage({ user }: { user: NonNullable<Me['user']> }) {
   const select = useSelectRole();
   const logout = useLogout();
-  const real = useAuth().me?.authMode === 'real';
+  const real = useAuth().me?.authMode !== 'demo';
   return (
     <div className="min-h-screen bg-slate-50">
       <main className="mx-auto max-w-md px-4 py-10">

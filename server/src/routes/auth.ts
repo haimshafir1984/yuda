@@ -2,7 +2,7 @@ import { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import * as accounts from '../auth/accountService';
 import { readAccessLog } from '../auth/accessLog';
-import { authMode, cookieSecure, isReal } from '../auth/config';
+import { authMode, cookieSecure, isReal, isTest } from '../auth/config';
 import { currentUser } from '../auth/context';
 import { rateLimit } from '../auth/hardening';
 import { COOKIE_NAME, ROLE_COOKIE, SESSION_COOKIE, readCookie } from '../auth/middleware';
@@ -37,8 +37,9 @@ const me = () => {
 const demoOnly = () => {
   if (isReal()) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
 };
+/** הפעלה, סיסמאות וניהול משתמשים: במצב אמיתי בלבד */
 const realOnly = () => {
-  if (!isReal()) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
+  if (!isReal() || isTest()) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
 };
 
 /** רשימת משתמשי ההדגמה למסך הכניסה (במצב הדגמה בלבד) */
@@ -57,7 +58,8 @@ authRouter.post(
   loginLimiter,
   asyncHandler(async (req: Request, res: Response) => {
     if (isReal()) {
-      const { token, user } = await accounts.login(accounts.loginSchema.parse(req.body), { ip: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null });
+      const schema = isTest() ? accounts.testLoginSchema : accounts.loginSchema;
+      const { token, user } = await accounts.login(schema.parse(req.body), { ip: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null });
       res.cookie(SESSION_COOKIE, token, sessionCookie()); // בלי תאריך תפוגה: נמחק בסגירת הדפדפן
       return res.json(userView(user));
     }

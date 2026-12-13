@@ -18,7 +18,7 @@ async function main() {
     for (const problem of problems) console.error(`Configuration error: ${problem}`);
     process.exit(1);
   }
-  console.log(`Auth mode: ${authMode()}${authMode() === 'demo' ? ' (no passwords, demo data only)' : ''}`);
+  console.log(`Auth mode: ${authMode()}${authMode() === 'demo' ? ' (no passwords, demo data only)' : authMode() === 'test' ? ' (listed emails only, testing)' : ''}`);
   // מסד חדש בלי משתמשים: יוצרים את משתמשי ההדגמה, כדי שתמיד אפשר להיכנס
   await ensureUsersOnStartup().catch(() => undefined);
   await ensureDefaultTemplates().catch(() => undefined);

@@ -3,7 +3,7 @@ import { AppUser } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
-import { sessionIdleMs, sessionMaxMs } from './config';
+import { isTest, loginEmails, sessionIdleMs, sessionMaxMs } from './config';
 import { decrypt, encrypt, hashPassword, matchTotp, newTotpSecret, otpauthUri, randomToken, sha256, verifyPassword } from './crypto';
 import { logEvent } from './accessLog';
 import { AuthUser } from './context';
@@ -42,6 +42,11 @@ const invite = () => {
 const activationLink = (token: string) => `${base()}/activate/${token}`;
 
 type Account = AppUser & { extraRoles: { role: string }[] };
+
+/** אילו תפקידים אפשר לבחור אחרי הכניסה. במצב בדיקות: כולם */
+const sessionRoles = (u: Account): Role[] => (isTest() ? [...REAL_ROLES] : rolesOf(u).filter((r) => r !== 'DEMO_ADMIN'));
+/** מצב בדיקות: הרשימה בסביבה היא שקובעת, גם לסשן פתוח */
+const canSignIn = (u: AppUser) => (isTest() ? !!u.email && loginEmails().includes(u.email) : !!u.totpEnabledAt);
 
 export const accountDto = (u: Account) => ({
   id: u.id,
@@ -194,6 +199,17 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'יש להזין סיסמה').max(200),
   code: z.string().trim().min(6, 'יש להזין קוד').max(20),
 });
+/** מצב בדיקות: בלי קוד */
+export const testLoginSchema = loginSchema.omit({ code: true });
+
+/** המשתמש שמאחורי מייל מורשה. נוצר בכניסה הראשונה, לשיוך פעולות ליומן */
+async function testUser(email: string) {
+  const existing = await prisma.appUser.findUnique({ where: { email } });
+  if (existing) return existing;
+  const short = email.split('@')[0];
+  const taken = await prisma.appUser.findFirst({ where: { name: short } });
+  return prisma.appUser.create({ data: { email, name: taken ? email : short, role: ADMIN_ROLE } });
+}
 
 /** ניסיונות כושלים לפי מייל, גם למייל שלא קיים, כדי שהנעילה לא תגלה אילו חשבונות קיימים */
 const failures = new Map<string, { count: number; until: number }>();
@@ -203,27 +219,29 @@ const wrong = () => new AppError(401, 'BAD_CREDENTIALS', 'פרטי הכניסה 
 const locked = () => new AppError(429, 'LOCKED', `יותר מדי ניסיונות כושלים. נסו שוב בעוד ${LOCK_MINUTES} דקות`);
 let dummyHash: Promise<string> | null = null;
 
-export async function login(input: z.infer<typeof loginSchema>, meta: { ip: string | null; userAgent: string | null }) {
+export async function login(input: z.infer<typeof testLoginSchema> & { code?: string }, meta: { ip: string | null; userAgent: string | null }) {
   const now = Date.now();
   const seen = failures.get(input.email);
   if (seen && seen.count >= MAX_FAILURES && seen.until > now) throw locked();
-  const user = await prisma.appUser.findUnique({ where: { email: input.email } });
+  // מצב בדיקות: סיסמה אחת מהסביבה, ורק למיילים שברשימה
+  const testOk = isTest() && loginEmails().includes(input.email) && sha256(input.password) === sha256(process.env.LOGIN_PASSWORD ?? '');
+  const user = testOk ? await testUser(input.email) : await prisma.appUser.findUnique({ where: { email: input.email } });
   if (user?.lockedUntil && user.lockedUntil.getTime() > now) throw locked();
 
   // גם כשאין משתמש מחשבים hash, כדי שזמן התגובה לא יגלה אם המייל קיים
   const passwordOk = await verifyPassword(input.password, user?.passwordHash ?? (await (dummyHash ??= hashPassword(randomToken()))));
   let step: number | null = null;
   let recovery: string[] | null = null;
-  if (user && passwordOk && user.active && user.totpEnabledAt && user.totpSecret && user.role !== 'DEMO_ADMIN') {
+  if (!isTest() && user && passwordOk && user.active && user.totpEnabledAt && user.totpSecret && user.role !== 'DEMO_ADMIN' && input.code) {
     step = matchTotp(decrypt(user.totpSecret), input.code, user.totpLastStep);
     if (step === null) {
       const codes = JSON.parse(user.recoveryCodes ?? '[]') as string[];
-      const hash = sha256(normalizeRecovery(input.code));
+      const hash = sha256(normalizeRecovery(input.code!));
       if (codes.includes(hash)) recovery = codes.filter((c) => c !== hash);
     }
   }
 
-  if (!user || (step === null && !recovery)) {
+  if (!user || !(isTest() ? testOk && user.active : step !== null || recovery)) {
     const count = (seen && seen.until > now ? seen.count : 0) + 1;
     failures.set(input.email, { count, until: now + LOCK_MINUTES * 60_000 });
     if (user) {
@@ -238,13 +256,13 @@ export async function login(input: z.infer<typeof loginSchema>, meta: { ip: stri
   // עדכון מותנה: אותו קוד לא פותח שני סשנים
   const { count } = await prisma.appUser.updateMany({
     where: { id: user.id, totpLastStep: user.totpLastStep, recoveryCodes: user.recoveryCodes },
-    data: { failedAttempts: 0, lockedUntil: null, lastLoginAt: new Date(), ...(step !== null ? { totpLastStep: step } : { recoveryCodes: JSON.stringify(recovery) }) },
+    data: { failedAttempts: 0, lockedUntil: null, lastLoginAt: new Date(), ...(step !== null ? { totpLastStep: step } : recovery ? { recoveryCodes: JSON.stringify(recovery) } : {}) },
   });
   if (!count) throw wrong();
   const token = randomToken();
   await prisma.session.create({ data: { id: sha256(token), userId: user.id, expiresAt: new Date(now + sessionMaxMs()), ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) ?? null } });
   // כל כניסה מתחילה בלי בחירה: מי שיש לו כמה תפקידים בוחר מחדש
-  const roles = rolesOf(await prisma.appUser.findUniqueOrThrow({ where: { id: user.id }, include: withRoles }));
+  const roles = sessionRoles(await prisma.appUser.findUniqueOrThrow({ where: { id: user.id }, include: withRoles }));
   const authUser: AuthUser = { id: user.id, name: user.name, roles, ...activeRole(roles, null) };
   await logEvent(recovery ? 'LOGIN_RECOVERY_CODE' : 'LOGIN', authUser, undefined, meta.ip);
   return { token, user: authUser };
@@ -260,9 +278,9 @@ export async function resolveSession(token: string, now = new Date()): Promise<(
     return null;
   }
   const u = s.user;
-  if (!u.active || !u.totpEnabledAt || !isRole(u.role) || u.role === 'DEMO_ADMIN') return null;
+  if (!u.active || !canSignIn(u) || !isRole(u.role) || u.role === 'DEMO_ADMIN') return null;
   if (now.getTime() - s.lastSeenAt.getTime() > 30_000) await prisma.session.update({ where: { id }, data: { lastSeenAt: now } });
-  const roles = rolesOf(u).filter((r) => r !== 'DEMO_ADMIN');
+  const roles = sessionRoles(u);
   return { id: u.id, name: u.name, roles, ...activeRole(roles, s.activeRole), sessionId: id };
 }
 

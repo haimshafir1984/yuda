@@ -110,10 +110,18 @@ export const workshopDto = (w: WorkshopWithSessions) => {
 
 const withCounts = {
   sessions: true,
-  _count: { select: { registrations: { where: { status: 'ACTIVE' } } } },
+  _count: { select: { registrations: { where: { status: 'ACTIVE', member: { hiddenAt: null } } } } },
 } satisfies Prisma.WorkshopInclude;
 
+/** "הסרה" והחזרה: הסדנה וההרשמות אליה נשמרות, ורק לא מוצגות */
+export async function setHidden(id: number, hidden: boolean) {
+  if (!(await prisma.workshop.findUnique({ where: { id } }))) throw notFound('הסדנה');
+  await prisma.workshop.update({ where: { id }, data: { hiddenAt: hidden ? new Date() : null } });
+  return { ok: true };
+}
+
 export interface WorkshopListQuery {
+  hidden?: string;
   q?: string;
   status?: string;
   kind?: string;
@@ -128,6 +136,7 @@ export async function listWorkshops(query: WorkshopListQuery) {
   }
   if (query.status) where.status = query.status;
   if (query.kind) where.kind = query.kind;
+  if (query.hidden === 'true') where.hiddenAt = { not: null };
   const user = currentUser();
   if (user?.role === 'PROGRAM_COORDINATOR') where.coordinatorId = user.id; // רק הפעילויות שלו
   const rows = (await prisma.workshop.findMany({ where, include: withCounts })).map(workshopDto);

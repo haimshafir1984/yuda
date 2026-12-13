@@ -107,7 +107,7 @@ export default function Layout() {
       }
       return next;
     });
-  const real = me?.authMode === 'real';
+  const real = !!me && me.authMode !== 'demo';
   const logout = useLogout();
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
@@ -152,7 +152,7 @@ export default function Layout() {
         {me?.user && (
           <div className="ms-auto flex items-center gap-2 text-sm">
             <RoleSwitcher user={me.user} />
-            {real && <Link to="/account" className="rounded-md px-2 py-1.5 text-teal-700 hover:underline">החשבון שלי</Link>}
+            {real && me.authMode !== 'test' && <Link to="/account" className="rounded-md px-2 py-1.5 text-teal-700 hover:underline">החשבון שלי</Link>}
             {!me.authDisabled && (
               <button type="button" onClick={() => logout.mutate(undefined)} aria-label={real ? 'התנתקות' : 'החלפת משתמש'} className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
                 <LogOut className="size-4" aria-hidden /> <span className="hidden sm:inline">{real ? 'התנתקות' : 'החלפת משתמש'}</span>

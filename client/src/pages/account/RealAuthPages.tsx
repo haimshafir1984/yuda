@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Button, Card, ErrorBlock, Field, InlineAlert, Input, PageHeader, Spinner } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 
 function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -26,6 +27,7 @@ const errorsOf = (e: unknown): Record<string, string> =>
 
 export function RealLogin() {
   const qc = useQueryClient();
+  const test = useAuth().me?.authMode === 'test';
   const [f, setF] = useState({ email: '', password: '', code: '' });
   const [error, setError] = useState('');
   const login = useMutation({
@@ -39,11 +41,11 @@ export function RealLogin() {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setError(''); login.mutate(); }}>
         <Field label="מייל"><Input type="email" ltr autoComplete="username" autoFocus required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="סיסמה"><Input type="password" ltr autoComplete="current-password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
-        <Field label="קוד מאפליקציית האימות" hint="6 ספרות. אם אין לך את הטלפון, אפשר להזין קוד שחזור"><Input ltr inputMode="numeric" autoComplete="one-time-code" required value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>
+        {!test && <Field label="קוד מאפליקציית האימות" hint="6 ספרות. אם אין לך את הטלפון, אפשר להזין קוד שחזור"><Input ltr inputMode="numeric" autoComplete="one-time-code" required value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>}
         {error && <InlineAlert tone="red">{error}</InlineAlert>}
         <Button type="submit" variant="primary" className="w-full" loading={login.isPending}>כניסה</Button>
       </form>
-      <p className="text-xs text-slate-500">שכחת סיסמה או החלפת טלפון? מנהל המערכת ישלח לך קישור הפעלה חדש.</p>
+      <p className="text-xs text-slate-500">{test ? 'גרסת בדיקות: נכנסים רק עם מייל שהוגדר בשרת.' : 'שכחת סיסמה או החלפת טלפון? מנהל המערכת ישלח לך קישור הפעלה חדש.'}</p>
     </Shell>
   );
 }

@@ -73,7 +73,7 @@ const flagged = () => { try { return sessionStorage.getItem(PICK_FLAG) === '1'; 
 function AuthGate() {
   const { me, loading } = useAuth();
   const qc = useQueryClient();
-  const real = me?.authMode === 'real';
+  const real = !!me && me.authMode !== 'demo';
   // כניסה אוטומטית רק כשהשרת אומר במפורש שזו הדגמה
   const needsAuto = !loading && me?.authMode === 'demo' && !me.user && !flagged();
   const auto = useMutation({

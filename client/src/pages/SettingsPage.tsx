@@ -13,7 +13,7 @@ const LEVEL_TONE = ['gray', 'blue', 'teal', 'green'] as const;
 
 export default function SettingsPage() {
   const { me, can } = useAuth();
-  const real = me?.authMode === 'real';
+  const real = !!me && me.authMode !== 'demo';
   const manage = can('settings', 3);
   const users = useQuery({ queryKey: ['auth', 'demo-users'], queryFn: () => api.get<DemoUser[]>('/auth/demo-users'), enabled: !real });
   const roles = useQuery({ queryKey: ['auth', 'roles'], queryFn: () => api.get<RolesInfo>('/auth/roles') });
@@ -36,7 +36,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="הגדרות" breadcrumbs={[{ label: 'הגדרות' }]} />
       <div className="space-y-5">
-        {real && manage && <UsersAdmin />}
+        {real && me?.authMode !== 'test' && manage && <UsersAdmin />}
         {real && manage && <AccessLogPanel />}
         <Card>
           <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תפקידים והרשאות</h2>

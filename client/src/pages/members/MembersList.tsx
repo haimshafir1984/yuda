@@ -1,4 +1,4 @@
-import { useAuth, useCan } from '../../lib/auth';
+import { LEVEL, useAuth, useCan } from '../../lib/auth';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -15,6 +15,10 @@ const PAGE_SIZE = 15;
 export default function MembersList() {
   const nav = useNavigate();
   const canEdit = useCan('members');
+  const canRemove = useCan('members', LEVEL.MANAGE);
+  // הסרה: החבר לא נמחק, רק לא מוצג. אפשר להחזיר מ"הצג מוסרים"
+  const [hidden, setHidden] = useState(false);
+  const remove = useAction((id: number) => api.post(`/members/${id}/${hidden ? 'unhide' : 'hide'}`), { success: hidden ? 'החבר הוחזר' : 'החבר הוסר' });
   const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
   const [q, setQ] = useState('');
   const [gender, setGender] = useState('');
@@ -30,7 +34,7 @@ export default function MembersList() {
   const [page, setPage] = useState(1);
   const dq = useDebounced(q);
 
-  const params = { q: dq, gender, nationalInsurance: ni, status, sort, order, page, pageSize: PAGE_SIZE };
+  const params = { q: dq, gender, nationalInsurance: ni, status, hidden: hidden || undefined, sort, order, page, pageSize: PAGE_SIZE };
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['members', params],
     queryFn: () => api.get<Paged<MemberRow>>('/members', params),
@@ -59,9 +63,16 @@ export default function MembersList() {
       key: 'open',
       header: 'פעולה',
       cell: (m) => (
-        <Button size="sm" onClick={(e) => { e.stopPropagation(); open(m); }} aria-label={`פתיחת כרטיס החבר ${m.fullName}`}>
-          פתח כרטיס
-        </Button>
+        <span className="flex gap-2">
+          <Button size="sm" onClick={(e) => { e.stopPropagation(); open(m); }} aria-label={`פתיחת כרטיס החבר ${m.fullName}`}>
+            פתח כרטיס
+          </Button>
+          {canRemove && (
+            <Button size="sm" variant="ghost" aria-label={`${hidden ? 'החזרת' : 'הסרת'} ${m.fullName}`} onClick={(e) => { e.stopPropagation(); if (hidden || window.confirm(`להסיר את ${m.fullName}? לא יימחק, ואפשר להחזיר מ"הצג מוסרים".`)) remove.mutate(m.id); }}>
+              {hidden ? 'החזרה' : 'הסרה'}
+            </Button>
+          )}
+        </span>
       ),
     },
   ];
@@ -146,6 +157,7 @@ export default function MembersList() {
             <option value="INACTIVE">לא פעילים</option>
             <option value="REMOVED">מורחקים</option>
           </Select>
+          {canRemove && <Button onClick={() => { setHidden((h) => !h); setPage(1); }}>{hidden ? 'חזרה לרשימה' : 'הצג מוסרים'}</Button>}
           <Button onClick={() => setReport((r) => !r)}>{report ? 'הסתר דוח חברים לא פעילים' : 'דוח: חברים לא פעילים שנה'}</Button>
           <Select aria-label="סינון לפי ביטוח לאומי" className="w-48" value={ni} onChange={(e) => { setNi(e.target.value); setPage(1); }}>
             <option value="">ביטוח לאומי: הכל</option>

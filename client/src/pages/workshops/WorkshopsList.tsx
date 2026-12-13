@@ -1,4 +1,5 @@
-import { useAuth, useCan } from '../../lib/auth';
+import { useAction } from '../../components/toast';
+import { LEVEL, useAuth, useCan } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -14,6 +15,10 @@ export const statusTone = (s: string) => (s === 'ONGOING' ? 'green' : s === 'PUB
 export default function WorkshopsList() {
   const nav = useNavigate();
   const canEdit = useCan('workshops');
+  const canRemove = useCan('workshops', LEVEL.MANAGE);
+  // הסרה: הסדנה לא נמחקת, רק לא מוצגת. אפשר להחזיר מ"הצג מוסרות"
+  const [hidden, setHidden] = useState(false);
+  const remove = useAction((id: number) => api.post(`/workshops/${id}/${hidden ? 'unhide' : 'hide'}`), { success: hidden ? 'הפעילות הוחזרה' : 'הפעילות הוסרה' });
   const ownOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR'; // רק הפעילויות ששויכו אליו, בלי יצירת חדשות
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
@@ -22,7 +27,7 @@ export default function WorkshopsList() {
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const dq = useDebounced(q);
 
-  const params = { q: dq, status, kind, sort, order };
+  const params = { q: dq, status, kind, hidden: hidden || undefined, sort, order };
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['workshops', params], queryFn: () => api.get<Workshop[]>('/workshops', params) });
 
   const onSort = (key: string) => {
@@ -69,9 +74,16 @@ export default function WorkshopsList() {
       key: 'open',
       header: 'פעולה',
       cell: (w) => (
-        <Button size="sm" onClick={(e) => { e.stopPropagation(); open(w); }} aria-label={`פתיחת ${w.name}`}>
-          פתח
-        </Button>
+        <span className="flex gap-2">
+          <Button size="sm" onClick={(e) => { e.stopPropagation(); open(w); }} aria-label={`פתיחת ${w.name}`}>
+            פתח
+          </Button>
+          {canRemove && (
+            <Button size="sm" variant="ghost" aria-label={`${hidden ? 'החזרת' : 'הסרת'} ${w.name}`} onClick={(e) => { e.stopPropagation(); if (hidden || window.confirm(`להסיר את "${w.name}"? לא יימחק, ואפשר להחזיר מ"הצג מוסרות".`)) remove.mutate(w.id); }}>
+              {hidden ? 'החזרה' : 'הסרה'}
+            </Button>
+          )}
+        </span>
       ),
     },
   ];
@@ -94,6 +106,7 @@ export default function WorkshopsList() {
         )}
       />
       {extraLinks}
+      {canRemove && <div className="mb-3"><Button size="sm" onClick={() => setHidden((h) => !h)}>{hidden ? 'חזרה לרשימה' : 'הצג מוסרות'}</Button></div>}
       <Card>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-3">
           <div className="relative min-w-64 flex-1">

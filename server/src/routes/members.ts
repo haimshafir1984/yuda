@@ -21,6 +21,7 @@ membersRouter.get(
         nationalInsurance: q.nationalInsurance as string | undefined,
         status: q.status as string | undefined,
         selectable: q.selectable as string | undefined,
+        hidden: q.hidden as string | undefined,
         sort: q.sort as string | undefined,
         order: q.order as string | undefined,
         page: q.page ? Number(q.page) : undefined,
@@ -56,6 +57,9 @@ membersRouter.patch(
     res.json(await members.updatePreferences(idParam(req), preferencesSchema.parse(req.body).preferredChannel));
   }),
 );
+
+for (const [action, hidden] of [['hide', true], ['unhide', false]] as const)
+  membersRouter.post(`/:id/${action}`, asyncHandler(async (req, res) => res.json(await members.setHidden(idParam(req), hidden))));
 
 membersRouter.get('/:id/activity', asyncHandler(async (req, res) => res.json(await members.memberActivity(idParam(req)))));
 membersRouter.get('/:id/session-attendance', asyncHandler(async (req, res) => res.json(await members.memberSessionAttendance(idParam(req)))));
