@@ -1,7 +1,7 @@
 import { prisma } from '../db';
 import { canSeeMessage, redactLinks } from './messageAccess';
 import { AppError, notFound } from '../errors';
-import { getProvider } from './provider';
+import { channelFor, getProvider, NotSent } from './provider';
 import { renderText, TemplateKey } from './templates';
 
 export const MAX_ATTEMPTS = 3;
@@ -57,6 +57,7 @@ export async function deliver(id: number) {
       data: { status: 'SENT', sentAt: new Date(), attempts: { increment: 1 }, provider: provider.name, error: null },
     });
   } catch (e) {
+    if (e instanceof NotSent) return prisma.outboxMessage.update({ where: { id }, data: { status: 'SKIPPED', provider: provider.name, error: e.message } });
     return prisma.outboxMessage.update({
       where: { id },
       data: { status: 'FAILED', attempts: { increment: 1 }, provider: provider.name, error: e instanceof Error ? e.message : 'שגיאת שליחה' },
@@ -75,7 +76,7 @@ export async function sendToMember(input: SendInput) {
   if (!tpl || !tpl.active) return null; // תבנית כבויה: לא שולחים
 
   const vars = { שם: member.firstName, 'שם מלא': `${member.firstName} ${member.lastName}`, ...input.vars };
-  const channel = member.preferredChannel === 'EMAIL' ? 'EMAIL' : 'SMS';
+  const channel = channelFor(member.preferredChannel, member.email);
   const to = channel === 'EMAIL' ? member.email : member.phone;
   const row = await prisma.outboxMessage.create({
     data: {
@@ -135,7 +136,8 @@ export async function resendMessage(id: number) {
   const m = await prisma.outboxMessage.findUnique({ where: { id } });
   if (!m || !canSeeMessage(m)) throw notFound('ההודעה');
   if (m.status === 'SENT') throw new AppError(409, 'ALREADY_SENT', 'ההודעה כבר נשלחה');
-  if (m.status === 'SKIPPED' || !m.toAddress) throw new AppError(409, 'NO_ADDRESS', 'אין כתובת לשליחה. יש להשלים את פרטי החבר');
+  if (!m.toAddress) throw new AppError(409, 'NO_ADDRESS', 'אין כתובת לשליחה. יש להשלים את פרטי החבר');
+  if (m.status === 'SKIPPED') throw new AppError(409, 'NOT_SENT', m.error ?? 'ההודעה לא נשלחה');
   const done = await deliver(id);
   return done && { id: done.id, status: done.status, error: done.error, attempts: done.attempts };
 }

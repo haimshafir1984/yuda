@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { AppError } from '../errors';
 import { deliver } from './messageService';
+import { channelFor } from './provider';
 import { renderText } from './templates';
 
 /** שליחה ידנית של הודעה לחבר אחד או למספר חברים: לפי תבנית (עם ערכים למשתנים), או בנוסח חופשי */
@@ -27,7 +28,7 @@ export async function sendManual(input: z.infer<typeof manualSendSchema>) {
 
   for (const member of members) {
     const vars = { שם: member.firstName, 'שם מלא': `${member.firstName} ${member.lastName}`, ...input.vars };
-    const channel = member.preferredChannel === 'EMAIL' ? 'EMAIL' : 'SMS';
+    const channel = channelFor(member.preferredChannel, member.email);
     const to = channel === 'EMAIL' ? member.email : member.phone;
     const bodyText = tpl ? tpl.body : input.body!;
     const subjectText = tpl ? tpl.subject : input.subject ?? null;

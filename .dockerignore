@@ -9,3 +9,4 @@ server/prisma/backups
 docs
 *.log
 **/uploads
+**/.env.local

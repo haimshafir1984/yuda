@@ -1,6 +1,7 @@
 import { prisma } from '../db';
 import { notFound } from '../errors';
 import { deliver } from '../messaging/messageService';
+import { channelFor } from '../messaging/provider';
 import { renderText } from '../messaging/templates';
 
 /** הודעה למועמד (טרם חבר) לפי תבנית. ערוץ: לפי הבחירה בטופס (SMS כברירת מחדל). בלי כתובת בערוץ: נרשמת כדולגה */
@@ -10,7 +11,7 @@ export async function sendToCandidate(candidateId: number, templateKey: string, 
   const tpl = await prisma.messageTemplate.findUnique({ where: { key: templateKey } });
   if (!tpl || !tpl.active) return null; // תבנית כבויה: לא שולחים
   const all = { שם: c.firstName, 'שם מלא': `${c.firstName} ${c.lastName}`, ...vars };
-  const channel = c.preferredChannel === 'EMAIL' ? 'EMAIL' : 'SMS';
+  const channel = channelFor(c.preferredChannel, c.email);
   const to = channel === 'EMAIL' ? c.email : c.phone;
   const row = await prisma.outboxMessage.create({
     data: {

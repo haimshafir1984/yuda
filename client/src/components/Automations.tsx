@@ -125,7 +125,7 @@ export default function Automations() {
     <details className="mt-6 rounded-lg border border-slate-200 bg-white p-3 text-sm">
       <summary className="flex cursor-pointer items-center gap-2 font-medium text-slate-700"><Zap className="size-4 text-amber-600" aria-hidden /> אוטומציות באזור "{area.title}"</summary>
       <ul className="mt-2 list-disc space-y-1 ps-6 text-slate-700">{area.items.map((i) => <li key={i}>{i}</li>)}</ul>
-      <p className="mt-2 text-xs text-slate-500">בהדגמה ההודעות נשמרות בתיבת היוצאות ולא נשלחות בפועל.</p>
+      <p className="mt-2 text-xs text-slate-500">הודעות SMS עוד לא נשלחות. מייל נשלח רק אם חובר בשרת, ורק לנמענים המותרים. כל הודעה מתועדת בתיבת היוצאות.</p>
     </details>
   );
 }

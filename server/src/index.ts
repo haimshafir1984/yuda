@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { ensureTherapistVendors } from './services/therapistVendors';
 import { ensureFinanceDefaults } from './services/financeDefaults';
 import { ensureDefaultTemplates } from './messaging/templates';
+import { setupMail } from './messaging/mailProvider';
 import { startScheduler } from './messaging/scheduler';
 import './messaging/workshopMessages';
 
@@ -24,6 +25,7 @@ async function main() {
   // מטפלים שנוצרו לפני אזור הספקים מקבלים כרטיס ספק
   await ensureTherapistVendors().catch((e) => console.error('Linking therapists to vendor cards failed:', e instanceof Error ? e.message : e));
   await ensureFinanceDefaults().catch((e) => console.error('Loading finance defaults failed:', e instanceof Error ? e.message : e));
+  setupMail();
   createApp().listen(port, host, () => {
     console.log(`CRM server listening on http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     startScheduler();
