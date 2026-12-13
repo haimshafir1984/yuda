@@ -1,7 +1,7 @@
 import { useAction } from '../../components/toast';
 import { LEVEL, useAuth, useCan } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarPlus, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner } from '../../components/ui';
@@ -99,8 +99,8 @@ export default function WorkshopsList() {
             <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=WORKSHOP')}>
               <Plus className="size-4" aria-hidden /> סדנה חדשה
             </Button>
-            <Button disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=EVENT')}>
-              <CalendarPlus className="size-4" aria-hidden /> אירוע חדש
+            <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=EVENT')}>
+              <Plus className="size-4" aria-hidden /> אירוע חדש
             </Button>
           </>
         )}

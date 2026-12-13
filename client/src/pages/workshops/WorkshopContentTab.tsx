@@ -37,7 +37,10 @@ function ImageField({ w, kind, label, hint }: { w: Workshop; kind: 'card' | 'mai
 }
 
 export default function WorkshopContentTab({ w }: { w: Workshop }) {
+  const event = w.kind === 'EVENT';
+  const host = event ? 'האמן' : 'המנחה';
   const init = () => ({
+    subtitle: w.subtitle ?? '', description: w.description ?? '',
     facilitatorBio: w.facilitatorBio ?? '', facilitatorLink: w.facilitatorLink ?? '', facilitatorIsMember: w.facilitatorIsMember,
     location: w.location ?? '', audienceNote: w.audienceNote ?? '',
     shortDescription: w.shortDescription ?? '', richDescription: w.richDescription ?? '', priceNote: w.priceNote ?? '',
@@ -45,7 +48,7 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => setV(init()), [w.facilitatorBio, w.facilitatorLink, w.facilitatorIsMember, w.location, w.audienceNote, w.shortDescription, w.richDescription, w.priceNote, w.bringNote, w.facilitatorRole]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setV(init()), [w.subtitle, w.description, w.facilitatorBio, w.facilitatorLink, w.facilitatorIsMember, w.location, w.audienceNote, w.shortDescription, w.richDescription, w.priceNote, w.bringNote, w.facilitatorRole]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setErrors((p) => ({ ...p, [k]: '' }));
@@ -58,13 +61,15 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
 
   return (
     <Card className="space-y-5 p-5">
-      <InlineAlert tone="blue">התוכן כאן מוצג בדף הפעילות באתר. שם, כותרת משנה, תיאור רגיל ושם המנחה נערכים בלשונית "פרטים כלליים".</InlineAlert>
+      <InlineAlert tone="blue">התוכן כאן מוצג בדף הפעילות באתר. שם הפעילות ושם {host} נערכים בלשונית "פרטים כלליים".</InlineAlert>
       <div className="grid gap-5 sm:grid-cols-3">
         <ImageField w={w} kind="card" label="תמונת כרטיס" hint="לאורך, ביחס 3:4" />
         <ImageField w={w} kind="main" label="תמונה ראשית" hint="JPG או PNG, עד 10MB. לרוחב, ביחס 3:2, הנושא במרכז" />
-        <ImageField w={w} kind="facilitator" label="תמונת המנחה" hint="JPG או PNG. מומלץ תמונה ריבועית" />
+        <ImageField w={w} kind="facilitator" label={`תמונת ${host}`} hint="JPG או PNG. מומלץ תמונה ריבועית" />
       </div>
       <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) mut.mutate(undefined); }}>
+        <Field label="כותרת משנה" error={errors.subtitle}><Input value={v.subtitle} onChange={(e) => set('subtitle', e.target.value)} /></Field>
+        <Field label="תיאור" error={errors.description}><Textarea value={v.description} onChange={(e) => set('description', e.target.value)} /></Field>
         <Field label="תיאור קצר" hint={`פסקה אחת, לפתיחת העמוד ולכרטיס. ${v.shortDescription.length}/400`} error={errors.shortDescription}>
           <Textarea className="min-h-16" maxLength={400} value={v.shortDescription} onChange={(e) => set('shortDescription', e.target.value)} />
         </Field>
@@ -76,15 +81,15 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
           <Field label="מה להביא" error={errors.bringNote}>
             <Input maxLength={200} value={v.bringNote} onChange={(e) => set('bringNote', e.target.value)} />
           </Field>
-          <Field label="תפקיד המנחה" hint='למשל "אמנית עץ"' error={errors.facilitatorRole}>
+          <Field label={`תפקיד ${host}`} hint='למשל "אמנית עץ"' error={errors.facilitatorRole}>
             <Input maxLength={80} value={v.facilitatorRole} onChange={(e) => set('facilitatorRole', e.target.value)} />
           </Field>
         </div>
-        <Field label="על המנחה" hint={`תיאור קצר. ${v.facilitatorBio.length}/600`} error={errors.facilitatorBio}>
+        <Field label={`על ${host}`} hint={`תיאור קצר. ${v.facilitatorBio.length}/600`} error={errors.facilitatorBio}>
           <Textarea className="min-h-20" maxLength={600} value={v.facilitatorBio} onChange={(e) => set('facilitatorBio', e.target.value)} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="קישור לאתר המנחה" hint="מתחיל ב-https://" error={errors.facilitatorLink}>
+          <Field label={`קישור לאתר ${host}`} hint="מתחיל ב-https://" error={errors.facilitatorLink}>
             <Input ltr type="url" value={v.facilitatorLink} onChange={(e) => set('facilitatorLink', e.target.value)} />
           </Field>
           <Field label="מקום" hint="רק כשהפעילות לא בחצר" error={errors.location}>
@@ -94,7 +99,7 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
             <Input maxLength={150} value={v.audienceNote} onChange={(e) => set('audienceNote', e.target.value)} />
           </Field>
         </div>
-        <Checkbox label='המנחה משלנו (תגית "המנחה משלנו!" באתר)' checked={v.facilitatorIsMember} onChange={(c) => set('facilitatorIsMember', c)} />
+        <Checkbox label={`${host} משלנו (תגית "המנחה משלנו!" באתר)`} checked={v.facilitatorIsMember} onChange={(c) => set('facilitatorIsMember', c)} />
         <div><Button type="submit" variant="primary" loading={mut.isPending}>שמירה</Button></div>
       </form>
       <SessionTexts workshopId={w.id} />

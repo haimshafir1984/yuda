@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
-import { Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../../components/ui';
+import { Button, Card, Checkbox, Field, Input, PageHeader, Select } from '../../components/ui';
 import ActivityTypeFields from '../../components/ActivityTypeFields';
 import { priceTypeLabel, registrationModeLabel } from '../../lib/format';
 import { api, ApiError } from '../../lib/api';
@@ -14,7 +14,7 @@ export default function WorkshopCreate() {
   const label = kind === 'EVENT' ? 'אירוע' : 'סדנה';
 
   const [v, setV] = useState({
-    name: '', subtitle: '', description: '', facilitator: '', format: 'SINGLE', startDate: '', startTime: '', endTime: '',
+    name: '', facilitator: '', format: 'SINGLE', startDate: '', startTime: '', endTime: '',
     sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isHoliday: false, isAnniversary: false, nationalInsurance: false, isInternal: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -45,8 +45,6 @@ export default function WorkshopCreate() {
     create.mutate({
       kind,
       name: v.name,
-      subtitle: v.subtitle,
-      description: v.description,
       facilitator: v.facilitator,
       format: kind === 'EVENT' ? 'SINGLE' : v.format,
       startDate: v.startDate,
@@ -79,13 +77,7 @@ export default function WorkshopCreate() {
             <Field label={`שם ה${label}`} required error={errors.name} className="sm:col-span-2">
               <Input value={v.name} onChange={(e) => set('name', e.target.value)} />
             </Field>
-            <Field label="כותרת משנה" className="sm:col-span-2">
-              <Input value={v.subtitle} onChange={(e) => set('subtitle', e.target.value)} />
-            </Field>
-            <Field label="תיאור" className="sm:col-span-2">
-              <Textarea value={v.description} onChange={(e) => set('description', e.target.value)} />
-            </Field>
-            <Field label="מנחה" hint="שם חופשי">
+            <Field label={kind === 'EVENT' ? 'אמן (לא חובה)' : 'מנחה'} hint="שם חופשי">
               <Input value={v.facilitator} onChange={(e) => set('facilitator', e.target.value)} />
             </Field>
             {kind === 'WORKSHOP' && (
@@ -104,10 +96,10 @@ export default function WorkshopCreate() {
                 <Input ltr type="number" min={1} max={60} value={v.sessionCount} onChange={(e) => set('sessionCount', e.target.value)} />
               </Field>
             )}
-            <Field label="שעת התחלה">
+            <Field label="שעת התחלה (לא חובה)" hint="אפשר להשאיר ריק ולהשלים מאוחר יותר">
               <Input type="time" value={v.startTime} onChange={(e) => set('startTime', e.target.value)} />
             </Field>
-            <Field label="שעת סיום" error={errors.endTime}>
+            <Field label="שעת סיום (לא חובה)" error={errors.endTime}>
               <Input type="time" value={v.endTime} onChange={(e) => set('endTime', e.target.value)} />
             </Field>
             <Field label="תשלום">

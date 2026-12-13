@@ -22,6 +22,21 @@ const save = (id: number, patch: Record<string, unknown>) => api.put<Workshop>(`
 
 const LIVE_STATUSES = ['PUBLISHED', 'ONGOING'];
 
+/** פתיחה וסגירה של הרישום, בשמירה מיידית. פותחים מחדש רק פעילות שעוד לא התקיימה */
+function RegistrationToggle({ w }: { w: Workshop }) {
+  const what = w.kind === 'EVENT' ? 'לאירוע' : 'לסדנה';
+  const mut = useAction((open: boolean) => save(w.id, { registrationOpen: open }), { success: 'הרישום עודכן' });
+  const last = w.endDate ?? w.startDate;
+  const over = !!last && last.slice(0, 10) < new Date().toLocaleDateString('en-CA');
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+      <span className="font-medium text-slate-800">{`הרישום ${what} ${w.registrationOpen ? 'פתוח' : 'סגור'} כעת.`}</span>
+      {w.registrationOpen ? <Button size="sm" loading={mut.isPending} onClick={() => mut.mutate(false)}>סגור רישום</Button>
+        : !over && <Button size="sm" loading={mut.isPending} onClick={() => mut.mutate(true)}>פתח רישום</Button>}
+    </div>
+  );
+}
+
 function GeneralTab({ w }: { w: Workshop }) {
   const canPublish = useCan('workshops', LEVEL.MANAGE);
   const canVendors = useCan('vendors', LEVEL.VIEW);
@@ -29,11 +44,13 @@ function GeneralTab({ w }: { w: Workshop }) {
   const statusBlocked = (s: string) => (w.isInternal && s === 'PUBLISHED' && w.status !== 'PUBLISHED') || (!w.isInternal && !canPublish && ((LIVE_STATUSES.includes(s) && !LIVE_STATUSES.includes(w.status)) || (s === 'DRAFT' && LIVE_STATUSES.includes(w.status))));
   const awaitingDates = w.format === 'MULTI' && w.sessionCount === 0 && !!w.plannedSessionCount;
   const takesDate = w.format === 'SINGLE' || awaitingDates;
+  const coordinators = useQuery({ queryKey: ['workshop-coordinators'], queryFn: () => api.get<{ id: number; name: string }[]>('/workshop-coordinators') });
   const init = () => ({
-    name: w.name, subtitle: w.subtitle ?? '', description: w.description ?? '', facilitator: w.facilitator ?? '',
+    name: w.name, facilitator: w.facilitator ?? '',
+    coordinatorId: w.coordinatorId == null ? '' : String(w.coordinatorId), attendanceRequired: w.attendanceRequired,
     startDate: w.format === 'SINGLE' ? w.startDate ?? '' : '', startTime: w.startTime ?? '', endTime: w.endTime ?? '',
     isPaid: w.isPaid, price: w.price == null ? '' : String(w.price), priceType: w.priceType as string, nationalInsurance: w.nationalInsurance,
-    status: w.status, registrationOpen: w.registrationOpen, isInternal: w.isInternal,
+    status: w.status, isInternal: w.isInternal,
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -55,8 +72,8 @@ function GeneralTab({ w }: { w: Workshop }) {
     if (v.startTime && v.endTime && v.endTime <= v.startTime) e.endTime = 'שעת הסיום חייבת להיות אחרי שעת ההתחלה';
     setErrors(e);
     if (Object.keys(e).length) return;
-    const { startDate, ...rest } = v;
-    mut.mutate({ ...rest, price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
+    const { startDate, coordinatorId, ...rest } = v;
+    mut.mutate({ ...rest, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
   };
 
   return (
@@ -65,17 +82,15 @@ function GeneralTab({ w }: { w: Workshop }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="סוג"><Input value={`${kindLabel[w.kind]} ${w.format === 'SINGLE' ? '(חד-פעמי)' : '(מרובה מפגשים)'}`} disabled readOnly /></Field>
           <Field label="שם" required error={errors.name} className="lg:col-span-2"><Input value={v.name} onChange={(e) => set('name', e.target.value)} /></Field>
-          <Field label="כותרת משנה" className="lg:col-span-3"><Input value={v.subtitle} onChange={(e) => set('subtitle', e.target.value)} /></Field>
-          <Field label="תיאור" className="lg:col-span-3"><Textarea value={v.description} onChange={(e) => set('description', e.target.value)} /></Field>
-          <Field label="מנחה (השם שמוצג)" hint='קישור לכרטיס ספק, מחיר ושיטת תשלום: בלשונית "כספים"'><Input value={v.facilitator} onChange={(e) => set('facilitator', e.target.value)} /></Field>
+          <Field label={w.kind === 'EVENT' ? 'אמן (לא חובה)' : 'מנחה (השם שמוצג)'} hint='קישור לכרטיס ספק, מחיר ושיטת תשלום: בלשונית "כספים"'><Input value={v.facilitator} onChange={(e) => set('facilitator', e.target.value)} /></Field>
           {takesDate ? (
             <Field label={awaitingDates ? 'תאריך המפגש הראשון' : 'תאריך'} hint={awaitingDates ? `בשמירה ייווצרו ${w.plannedSessionCount} מפגשים בהפרש שבועי` : undefined}><Input type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
           ) : (
             <Field label="תאריכי הסדנה" hint="מנוהלים בטאב מפגשים"><Input disabled readOnly value={fmtDateRange(w.startDate, w.endDate)} /></Field>
           )}
           <div className="hidden lg:block" />
-          <Field label="שעת התחלה (ברירת מחדל)"><Input type="time" value={v.startTime} onChange={(e) => set('startTime', e.target.value)} /></Field>
-          <Field label="שעת סיום (ברירת מחדל)" error={errors.endTime}><Input type="time" value={v.endTime} onChange={(e) => set('endTime', e.target.value)} /></Field>
+          <Field label="שעת התחלה (ברירת מחדל, לא חובה)" hint="אפשר להשאיר ריק ולהשלים מאוחר יותר"><Input type="time" value={v.startTime} onChange={(e) => set('startTime', e.target.value)} /></Field>
+          <Field label="שעת סיום (ברירת מחדל, לא חובה)" error={errors.endTime}><Input type="time" value={v.endTime} onChange={(e) => set('endTime', e.target.value)} /></Field>
           <div className="hidden lg:block" />
           <Field label="תשלום">
             <Select value={v.isPaid ? 'PAID' : 'FREE'} onChange={(e) => set('isPaid', e.target.value === 'PAID')}>
@@ -93,7 +108,12 @@ function GeneralTab({ w }: { w: Workshop }) {
               {Object.entries(statusLabel).map(([k, l]) => <option key={k} value={k} disabled={statusBlocked(k)}>{l}</option>)}
             </Select>
           </Field>
+          <Field label="רכז אחראי" hint="משתמש עם הרשאה לפעילות הזאת בלבד">
+            <Select value={v.coordinatorId} onChange={(e) => set('coordinatorId', e.target.value)}><option value="">ללא</option>{(coordinators.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+          </Field>
         </div>
+        <Checkbox label="תבוצע בדיקת נוכחות" checked={v.attendanceRequired} onChange={(c) => set('attendanceRequired', c)} />
+        {w.registrationApplies && <RegistrationToggle w={w} />}
         {!!w.lecturers?.length && (
           <p className="text-sm text-slate-700">
             מרצים ומנחים מרשימת הספקים: {w.lecturers.map((l, i) => <span key={l.vendorId}>{i > 0 && ', '}{canVendors ? <Link className="text-teal-700 underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link> : l.name}</span>)}
@@ -101,7 +121,6 @@ function GeneralTab({ w }: { w: Workshop }) {
         )}
         <div className="flex flex-wrap gap-6">
           <Checkbox label="אירוע פנימי: לא מתפרסם באתר, ועובר סטטוסים לפי המועד" checked={v.isInternal} onChange={(c) => set('isInternal', c)} />
-          {(v.status === 'PUBLISHED' || v.status === 'ONGOING') && <Checkbox label="סטטוס משנה: רישום פתוח" checked={v.registrationOpen} onChange={(c) => set('registrationOpen', c)} />}
           <Checkbox label="משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
         </div>
         <Button type="submit" variant="primary" loading={mut.isPending}>שמירת שינויים</Button>
@@ -110,11 +129,38 @@ function GeneralTab({ w }: { w: Workshop }) {
   );
 }
 
+/** בחירת פעילות בהקלדה: הרשימה ארוכה מדי לרשימה נפתחת */
+function WorkshopSearch({ label, hint, options, value, onChange }: { label: string; hint: string; options: Workshop[]; value: string; onChange: (id: string) => void }) {
+  const [q, setQ] = useState('');
+  const picked = options.find((o) => String(o.id) === value);
+  const found = q.trim() ? options.filter((o) => o.name.includes(q.trim())).slice(0, 8) : [];
+  if (value)
+    return (
+      <div>
+        <p className="mb-1 text-sm font-medium text-slate-700">{label}</p>
+        <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+          <span className="font-medium">{picked?.name ?? '…'}</span>
+          <Button size="sm" onClick={() => { onChange(''); setQ(''); }}>הסרת ההגבלה</Button>
+        </div>
+      </div>
+    );
+  return (
+    <div>
+      <Field label={label} hint={hint}><Input type="search" placeholder="ללא הגבלה. להגבלה מקלידים שם סדנה" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+      {!!q.trim() && (
+        <ul className="mt-1 divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
+          {found.map((o) => <li key={o.id}><button type="button" className="block w-full px-3 py-2 text-start text-sm hover:bg-slate-50" onClick={() => onChange(String(o.id))}>{o.name}</button></li>)}
+          {!found.length && <li className="px-3 py-2 text-sm text-slate-500">לא נמצאה פעילות כזאת</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function RegistrationSettingsTab({ w }: { w: Workshop }) {
   const all = useQuery({ queryKey: ['workshops', 'all'], queryFn: () => api.get<Workshop[]>('/workshops') });
-  const coordinators = useQuery({ queryKey: ['workshop-coordinators'], queryFn: () => api.get<{ id: number; name: string }[]>('/workshop-coordinators') });
   const init = () => ({
-    registrationOpen: w.registrationOpen, registrationMode: w.registrationMode as string, activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary, attendanceRequired: w.attendanceRequired, hasAcceptance: w.hasAcceptance, acceptanceMessage: w.acceptanceMessage ?? '', coordinatorId: w.coordinatorId == null ? '' : String(w.coordinatorId), autoCloseRegistration: w.autoCloseRegistration,
+    registrationMode: w.registrationMode as string, activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary, hasAcceptance: w.hasAcceptance, acceptanceMessage: w.acceptanceMessage ?? '', autoCloseRegistration: w.autoCloseRegistration,
     genderRestriction: w.genderRestriction ?? '', minAge: w.minAge == null ? '' : String(w.minAge), maxAge: w.maxAge == null ? '' : String(w.maxAge),
     requireNationalInsurance: w.requireNationalInsurance, excludeId: w.excludeParticipantsOfWorkshopId == null ? '' : String(w.excludeParticipantsOfWorkshopId),
     rejectMessage: w.rejectMessage ?? '', closedMessage: w.closedMessage ?? '', completionMessage: w.completionMessage ?? '',
@@ -133,25 +179,17 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
     if (v.minAge && v.maxAge && Number(v.minAge) > Number(v.maxAge)) e.maxAge = 'גיל מקסימלי קטן מהגיל המינימלי';
     setErrors(e);
     if (Object.keys(e).length) return;
-    const { excludeId, coordinatorId, ...rest } = v;
-    mut.mutate({ ...rest, minAge: v.minAge === '' ? null : Number(v.minAge), maxAge: v.maxAge === '' ? null : Number(v.maxAge), excludeParticipantsOfWorkshopId: excludeId === '' ? null : Number(excludeId), coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), socialType: rest.activityType === 'SOCIAL' ? rest.socialType : null });
+    const { excludeId, ...rest } = v;
+    mut.mutate({ ...rest, minAge: v.minAge === '' ? null : Number(v.minAge), maxAge: v.maxAge === '' ? null : Number(v.maxAge), excludeParticipantsOfWorkshopId: excludeId === '' ? null : Number(excludeId), socialType: rest.activityType === 'SOCIAL' ? rest.socialType : null });
   };
   const isEvent = w.kind === 'EVENT';
   return (
     <Card className="max-w-3xl p-5">
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
         <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="בדיקת נוכחות ותהליך קבלה" hint='את התזכורות מגדירים בלשונית "תזכורות"'>
-            <div className="flex flex-col gap-1">
-              <Checkbox label="תבוצע בדיקת נוכחות" checked={v.attendanceRequired} onChange={(c) => set('attendanceRequired', c)} />
-              <Checkbox label="יש תהליך קבלה (הרשמה מהאתר ממתינה לאישור)" checked={v.hasAcceptance} onChange={(c) => set('hasAcceptance', c)} />
-            </div>
-          </Field>
-          <Field label="רכז אחראי" hint="משתמש עם הרשאה לפעילות הזאת בלבד">
-            <Select value={v.coordinatorId} onChange={(e) => set('coordinatorId', e.target.value)}><option value="">ללא</option>{(coordinators.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-          </Field>
-        </div>
+        <Field label="תהליך קבלה">
+          <Checkbox label="יש תהליך קבלה (הרשמה מהאתר ממתינה לאישור)" checked={v.hasAcceptance} onChange={(c) => set('hasAcceptance', c)} />
+        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="חובת רישום" hint={isEvent ? undefined : 'בסדנאות תמיד חובה להירשם'}>
             {isEvent ? (
@@ -163,12 +201,12 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
             )}
           </Field>
           <div className="flex flex-col justify-end gap-2 pb-2">
-            {w.registrationApplies ? <Checkbox label="רישום פתוח (סטטוס משנה)" checked={v.registrationOpen} onChange={(c) => set('registrationOpen', c)} /> : <p className="text-xs text-slate-500">סטטוס משנה של רישום פתוח/סגור קיים רק בסדנה שפורסמה או מתקיימת כעת.</p>}
+            {w.registrationApplies && <RegistrationToggle w={w} />}
             {w.format === 'MULTI' && <Checkbox label="לסגור את הרישום אוטומטית עם תחילת הסדנה" checked={v.autoCloseRegistration} onChange={(c) => set('autoCloseRegistration', c)} />}
           </div>
         </div>
-        <fieldset className="space-y-4 rounded-md border border-slate-200 p-4">
-          <legend className="px-1 text-sm font-medium text-slate-700">הגבלת משתתפים לפי קריטריון</legend>
+        <fieldset className="!mt-8 space-y-4 rounded-md border border-slate-300 p-4">
+          <legend className="px-2 text-base font-bold text-slate-900">הגבלת משתתפים לפי קריטריון</legend>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="לפי מגדר">
               <Select value={v.genderRestriction} onChange={(e) => set('genderRestriction', e.target.value)}>
@@ -181,15 +219,10 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
             <Field label="גיל מקסימלי" error={errors.maxAge}><Input ltr type="number" min={0} max={120} value={v.maxAge} onChange={(e) => set('maxAge', e.target.value)} /></Field>
           </div>
           <Checkbox label="חובה להשתייך לתכנית ביטוח לאומי" checked={v.requireNationalInsurance} onChange={(c) => set('requireNationalInsurance', c)} />
-          <Field label="רק מי שלא השתתף בסדנה" hint="נבדק לפי נוכחות בפועל בסדנה שנבחרה">
-            <Select value={v.excludeId} onChange={(e) => set('excludeId', e.target.value)}>
-              <option value="">ללא הגבלה</option>
-              {(all.data ?? []).filter((x) => x.id !== w.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </Select>
-          </Field>
+          <WorkshopSearch label="רק מי שלא השתתף בסדנה" hint="מקלידים חלק מהשם ובוחרים. נבדק לפי נוכחות בפועל בסדנה שנבחרה" options={(all.data ?? []).filter((x) => x.id !== w.id)} value={v.excludeId} onChange={(id) => set('excludeId', id)} />
         </fieldset>
-        <fieldset className="space-y-4 rounded-md border border-slate-200 p-4">
-          <legend className="px-1 text-sm font-medium text-slate-700">הודעות לנרשמים באתר (אם לא ימולאו, יוצגו ברירות המחדל)</legend>
+        <fieldset className="!mt-8 space-y-4 rounded-md border border-slate-300 p-4">
+          <legend className="px-2 text-base font-bold text-slate-900">הודעות לנרשמים באתר (אם לא ימולאו, יוצגו ברירות המחדל)</legend>
           <Field label="הודעת דחייה למי שלא מתאים לקריטריון"><Textarea className="min-h-16" value={v.rejectMessage} onChange={(e) => set('rejectMessage', e.target.value)} /></Field>
           <Field label="הודעה בסיום הרישום (שומרים לך מקום)"><Textarea className="min-h-16" value={v.completionMessage} onChange={(e) => set('completionMessage', e.target.value)} /></Field>
           {v.hasAcceptance && <Field label="הודעה בסיום רישום לסדנה עם תהליך קבלה"><Textarea className="min-h-16" value={v.acceptanceMessage} onChange={(e) => set('acceptanceMessage', e.target.value)} /></Field>}
@@ -268,7 +301,7 @@ export default function WorkshopCard() {
             <Badge tone={statusTone(w.status)}>{statusLabel[w.status]}</Badge>
             {w.registrationApplies && (w.registrationOpen ? <Badge tone="green">רישום פתוח</Badge> : <Badge>רישום סגור</Badge>)}
             <span>{fmtDateRange(w.startDate, w.endDate)}</span>
-            {w.facilitator && <span>מנחה: {w.facilitator}</span>}
+            {w.facilitator && <span>{w.kind === 'EVENT' ? 'אמן' : 'מנחה'}: {w.facilitator}</span>}
             <span>{w.isPaid ? fmtMoney(w.price) : 'ללא תשלום'}</span>
           </span>
         }
