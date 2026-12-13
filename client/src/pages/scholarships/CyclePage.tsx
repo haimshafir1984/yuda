@@ -107,7 +107,7 @@ function AddCandidate({ cycleId, onClose }: { cycleId: number; onClose: () => vo
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} wide title="הוספת מועמד" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!member} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
       <div className="space-y-3">
-        <MemberPicker value={member} onChange={setMember} />
+        <MemberPicker value={member} onChange={setMember} selectable />
         <Field label="תשובות מטופס המועמדות (רשות)"><Textarea value={answers} onChange={(e) => setAnswers(e.target.value)} /></Field>
       </div>
     </Dialog>

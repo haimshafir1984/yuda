@@ -2,8 +2,9 @@ import { useAuth, useCan } from '../../lib/auth';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, Ltr, NiYes, PageHeader, Pagination, Select, Spinner } from '../../components/ui';
+import { useAction } from '../../components/toast';
 import { api } from '../../lib/api';
 import { fmtDate, genderLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
@@ -19,7 +20,10 @@ export default function MembersList() {
   const [gender, setGender] = useState('');
   const [ni, setNi] = useState('');
   const [status, setStatus] = useState('');
-  const [report, setReport] = useState(false);
+  // ?report=inactive: כניסה ישירה לדוח מהמסך הראשי
+  const [report, setReport] = useState(useSearchParams()[0].get('report') === 'inactive');
+  const confirmActive = useAction((id: number) => api.post(`/members/${id}/activity-confirmed`), { success: 'ההתראה בוטלה לשנה' });
+  const moveTo = useAction((v: { id: number; status: 'REMOTE' | 'INACTIVE' }) => api.patch(`/members/${v.id}/status`, { status: v.status }), { success: 'הסטטוס עודכן' });
   const inactive = useQuery({ queryKey: ['members-inactive-report'], queryFn: () => api.get<Member[]>('/members/reports/inactive'), enabled: report });
   const [sort, setSort] = useState('name');
   const [order, setOrder] = useState<'asc' | 'desc'>('asc');
@@ -98,14 +102,21 @@ export default function MembersList() {
         <Card className="mb-4">
           <div className="border-b border-slate-200 p-3">
             <h2 className="font-semibold text-slate-900">חברים פעילים שלא השתתפו בפעילות מתועדת במשך שנה</h2>
-            <p className="mt-1 text-xs text-slate-500">הדוח מתריע בלבד. מומלץ לבדוק אם החבר משתתף בפעילויות שאינן מתועדות, ואם לא, להעביר אותו ל&quot;לא פעיל&quot; מכרטיס החבר (טאב סטטוס והרחקות).</p>
+            <p className="mt-1 text-xs text-slate-500">הדוח מתריע בלבד. לכל חבר שלוש אפשרויות: לבטל את ההתראה (הוא מגיע לפעילויות שאינן מתועדות), להעביר ל&quot;חבר מרחוק&quot;, או ל&quot;לא פעיל&quot; (עם סיבה: מכרטיס החבר).</p>
           </div>
           {inactive.isLoading ? <Spinner /> : inactive.error ? <ErrorBlock error={inactive.error} onRetry={() => inactive.refetch()} /> : (
             <DataTable caption="חברים לא פעילים שנה" columns={[
               { key: 'n', header: 'שם', cell: (m: Member) => <span className="font-medium">{m.fullName}</span> },
               { key: 'p', header: 'טלפון', cell: (m: Member) => <Ltr>{m.phone}</Ltr> },
               { key: 'j', header: 'הצטרף', cell: (m: Member) => fmtDate(m.joinDate) },
-              { key: 'o', header: 'פעולה', cell: (m: Member) => <Button size="sm" onClick={() => nav(`/members/${m.id}`)}>פתח כרטיס</Button> },
+              { key: 'o', header: 'פעולה', cell: (m: Member) => (
+                <span className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={!canEdit} onClick={() => confirmActive.mutate(m.id)} aria-label={`${m.fullName} פעיל, בטל את ההתראה`}>פעיל, בטל התראה</Button>
+                  <Button size="sm" disabled={!canEdit} onClick={() => moveTo.mutate({ id: m.id, status: 'REMOTE' })} aria-label={`העבר את ${m.fullName} לחבר מרחוק`}>חבר מרחוק</Button>
+                  <Button size="sm" disabled={!canEdit} onClick={() => moveTo.mutate({ id: m.id, status: 'INACTIVE' })} aria-label={`העבר את ${m.fullName} ללא פעיל`}>לא פעיל</Button>
+                  <Button size="sm" onClick={() => nav(`/members/${m.id}`)}>פתח כרטיס</Button>
+                </span>
+              ) },
             ]} rows={inactive.data ?? []} rowKey={(m: Member) => m.id} empty={<EmptyState title="אין חברים כאלה" />} />
           )}
         </Card>
@@ -131,6 +142,7 @@ export default function MembersList() {
           <Select aria-label="סינון לפי סטטוס" className="w-44" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">סטטוס: הכל</option>
             <option value="ACTIVE">פעילים</option>
+            <option value="REMOTE">חברים מרחוק</option>
             <option value="INACTIVE">לא פעילים</option>
             <option value="REMOVED">מורחקים</option>
           </Select>

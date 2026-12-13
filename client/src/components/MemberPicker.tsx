@@ -8,8 +8,11 @@ import { Button, Column, DataTable, EmptyState, Input, Ltr, Spinner } from './ui
 
 export interface PickedMember { id: number; name: string }
 
-/** בחירת חבר קיים בלבד (לא יוצרים חבר חדש מתוך טפסי השירות). presetId: חבר שנבחר מראש מכרטיס החבר */
-export default function MemberPicker({ value, onChange, presetId, error }: { value: PickedMember | null; onChange: (m: PickedMember | null) => void; presetId?: number | null; error?: string }) {
+/**
+ * בחירת חבר קיים בלבד (לא יוצרים חבר חדש מתוך טפסי השירות). presetId: חבר שנבחר מראש מכרטיס החבר.
+ * selectable: לבחירה להשתתפות בפעילות, ואז רק חברים פעילים. בטפסי שירות סוציאלי ותלונות בוחרים מכולם
+ */
+export default function MemberPicker({ value, onChange, presetId, error, selectable }: { value: PickedMember | null; onChange: (m: PickedMember | null) => void; presetId?: number | null; error?: string; selectable?: boolean }) {
   const [search, setSearch] = useState('');
   const dq = useDebounced(search);
 
@@ -22,7 +25,7 @@ export default function MemberPicker({ value, onChange, presetId, error }: { val
     },
     enabled: !!presetId && !value,
   });
-  const results = useQuery({ queryKey: ['members', 'picker', dq], queryFn: () => api.get<Paged<MemberRow>>('/members', { q: dq, pageSize: 6 }), enabled: !value });
+  const results = useQuery({ queryKey: ['members', 'picker', dq, !!selectable], queryFn: () => api.get<Paged<MemberRow>>('/members', { q: dq, pageSize: 6, selectable: selectable ? 'true' : '' }), enabled: !value });
 
   const cols: Column<MemberRow>[] = [
     { key: 'n', header: 'שם', cell: (m) => <span className="font-medium">{m.fullName}</span> },

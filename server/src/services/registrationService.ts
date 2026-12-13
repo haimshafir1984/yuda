@@ -74,11 +74,23 @@ async function assertNoRestriction(db: Prisma.TransactionClient, memberId: numbe
   if (specific) throw new AppError(403, 'RESTRICTED', `החבר מוגבל מהרשמה ${workshop.kind === 'EVENT' ? 'לאירוע זה' : 'לסדנה זו'}`, { reason: specific.reason });
 }
 
+const STATUS_BLOCKS: Record<string, { code: string; message: string }> = {
+  INACTIVE: { code: 'MEMBER_INACTIVE', message: 'אתה מוגדר כ"חבר לא פעיל" ולכן אי אפשר להירשם לפעילויות. כדי לחזור להיות חבר פעיל פנה לצוות החצר.' },
+  REMOTE: { code: 'MEMBER_REMOTE', message: 'אתה מוגדר כ"חבר מרחוק" ולכן אי אפשר להירשם לפעילויות. אם אתה רוצה לחזור להיות חבר פעיל פנה לצוות החצר, ונשמח לקבל אותך חזרה.' },
+};
+
+/** מורחק, לא פעיל וחבר מרחוק לא נרשמים. באתר ובדף הציבורי הקוד הוא BLOCKED, שהאתר כבר מציג כמו שהוא */
+function assertMayJoin(status: string, isPublic: boolean) {
+  if (status.startsWith('REMOVED')) throw new AppError(403, 'MEMBER_REMOVED', 'החבר מורחק ולכן אינו יכול להירשם לפעילויות');
+  const block = STATUS_BLOCKS[status];
+  if (block) throw new AppError(403, isPublic ? 'BLOCKED' : block.code, block.message);
+}
+
 /** לרשימת ההמתנה: חבר קיים ולא מורחק, לא רשום כבר, ובלי הגבלות */
 export async function assertNotRestricted(db: Prisma.TransactionClient, memberId: number, workshop: RegistrableWorkshop) {
   const member = await db.member.findUnique({ where: { id: memberId } });
   if (!member) throw new AppError(404, 'MEMBER_NOT_FOUND', 'החבר לא נמצא');
-  if (member.status.startsWith('REMOVED')) throw new AppError(403, 'MEMBER_REMOVED', 'החבר מורחק ולכן אינו יכול להירשם לפעילויות');
+  assertMayJoin(member.status, false);
   if (await db.registration.findFirst({ where: { memberId, workshopId: workshop.id, status: 'ACTIVE' } }))
     throw new AppError(409, 'ALREADY_REGISTERED', 'החבר כבר רשום לפעילות זו');
   await assertNoRestriction(db, memberId, workshop);
@@ -98,7 +110,7 @@ export async function assertCanRegister(
 ) {
   const member = await db.member.findUnique({ where: { id: memberId } });
   if (!member) throw new AppError(404, 'MEMBER_NOT_FOUND', 'החבר לא נמצא');
-  if (member.status.startsWith('REMOVED')) throw new AppError(403, 'MEMBER_REMOVED', 'החבר מורחק ולכן אינו יכול להירשם לפעילויות');
+  assertMayJoin(member.status, opts.source === 'PUBLIC');
   const workshop = await db.workshop.findUnique({
     where: { id: workshopId },
     include: { questions: { include: { options: true }, orderBy: { sortOrder: 'asc' } } },

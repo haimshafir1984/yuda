@@ -211,7 +211,7 @@ export const reminderSchema = z.object({ phone: phoneField });
 async function allowedMember(phone: string) {
   const memberId = await pub.findMemberByPhone(phone);
   const m = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { status: true } });
-  if (m.status.startsWith('REMOVED')) throw new AppError(409, 'BLOCKED', BLOCKED_MESSAGE);
+  if (m.status !== 'ACTIVE') throw new AppError(409, 'BLOCKED', BLOCKED_MESSAGE);
   return memberId;
 }
 

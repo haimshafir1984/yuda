@@ -192,7 +192,7 @@ export async function overview(outreachFor?: number) {
       include: { sessions: { orderBy: { date: 'asc' } }, _count: { select: { registrations: { where: { status: 'ACTIVE' } }, parentLinks: true } } },
       orderBy: { id: 'desc' },
     }),
-    prisma.member.findMany({ where: { status: { in: ['ACTIVE', 'INACTIVE'] } }, select: { id: true, firstName: true, lastName: true, phone: true, status: true, familySuitable: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] }),
+    prisma.member.findMany({ where: { status: 'ACTIVE' }, select: { id: true, firstName: true, lastName: true, phone: true, status: true, familySuitable: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] }),
     prisma.registration.findMany({ where: attendedEveningWhere, select: { memberId: true }, distinct: ['memberId'] }),
     outreachFor ? prisma.outreachMark.findMany({ where: { workshopId: outreachFor } }) : Promise.resolve([]),
   ]);

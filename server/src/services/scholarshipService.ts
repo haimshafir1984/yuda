@@ -285,6 +285,7 @@ export async function addCandidate(cycleId: number, input: z.infer<typeof candid
   const m = await prisma.member.findUnique({ where: { id: input.memberId } });
   if (!m) throw notFound('החבר');
   if (m.status.startsWith('REMOVED')) throw new AppError(409, 'MEMBER_REMOVED', 'חבר מורחק לא יכול להגיש מועמדות');
+  if (m.status !== 'ACTIVE') throw new AppError(409, 'MEMBER_INACTIVE', 'רק חבר פעיל יכול להגיש מועמדות');
   if (c.candidates.some((x) => x.memberId === m.id)) throw new AppError(409, 'DUPLICATE', 'החבר כבר הגיש מועמדות למחזור זה');
   const created = await prisma.scholarshipCandidate.create({ data: { cycleId, memberId: m.id, answers: input.answers ?? null } });
   await notify(m.id, 'scholarship.received', c);

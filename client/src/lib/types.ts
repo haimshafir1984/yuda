@@ -9,6 +9,7 @@ export interface Member {
   gender: Gender | null;
   phone: string;
   email: string | null;
+  inactiveReason: string | null;
   nationalId: string | null;
   birthYear: number | null;
   age: number | null;
@@ -494,6 +495,12 @@ export interface Removal {
   returnedAt: string | null;
   returnedBy: string | null;
   returnNote: string | null;
+  contactedPerson: string | null;
+  contactMethod: string | null;
+  contactDate: string | null;
+  contactContent: string | null;
+  returnConditions: string | null;
+  canReturn: boolean;
   active: boolean;
   endDatePassed: boolean;
 }

@@ -179,6 +179,11 @@ const requireOpen = (e: Expense) => {
   if (e.paidDate) throw new AppError(409, 'PAID', 'השורה כבר סומנה כשולמה');
 };
 
+/** שורת הוצאה של ברטר או שווה כסף מנוהלת מכרטיס ההכנסה, כדי ששני הצדדים יישארו תואמים */
+async function requireNotIncome(expenseId: number) {
+  if (await prisma.incomeUnit.findFirst({ where: { expenseId } })) throw new AppError(409, 'LINKED_TO_INCOME', 'השורה שייכת לכרטיס הכנסה (ברטר או שווה כסף). מבטלים אותה משם');
+}
+
 async function requireBody(bodyId: number | null | undefined, current?: number | null) {
   if (!bodyId) return null;
   const b = await prisma.financialBody.findUnique({ where: { id: bodyId } });
@@ -269,6 +274,7 @@ export async function markPaid(id: number, input: z.infer<typeof paySchema>) {
 /** תיקון טעות בסימון. לא זמין בשכר מטפל, כי הסימון עדכן גם את השפ"ח */
 export async function unmarkPaid(id: number) {
   const e = await loadExpense(id);
+  await requireNotIncome(id);
   if (!e.paidDate) throw new AppError(409, 'NOT_PAID', 'השורה לא מסומנת כשולמה');
   if (e.therapistReportId !== null) throw new AppError(409, 'THERAPIST_LINE', 'בשורת שכר מטפל אי אפשר לבטל את הסימון');
   await prisma.expense.update({ where: { id }, data: { paidDate: null, checkNumber: null } });
@@ -277,6 +283,7 @@ export async function unmarkPaid(id: number) {
 
 export async function cancelExpense(id: number, reason: string) {
   const e = await loadExpense(id);
+  await requireNotIncome(id);
   requireOpen(e);
   if (e.therapistReportId !== null) throw new AppError(409, 'THERAPIST_LINE', 'שורת שכר מטפל מבטלים רק דרך דוח המטפל');
   await prisma.expense.update({ where: { id }, data: { cancelledAt: new Date(), cancelReason: reason, needsReview: false } });
@@ -339,6 +346,12 @@ export async function createTherapistExpense(reportId: number, tx: Prisma.Transa
 
 // ---------- לטיפול ----------
 
+/** שורות הכנסה שהגיע מועדן ועוד לא אושרו */
+async function incomeToConfirm() {
+  const lines = await prisma.incomeLine.findMany({ where: { cancelledAt: null, receivedDate: null, date: { lte: todayDateOnly() } }, include: { unit: true }, orderBy: { date: 'asc' } });
+  return lines.map((l) => ({ id: l.id, unitId: l.unitId, title: l.unit.title, date: l.date, amount: l.amount }));
+}
+
 export async function todo() {
   const [open, pendingOrders] = await Promise.all([
     expensesWhere({ cancelledAt: null, paidDate: null }),
@@ -351,7 +364,8 @@ export async function todo() {
   const missingAmount = open.filter((e) => e.amount === null && monthOf(e.dueDate) <= thisMonth);
   // שורה שמופיעה בכמה רשימות נספרת פעם אחת
   const lines = new Set([...invoiceProblems, ...toConfirm, ...toReview, ...missingAmount].map((e) => e.id));
-  return { pendingOrders, invoiceProblems, toConfirm, toReview, missingAmount, count: pendingOrders + lines.size };
+  const toReceive = await incomeToConfirm();
+  return { pendingOrders, invoiceProblems, toConfirm, toReview, missingAmount, incomeToConfirm: toReceive, count: pendingOrders + lines.size + toReceive.length };
 }
 
 // ---------- כרטסת ספק, והוצאות לפעילות ----------

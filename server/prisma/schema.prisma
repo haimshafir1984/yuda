@@ -22,7 +22,9 @@ model Member {
   maritalStatus     String? // SINGLE | MARRIED | DIVORCED | WIDOWED | SEPARATED
   nationalInsurance Boolean  @default(false)
   preferredChannel  String   @default("SMS") // SMS | EMAIL
-  status            String   @default("ACTIVE") // ACTIVE | INACTIVE | REMOVED_TEMP | REMOVED_CONDITIONAL | REMOVED_PERMANENT
+  status            String   @default("ACTIVE") // ACTIVE | REMOTE (חבר מרחוק) | INACTIVE | REMOVED_TEMP | REMOVED_CONDITIONAL | REMOVED_PERMANENT
+  inactiveReason    String? // סיבת הפסקת הפעילות, כשהחבר לא פעיל
+  activityConfirmedAt DateTime? // צוות אישר שהחבר פעיל אף שאין פעילות מתועדת. משתיק את ההתראה לשנה
   joinDate          DateTime
   childrenCount     Int?
   createdAt         DateTime @default(now())
@@ -746,12 +748,18 @@ model MemberRemoval {
   reason      String
   description String?
   handledBy   String?
-  endDate     DateTime? // להרחקה זמנית
+  endDate     DateTime? // להרחקה זמנית ועל תנאי
   condition   String? // להרחקה על תנאי
   complaintId Int?
   returnedAt  DateTime?
   returnedBy  String?
   returnNote  String?
+  // פניית החבר בבקשה לחזור, כפי שתועדה בזמן ההחזרה
+  contactedPerson  String?
+  contactMethod    String?
+  contactDate      DateTime?
+  contactContent   String?
+  returnConditions String?
   createdAt   DateTime  @default(now())
 
   member Member @relation(fields: [memberId], references: [id])
@@ -1880,4 +1888,68 @@ model ScholarshipSubmission {
   participant ScholarshipParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
 
   @@id([taskId, participantId])
+}
+
+/// ---------- הכנסות ----------
+model Fund {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  contacts  String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  units IncomeUnit[]
+}
+
+/// תורם או גורם תומך (באפיון: אותם שדות)
+model IncomeParty {
+  id        Int      @id @default(autoincrement())
+  name      String
+  role      String // DONOR | SUPPORTER
+  type      String // PERSON | BUSINESS | MEMBER | STAFF
+  contacts  String?
+  createdAt DateTime @default(now())
+
+  units IncomeUnit[]
+}
+
+/// יחידת הכנסה: תמיכה, תרומה, תרומה בשווה כסף, שווה כסף או ברטר
+model IncomeUnit {
+  id            Int       @id @default(autoincrement())
+  kind          String // SUPPORT | DONATION | IN_KIND_DONATION | IN_KIND | BARTER
+  title         String
+  description   String?
+  amount        Float
+  fundId        Int?
+  partyId       Int?
+  vendorId      Int?
+  status        String? // לתמיכה בלבד
+  startDate     String?
+  endDate       String?
+  expenseId     Int? // בברטר ובשווה כסף: שורת ההוצאה שנוצרה יחד
+  cancelledAt   DateTime?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+
+  fund  Fund?        @relation(fields: [fundId], references: [id])
+  party IncomeParty? @relation(fields: [partyId], references: [id])
+  lines IncomeLine[]
+}
+
+/// שורת הכנסה. בפועל רק אחרי סימון ידני (receivedDate)
+model IncomeLine {
+  id           Int       @id @default(autoincrement())
+  unitId       Int
+  month        String // YYYY-MM
+  date         String // התאריך הצפוי
+  amount       Float
+  receivedDate String?
+  method       String?
+  bodyId       Int?
+  receipt      String?
+  cancelledAt  DateTime?
+
+  unit IncomeUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([date])
 }

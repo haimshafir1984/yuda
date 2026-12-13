@@ -3,6 +3,7 @@ import { Area, LEVEL, Level, MATRIX, REQUEST_SCOPE, Role } from '../auth/permiss
 import { AppError } from '../errors';
 import { parseDateOnly, todayDateOnly } from '../lib/dates';
 import { prisma } from '../db';
+import { inactiveCandidates } from './memberStatusService';
 
 /**
  * המסך הראשי: מה ממתין לטיפול של המשתמש. כל פריט מופיע רק למי שיכול לפעול עליו (עריכה, ובאישורים ניהול),
@@ -31,8 +32,10 @@ const SOURCES: Source[] = [
   { key: 'scholarships', label: 'מועמדויות חדשות לתכנית המלגות', to: '/scholarships', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'],
     count: () => prisma.scholarshipCandidate.count({ where: { status: 'NEW' } }) },
   // הסטטוס לא חוזר לבד: אחרי תאריך הסיום צריך שאיש צוות יחליט
-  { key: 'removals', label: 'הרחקות זמניות שתאריך הסיום שלהן עבר', to: '/members', area: 'members', level: LEVEL.EDIT,
-    count: () => prisma.memberRemoval.count({ where: { kind: 'TEMPORARY', returnedAt: null, endDate: { lt: parseDateOnly(todayDateOnly()) } } }) },
+  { key: 'removals', label: 'הרחקות שתאריך הסיום שלהן עבר', to: '/members', area: 'members', level: LEVEL.EDIT,
+    count: () => prisma.memberRemoval.count({ where: { kind: { in: ['TEMPORARY', 'CONDITIONAL'] }, returnedAt: null, endDate: { lt: parseDateOnly(todayDateOnly()) } } }) },
+  // באפיון "איש צוות שיוגדר כאחראי", ולא הוגדר מי: מוצג לכל מי שעורך חברים
+  { key: 'inactive', label: 'חברים בלי פעילות מתועדת שנה: לבדוק', to: '/members?report=inactive', area: 'members', level: LEVEL.EDIT, count: async () => (await inactiveCandidates()).length },
 ];
 
 export async function pendingForMe(): Promise<{ items: PendingItem[] }> {

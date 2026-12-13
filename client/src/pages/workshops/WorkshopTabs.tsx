@@ -166,7 +166,7 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
   const [qErrors, setQErrors] = useState<Record<number, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const members = useQuery({ queryKey: ['members', 'picker', dq], queryFn: () => api.get<Paged<MemberRow>>('/members', { q: dq, pageSize: 8 }), enabled: open && !member });
+  const members = useQuery({ queryKey: ['members', 'picker', dq, 'selectable'], queryFn: () => api.get<Paged<MemberRow>>('/members', { q: dq, pageSize: 8, selectable: 'true' }), enabled: open && !member });
   const questions = useQuery({ queryKey: ['questions', workshop.id], queryFn: () => api.get<Question[]>(`/workshops/${workshop.id}/questions`), enabled: open });
 
   useEffect(() => {

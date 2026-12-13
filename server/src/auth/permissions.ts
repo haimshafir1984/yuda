@@ -43,7 +43,7 @@ export const AREA_LABEL: Record<Area, string> = {
   forms: 'שאלונים ומשובים',
   family: 'קשר משפחתי',
   vendors: 'ספקים',
-  finance: 'כספים (הוצאות)',
+  finance: 'כספים (הוצאות והכנסות)',
   orders: 'הזמנת הוצאות',
   reports: 'דוחות',
 };
@@ -109,7 +109,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/messages\/(send|send-options)$/, 'members'],
   [/^\/members\/\d+\/service-requests$/, 'requests'],
   // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
-  [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake))?)?$/, 'members'],
+  [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|activity-confirmed|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
   [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships)(\/|$)/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],

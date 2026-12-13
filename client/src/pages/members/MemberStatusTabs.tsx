@@ -9,27 +9,36 @@ import { useCan, useEditState } from '../../lib/auth';
 import { complaintStatusLabel, complaintStatusTone, fmtDate, fmtDateTime, isRemoved, memberStatusLabel, memberStatusTone, removalKindLabel, todayStr } from '../../lib/format';
 import type { Complaint, Member, MemberNote, Mediation, Removal } from '../../lib/types';
 
-/** סטטוס והרחקות בכרטיס החבר: הרחקה זמנית / על תנאי / לצמיתות, החזרה ידנית, והעברה ל"לא פעיל" */
+/** סטטוס והרחקות בכרטיס החבר: הרחקה זמנית / על תנאי / לצמיתות, החזרה ידנית, "לא פעיל" ו"חבר מרחוק" */
 export function StatusTab({ member }: { member: Member }) {
   const { readOnly } = useEditState();
   const q = useQuery({ queryKey: ['member-removals', member.id], queryFn: () => api.get<Removal[]>(`/members/${member.id}/removals`) });
   const [adding, setAdding] = useState(false);
   const [returning, setReturning] = useState<Removal | null>(null);
-  const [returnNote, setReturnNote] = useState('');
+  const blankReturn = { contactedPerson: '', contactMethod: '', contactDate: todayStr(), contactContent: '', conditions: '' };
+  const [ret, setRet] = useState(blankReturn);
+  const [retErrors, setRetErrors] = useState<Record<string, string>>({});
+  const [stopping, setStopping] = useState(false);
+  const [stopReason, setStopReason] = useState('');
   const blank = { kind: 'TEMPORARY', date: todayStr(), reason: '', description: '', endDate: '', condition: '', handledBy: '' };
   const [f, setF] = useState(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const add = useAction(() => api.post(`/members/${member.id}/removals`, { ...f, endDate: f.kind === 'TEMPORARY' ? f.endDate : '', condition: f.kind === 'CONDITIONAL' ? f.condition : '' }), {
+  const add = useAction(() => api.post(`/members/${member.id}/removals`, { ...f, endDate: f.kind === 'PERMANENT' ? '' : f.endDate, condition: f.kind === 'CONDITIONAL' ? f.condition : '' }), {
     success: 'ההרחקה נרשמה והחבר הוצא מהרשמה לפעילויות',
     silentCodes: ['VALIDATION'],
     onSuccess: () => { setAdding(false); setF(blank); setErrors({}); },
     onError: (e: ApiError) => setErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message }),
   });
-  const back = useAction(() => api.post(`/members/${member.id}/removals/${returning!.id}/return`, { note: returnNote }), {
-    success: 'החבר הוחזר מההרחקה', onSuccess: () => { setReturning(null); setReturnNote(''); },
+  const back = useAction(() => api.post(`/members/${member.id}/removals/${returning!.id}/return`, ret), {
+    success: 'החבר הוחזר מההרחקה',
+    silentCodes: ['VALIDATION'],
+    onSuccess: () => { setReturning(null); setRet(blankReturn); setRetErrors({}); },
+    onError: (e: ApiError) => setRetErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message }),
   });
-  const toggleInactive = useAction((status: 'ACTIVE' | 'INACTIVE') => api.patch(`/members/${member.id}/status`, { status }), { success: 'הסטטוס עודכן' });
+  const setStatus = useAction((status: 'ACTIVE' | 'REMOTE' | 'INACTIVE') => api.patch(`/members/${member.id}/status`, { status, reason: stopReason }), {
+    success: 'הסטטוס עודכן', onSuccess: () => { setStopping(false); setStopReason(''); },
+  });
 
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
@@ -40,7 +49,7 @@ export function StatusTab({ member }: { member: Member }) {
     { key: 'd', header: 'תאריך', cell: (r) => fmtDate(r.date) },
     { key: 'r', header: 'סיבה', cell: (r) => <span><span className="font-medium">{r.reason}</span>{r.description ? <span className="block whitespace-pre-line text-xs text-slate-600">{r.description}</span> : null}</span> },
     { key: 'h', header: 'טיפל', cell: (r) => r.handledBy ?? '—' },
-    { key: 'e', header: 'סיום / תנאי', cell: (r) => (r.kind === 'TEMPORARY' ? `עד ${fmtDate(r.endDate)}` : r.kind === 'CONDITIONAL' ? r.condition : '—') },
+    { key: 'e', header: 'סיום / תנאי', cell: (r) => (r.kind === 'PERMANENT' ? '—' : <span>{r.endDate ? `עד ${fmtDate(r.endDate)}` : ''}{r.condition ? <span className="block text-xs text-slate-600">{r.condition}</span> : null}</span>) },
     { key: 'c', header: 'תלונה', cell: (r) => (r.complaintId ? <Link className="text-teal-700 hover:underline" to={`/complaints/${r.complaintId}`}>#{r.complaintId}</Link> : '—') },
     {
       key: 's', header: 'מצב',
@@ -49,9 +58,21 @@ export function StatusTab({ member }: { member: Member }) {
           <Badge tone="red">בתוקף</Badge>
           {r.endDatePassed && <Badge tone="amber">תאריך הסיום עבר. החזרה ידנית בלבד</Badge>}
         </span>
-      ) : <span className="text-xs text-slate-600">הוחזר {fmtDate(r.returnedAt)}{r.returnedBy ? ` על ידי ${r.returnedBy}` : ''}{r.returnNote ? `: ${r.returnNote}` : ''}</span>),
+      ) : (
+        <span className="block text-xs text-slate-600">
+          הוחזר {fmtDate(r.returnedAt)}{r.returnedBy ? ` על ידי ${r.returnedBy}` : ''}{r.returnNote ? `: ${r.returnNote}` : ''}
+          {r.contactedPerson && <span className="block">פנה ל{r.contactedPerson} ({r.contactMethod}, {fmtDate(r.contactDate)})</span>}
+          {r.contactContent && <span className="block whitespace-pre-line">{r.contactContent}</span>}
+          {r.returnConditions && <span className="block whitespace-pre-line">תנאים: {r.returnConditions}</span>}
+        </span>
+      )),
     },
-    { key: 'a', header: 'פעולה', cell: (r) => (r.active ? <Button size="sm" disabled={readOnly} onClick={() => { setReturnNote(''); setReturning(r); }}>החזרה מהרחקה</Button> : null) },
+    { key: 'a', header: 'פעולה', cell: (r) => {
+      if (!r.active) return null;
+      if (r.kind === 'PERMANENT') return <span className="text-xs text-slate-600">אין ביטול</span>;
+      if (!r.canReturn) return <span className="text-xs text-slate-600">אפשר להחזיר מ-{fmtDate(r.endDate)}</span>;
+      return <Button size="sm" disabled={readOnly} onClick={() => { setRet(blankReturn); setRetErrors({}); setReturning(r); }}>החזרה מהרחקה</Button>;
+    } },
   ];
 
   return (
@@ -63,11 +84,13 @@ export function StatusTab({ member }: { member: Member }) {
             {removed && <span className="ms-2 text-xs text-slate-600">חבר מורחק אינו יכול להירשם לפעילויות.</span>}
           </p>
           <div className="flex gap-2">
-            {!removed && member.status === 'ACTIVE' && <Button disabled={readOnly} loading={toggleInactive.isPending} onClick={() => toggleInactive.mutate('INACTIVE')}>העבר ללא פעיל</Button>}
-            {!removed && member.status === 'INACTIVE' && <Button disabled={readOnly} loading={toggleInactive.isPending} onClick={() => toggleInactive.mutate('ACTIVE')}>החזר לפעיל</Button>}
+            {!removed && member.status !== 'ACTIVE' && <Button disabled={readOnly} loading={setStatus.isPending} onClick={() => setStatus.mutate('ACTIVE')}>החזר לפעיל</Button>}
+            {!removed && member.status !== 'REMOTE' && <Button disabled={readOnly} loading={setStatus.isPending} onClick={() => setStatus.mutate('REMOTE')}>העבר לחבר מרחוק</Button>}
+            {!removed && member.status !== 'INACTIVE' && <Button disabled={readOnly} onClick={() => { setStopReason(''); setStopping(true); }}>העבר ללא פעיל</Button>}
             {!removed && <Button variant="danger" disabled={readOnly} onClick={() => { setErrors({}); setAdding(true); }}><Plus className="size-4" aria-hidden /> הרחק חבר</Button>}
           </div>
         </div>
+        {member.status === 'INACTIVE' && member.inactiveReason && <p className="mt-2 text-sm text-slate-700">סיבת הפסקת הפעילות: {member.inactiveReason}</p>}
         <p className="mt-2 text-xs text-slate-500">הסטטוס לא משתנה אוטומטית. גם כשעבר תאריך הסיום של הרחקה זמנית, החזרה נעשית ידנית ביוזמת החבר, לפי החלטת איש צוות.</p>
       </Card>
       <Card>
@@ -82,7 +105,7 @@ export function StatusTab({ member }: { member: Member }) {
             <Field label="סוג הרחקה" required><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(removalKindLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             <Field label="תאריך ההרחקה" required error={errors.date}><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
           </div>
-          {f.kind === 'TEMPORARY' && <Field label="תאריך סיום ההרחקה" required error={errors.endDate}><Input type="date" className="max-w-56" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
+          {f.kind !== 'PERMANENT' && <Field label="תאריך סיום ההרחקה" required error={errors.endDate}><Input type="date" className="max-w-56" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>}
           {f.kind === 'CONDITIONAL' && <Field label="התנאי לחזרה" required error={errors.condition} hint="למשל: טיפול לפחות X זמן. החזרה תלויה בחבר."><Input value={f.condition} onChange={(e) => setF({ ...f, condition: e.target.value })} /></Field>}
           <Field label="הסיבה" required error={errors.reason}><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
           <Field label="תיאור מהלך ההרחקה" error={errors.description}><Textarea className="min-h-24" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
@@ -92,8 +115,22 @@ export function StatusTab({ member }: { member: Member }) {
         </div>
       </Dialog>
       <Dialog open={!!returning} onOpenChange={(o) => !o && !back.isPending && setReturning(null)} title="החזרה מהרחקה"
-        footer={<><Button variant="primary" loading={back.isPending} onClick={() => back.mutate(undefined)}>החזר את החבר</Button><Button onClick={() => setReturning(null)} disabled={back.isPending}>ביטול</Button></>}>
-        <Field label="הערה (למשל: פגישת חזרה, התחייבות)"><Textarea className="min-h-20" value={returnNote} onChange={(e) => setReturnNote(e.target.value)} /></Field>
+        footer={<><Button variant="primary" loading={back.isPending} onClick={() => back.mutate(undefined)}>החזר לחבר פעיל</Button><Button onClick={() => setReturning(null)} disabled={back.isPending}>ביטול</Button></>}>
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">תיעוד פניית החבר בבקשה לחזור:</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="למי פנה" required error={retErrors.contactedPerson}><Input value={ret.contactedPerson} onChange={(e) => setRet({ ...ret, contactedPerson: e.target.value })} /></Field>
+            <Field label="אופן הפנייה" required error={retErrors.contactMethod} hint="טלפון, הודעה, פגישה"><Input value={ret.contactMethod} onChange={(e) => setRet({ ...ret, contactMethod: e.target.value })} /></Field>
+            <Field label="תאריך הפנייה" required error={retErrors.contactDate}><Input type="date" value={ret.contactDate} onChange={(e) => setRet({ ...ret, contactDate: e.target.value })} /></Field>
+          </div>
+          <Field label="תוכן הפנייה" required error={retErrors.contactContent}><Textarea className="min-h-20" value={ret.contactContent} onChange={(e) => setRet({ ...ret, contactContent: e.target.value })} /></Field>
+          <Field label="התנאים שהוצבו לו לחזרה" error={retErrors.conditions}><Textarea className="min-h-20" value={ret.conditions} onChange={(e) => setRet({ ...ret, conditions: e.target.value })} /></Field>
+          {retErrors._ && <InlineAlert tone="red">{retErrors._}</InlineAlert>}
+        </div>
+      </Dialog>
+      <Dialog open={stopping} onOpenChange={(o) => !o && !setStatus.isPending && setStopping(false)} title="העברה ללא פעיל"
+        footer={<><Button variant="primary" loading={setStatus.isPending} onClick={() => setStatus.mutate('INACTIVE')}>העבר ללא פעיל</Button><Button onClick={() => setStopping(false)} disabled={setStatus.isPending}>ביטול</Button></>}>
+        <Field label="סיבת הפסקת הפעילות (רשות)"><Textarea className="min-h-20" value={stopReason} onChange={(e) => setStopReason(e.target.value)} /></Field>
       </Dialog>
     </div>
   );

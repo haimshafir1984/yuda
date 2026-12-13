@@ -11,6 +11,10 @@ export async function resetDb() {
   await prisma.treatmentFeedback.deleteMany();
   await prisma.treatmentFeedbackTemplate.deleteMany();
   await prisma.fileAsset.deleteMany();
+  await prisma.incomeLine.deleteMany();
+  await prisma.incomeUnit.deleteMany();
+  await prisma.incomeParty.deleteMany();
+  await prisma.fund.deleteMany();
   await prisma.expense.deleteMany();
   await prisma.expenseOrderLine.deleteMany();
   await prisma.expenseOrder.deleteMany();

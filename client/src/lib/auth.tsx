@@ -74,6 +74,7 @@ export const AREA_PREFIX: [string, Area][] = [
   ['/social-events', 'socialWork'],
   ['/vendors', 'vendors'],
   ['/finance', 'finance'],
+  ['/income', 'finance'],
   ['/expense-orders', 'orders'],
 ];
 export const areaOfPathname = (pathname: string): Area | null => AREA_PREFIX.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))?.[1] ?? null;

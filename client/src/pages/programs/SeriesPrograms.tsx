@@ -39,7 +39,7 @@ function ProgramDialog({ program, onClose }: { program: ProgramDetail | 'new'; o
         <Field label="שם התכנית" required><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <div>
           <p className="mb-1 text-sm font-medium text-slate-700">מנהל התכנית (אחד מחברי החצר)</p>
-          <MemberPicker value={coordinator} onChange={setCoordinator} />
+          <MemberPicker value={coordinator} onChange={setCoordinator} selectable />
         </div>
       </div>
     </Dialog>

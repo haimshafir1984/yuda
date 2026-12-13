@@ -54,7 +54,7 @@ describe('סטטוס חבר והרחקות', () => {
   it('הרחקה משנה את הסטטוס וחוסמת הרשמה; החזרה ידנית משחררת', async () => {
     const m = await mkMember();
     const w = await mkWorkshop();
-    const rm = await api().post(`/api/members/${m.id}/removals`).send({ kind: 'TEMPORARY', reason: 'אלימות מילולית', endDate: addDays(todayDateOnly(), 30) });
+    const rm = await api().post(`/api/members/${m.id}/removals`).send({ kind: 'TEMPORARY', reason: 'אלימות מילולית', date: addDays(todayDateOnly(), -30), endDate: todayDateOnly() });
     expect(rm.status).toBe(201);
     expect((await api().get(`/api/members/${m.id}`)).body.status).toBe('REMOVED_TEMP');
     const reg = await api().post(`/api/workshops/${w.id}/registrations`).send({ memberId: m.id });
@@ -63,7 +63,7 @@ describe('סטטוס חבר והרחקות', () => {
     // לא ניתן להרחיק פעמיים
     expect((await api().post(`/api/members/${m.id}/removals`).send({ kind: 'PERMANENT', reason: 'x' })).status).toBe(409);
     const removalId = rm.body[0].id;
-    const back = await api().post(`/api/members/${m.id}/removals/${removalId}/return`).send({ note: 'פגישה התקיימה' });
+    const back = await api().post(`/api/members/${m.id}/removals/${removalId}/return`).send({ note: 'פגישה התקיימה', contactedPerson: 'רכזת', contactMethod: 'טלפון', contactDate: todayDateOnly(), contactContent: 'ביקש לחזור' });
     expect(back.status).toBe(200);
     expect((await api().get(`/api/members/${m.id}`)).body.status).toBe('ACTIVE');
     expect((await api().post(`/api/workshops/${w.id}/registrations`).send({ memberId: m.id })).status).toBe(201);

@@ -15,6 +15,7 @@ import { InvitationPage, JoinPage, QuestionnairePage } from './pages/intake/Publ
 import SessionPage from './pages/intake/SessionPage';
 import FamilyPage from './pages/family/FamilyPage';
 import FinancePage from './pages/finance/FinancePage';
+import IncomePage from './pages/finance/IncomePage';
 import OrdersPage from './pages/finance/OrdersPage';
 import BureaucracyPage from './pages/partners/BureaucracyPage';
 import ContactMessagesPage from './pages/ContactMessagesPage';
@@ -185,6 +186,7 @@ export default function App() {
           <Route path="/forms" element={g('forms', <FormsPage />)} />
           <Route path="/forms/:id" element={g('forms', <FormCard />)} />
           <Route path="/finance" element={g('finance', <FinancePage />)} />
+          <Route path="/income" element={g('finance', <IncomePage />)} />
           <Route path="/expense-orders" element={g('orders', <OrdersPage />)} />
           <Route path="/vendors" element={g('vendors', <VendorsList />)} />
           <Route path="/vendors/:id" element={g('vendors', <VendorCard />)} />

@@ -215,7 +215,7 @@ export function ComplaintCard() {
             <>
               <InlineAlert tone="amber"><span className="block">הרחקה תירשם בכרטיס החבר ותשנה את הסטטוס שלו, והוא לא יוכל להירשם לפעילויות.</span></InlineAlert>
               <Field label="סיבת ההרחקה" hint="אם ריק: ייכתב &quot;בעקבות תלונה&quot;"><Input value={action.reason} onChange={(e) => setAction({ ...action, reason: e.target.value })} /></Field>
-              {action.action === 'REMOVAL_TEMPORARY' && <Field label="תאריך סיום ההרחקה" required error={actionErrors.endDate}><Input type="date" className="max-w-56" value={action.endDate} onChange={(e) => setAction({ ...action, endDate: e.target.value })} /></Field>}
+              {action.action !== 'REMOVAL_PERMANENT' && <Field label="תאריך סיום ההרחקה" required error={actionErrors.endDate}><Input type="date" className="max-w-56" value={action.endDate} onChange={(e) => setAction({ ...action, endDate: e.target.value })} /></Field>}
               {action.action === 'REMOVAL_CONDITIONAL' && <Field label="התנאי לחזרה" required error={actionErrors.condition}><Input value={action.condition} onChange={(e) => setAction({ ...action, condition: e.target.value })} /></Field>}
             </>
           )}

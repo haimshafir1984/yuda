@@ -28,20 +28,30 @@ const removalSchema = z.object({
   condition: optStr(500),
 });
 
+const required = (message: string, max: number) => z.string({ required_error: message }).trim().min(1, message).max(max);
+const returnSchema = z.object({
+  contactedPerson: required('יש לציין למי החבר פנה', 80),
+  contactMethod: required('יש לציין את אופן הפנייה', 80),
+  contactDate: z.string({ required_error: 'יש להזין את תאריך הפנייה' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין'),
+  contactContent: required('יש לתאר את תוכן הפנייה', 2000),
+  conditions: optStr(1000),
+  note: optStr(1000),
+});
+
 // ----- חברים: סטטוס, הרחקות, הערות צוות, דוח -----
 r.get('/members/reports/inactive', asyncHandler(async (_rq, res) => res.json(await status.inactiveCandidates())));
 r.patch('/members/:id/status', asyncHandler(async (rq, res) => {
-  const body = z.object({ status: z.enum(['ACTIVE', 'INACTIVE']) }).parse(rq.body);
-  res.json(await status.setActiveState(idParam(rq), body.status));
+  const body = z.object({ status: z.enum(['ACTIVE', 'REMOTE', 'INACTIVE']), reason: optStr(500) }).parse(rq.body);
+  res.json(await status.setActiveState(idParam(rq), body.status, body.reason));
 }));
+r.post('/members/:id/activity-confirmed', asyncHandler(async (rq, res) => res.json(await status.confirmActivity(idParam(rq)))));
 r.get('/members/:id/removals', asyncHandler(async (rq, res) => res.json(await status.listRemovals(idParam(rq)))));
 r.post('/members/:id/removals', asyncHandler(async (rq, res) => {
   await status.addRemoval(idParam(rq), removalSchema.parse(rq.body));
   res.status(201).json(await status.listRemovals(idParam(rq)));
 }));
 r.post('/members/:id/removals/:removalId/return', asyncHandler(async (rq, res) => {
-  const body = z.object({ note: optStr(1000) }).parse(rq.body ?? {});
-  res.json(await status.returnFromRemoval(idParam(rq), idParam(rq, 'removalId'), body.note));
+  res.json(await status.returnFromRemoval(idParam(rq), idParam(rq, 'removalId'), returnSchema.parse(rq.body ?? {})));
 }));
 r.post('/members/:id/manual-exceptions', asyncHandler(async (rq, res) => {
   const body = z.object({ text: z.string({ required_error: 'יש לתאר את החריגה' }).trim().min(1, 'יש לתאר את החריגה').max(1000), date: z.preprocess(emptyToNull, dateStr.nullable().optional()) }).parse(rq.body);

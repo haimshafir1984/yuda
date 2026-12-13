@@ -108,6 +108,9 @@ const sanitize = async (e: unknown): Promise<never> => {
       throw new AppError(403, 'RESTRICTED', DEFAULT_MESSAGES.RESTRICTED);
     case 'NO_SHOW_BLOCK':
       throw new AppError(403, 'NO_SHOW_BLOCK', DEFAULT_MESSAGES.NO_SHOW_BLOCK);
+    // לא פעיל וחבר מרחוק: לפי האפיון האתר מציג להם את הסיבה ואיך לחזור
+    case 'BLOCKED':
+      throw new AppError(409, 'BLOCKED', (e as AppError).message);
     default:
       throw new AppError(409, 'BLOCKED', DEFAULT_MESSAGES.AMBIGUOUS);
   }

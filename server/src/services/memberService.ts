@@ -9,7 +9,7 @@ import { MemberInput } from '../validation';
 import { SELF_CANCEL } from './registrationService';
 import { memberShabbatExceptions } from './shabbatService';
 
-export const MEMBER_STATUSES = ['ACTIVE', 'INACTIVE', 'REMOVED_TEMP', 'REMOVED_CONDITIONAL', 'REMOVED_PERMANENT'] as const;
+export const MEMBER_STATUSES = ['ACTIVE', 'REMOTE', 'INACTIVE', 'REMOVED_TEMP', 'REMOVED_CONDITIONAL', 'REMOVED_PERMANENT'] as const;
 export const REMOVAL_KINDS = ['TEMPORARY', 'CONDITIONAL', 'PERMANENT'] as const;
 const STATUS_OF_KIND = { TEMPORARY: 'REMOVED_TEMP', CONDITIONAL: 'REMOVED_CONDITIONAL', PERMANENT: 'REMOVED_PERMANENT' } as const;
 
@@ -26,6 +26,7 @@ export const memberDto = (m: Member) => ({
   age: ageFromBirthYear(m.birthYear),
   maritalStatus: m.maritalStatus,
   nationalInsurance: m.nationalInsurance,
+  inactiveReason: m.inactiveReason,
   childrenCount: m.childrenCount,
   preferredChannel: m.preferredChannel,
   status: m.status,
@@ -38,6 +39,7 @@ export interface MemberListQuery {
   gender?: string;
   nationalInsurance?: string;
   status?: string;
+  selectable?: string;
   sort?: string;
   order?: string;
   page?: number;
@@ -69,6 +71,8 @@ export async function listMembers(query: MemberListQuery) {
   if (query.nationalInsurance === 'false') where.nationalInsurance = false;
   if (query.status === 'REMOVED') where.status = { startsWith: 'REMOVED' };
   else if (query.status && (MEMBER_STATUSES as readonly string[]).includes(query.status)) where.status = query.status;
+  // בחירת חברים להשתתפות: מורחקים, לא פעילים וחברים מרחוק לא מוצעים
+  if (query.selectable === 'true') where.status = 'ACTIVE';
 
   const dir: 'asc' | 'desc' = query.order === 'desc' ? 'desc' : 'asc';
   const page = Math.max(1, query.page ?? 1);

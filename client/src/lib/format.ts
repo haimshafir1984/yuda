@@ -205,9 +205,9 @@ export const durationLabel = (minutes: number | null | undefined): string => (mi
 
 // ======================= שלב א׳: סטטוס חבר, תלונות, גישור =======================
 export const memberStatusLabel: Record<string, string> = {
-  ACTIVE: 'פעיל', INACTIVE: 'לא פעיל', REMOVED_TEMP: 'מורחק זמנית', REMOVED_CONDITIONAL: 'מורחק על תנאי', REMOVED_PERMANENT: 'מורחק לצמיתות',
+  ACTIVE: 'פעיל', REMOTE: 'חבר מרחוק', INACTIVE: 'לא פעיל', REMOVED_TEMP: 'מורחק זמנית', REMOVED_CONDITIONAL: 'מורחק על תנאי', REMOVED_PERMANENT: 'מורחק לצמיתות',
 };
-export const memberStatusTone = (s: string) => (({ ACTIVE: 'green', INACTIVE: 'gray', REMOVED_TEMP: 'red', REMOVED_CONDITIONAL: 'amber', REMOVED_PERMANENT: 'red' }) as Record<string, 'green' | 'gray' | 'red' | 'amber'>)[s] ?? 'gray';
+export const memberStatusTone = (s: string) => (({ ACTIVE: 'green', REMOTE: 'blue', INACTIVE: 'gray', REMOVED_TEMP: 'red', REMOVED_CONDITIONAL: 'amber', REMOVED_PERMANENT: 'red' }) as Record<string, 'green' | 'blue' | 'gray' | 'red' | 'amber'>)[s] ?? 'gray';
 export const isRemoved = (s: string) => s.startsWith('REMOVED');
 export const removalKindLabel: Record<string, string> = { TEMPORARY: 'הרחקה זמנית', CONDITIONAL: 'הרחקה על תנאי', PERMANENT: 'הרחקה לצמיתות' };
 export const complaintStatusLabel: Record<string, string> = { NEW: 'חדשה', IN_PROGRESS: 'בטיפול', HANDLED: 'טופלה' };

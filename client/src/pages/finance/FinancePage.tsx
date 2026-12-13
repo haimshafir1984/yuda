@@ -1,17 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, EmptyState, ErrorBlock, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api } from '../../lib/api';
-import { fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney } from '../../lib/format';
 import { ApproveDialog, ExpenseEditor, PayDialog, ReasonDialog } from './ExpenseDialogs';
 import { ExpenseLine, ExpenseTable, FinanceMeta, Order } from './financeShared';
 import { RecurringTab, SettingsTab } from './FinanceSettings';
 import { OrderCard } from './OrderCards';
 
-interface Todo { pendingOrders: number; invoiceProblems: ExpenseLine[]; toConfirm: ExpenseLine[]; toReview: ExpenseLine[]; missingAmount: ExpenseLine[]; count: number }
+interface Todo { pendingOrders: number; invoiceProblems: ExpenseLine[]; toConfirm: ExpenseLine[]; toReview: ExpenseLine[]; missingAmount: ExpenseLine[]; incomeToConfirm: { id: number; title: string; date: string; amount: number }[]; count: number }
 type Action = { type: 'edit' | 'pay' | 'cancel'; line: ExpenseLine } | { type: 'new' } | null;
 
 const STATUSES: [string, string][] = [
@@ -45,7 +45,7 @@ export default function FinancePage() {
 
   return (
     <>
-      <PageHeader title="כספים" subtitle="בשלב זה: הוצאות. הכנסות, ריכוזים, שכר, תקציב ותזרים עוד לא נבנו." breadcrumbs={[{ label: 'כספים' }]}
+      <PageHeader title="כספים" subtitle="תנועות ההוצאה. ההכנסות במסך נפרד. ריכוזים, שכר, תקציב ותזרים עוד לא נבנו." breadcrumbs={[{ label: 'כספים' }]}
         actions={<Button variant="primary" onClick={() => setAction({ type: 'new' })}><Plus className="size-4" aria-hidden /> הוצאה חדשה</Button>} />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
         <TabsList tabs={[{ value: 'lines', label: 'תנועות (הוצאות)' }, { value: 'todo', label: waiting ? `לטיפול (${waiting})` : 'לטיפול' }, { value: 'recurring', label: 'הוצאות קבועות' }, { value: 'settings', label: 'הגדרות' }]} />
@@ -114,6 +114,14 @@ function TodoTab({ todo, meta, actions }: { todo: Todo; meta: FinanceMeta; actio
         </Card>
       ))}
       {todo.invoiceProblems.length > 0 && <InlineAlert tone="blue">אין עדיין איסוף חשבוניות מהמייל ושליחת תזכורת לספקים. מצרפים את החשבונית ידנית בשורה.</InlineAlert>}
+      {todo.incomeToConfirm.length > 0 && (
+        <Card className="p-3">
+          <h2 className="flex items-center gap-2 font-semibold text-slate-900">הכנסות שממתינות לאישור שהתקבלו <Badge tone="red">{todo.incomeToConfirm.length}</Badge></h2>
+          <ul className="mt-2 space-y-1 text-sm">
+            {todo.incomeToConfirm.map((i) => <li key={i.id}><Link className="text-teal-700 hover:underline" to="/income">{i.title}: {fmtMoney(i.amount)}, {fmtDate(i.date)}</Link></li>)}
+          </ul>
+        </Card>
+      )}
       {decision?.type === 'approve' && <ApproveDialog meta={meta} order={decision.order} onClose={() => setDecision(null)} />}
       {decision?.type === 'reject' && <ReasonDialog title="ההזמנה לא מאושרת" description="הסיבה נשלחת למזמין ומופיעה אצלו." url={`/finance/orders/${decision.order.id}/reject`} confirm="שליחת הסיבה" onClose={() => setDecision(null)} />}
     </div>

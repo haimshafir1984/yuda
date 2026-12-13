@@ -70,7 +70,7 @@ describe('מה ממתין לטיפול', () => {
     await seed();
     const items = await get('DEMO_ADMIN');
     expect(Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.count]))).toEqual({
-      contacts: 2, intake: 1, complaints: 1, requests: 2, orders: 1, scholarships: 1, removals: 1,
+      contacts: 2, intake: 1, complaints: 1, requests: 2, orders: 1, scholarships: 1, removals: 1, inactive: 3,
     });
     expect(items.contacts.to).toBe('/contact-messages');
     expect(items.orders.to).toBe('/expense-orders');
@@ -79,7 +79,7 @@ describe('מה ממתין לטיפול', () => {
   it('עו"סית ראשית: תלונות, פניות והרחקות, בלי כספים ובלי פניות מהאתר. צפייה בלבד לא נחשבת משימה', async () => {
     await seed();
     const items = await get('LEAD_SOCIAL_WORKER');
-    expect(Object.keys(items).sort()).toEqual(['complaints', 'removals', 'requests']);
+    expect(Object.keys(items).sort()).toEqual(['complaints', 'inactive', 'removals', 'requests']);
     expect(items.requests.count).toBe(2);
   });
 

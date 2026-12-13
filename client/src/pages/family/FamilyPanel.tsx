@@ -186,7 +186,7 @@ function ParentsActivity({ workshopId, d, readOnly }: { workshopId: number; d: D
       </ul>
       {!readOnly && (
         <div className="space-y-2 border-t border-slate-100 pt-3">
-          <MemberPicker value={member} onChange={setMember} />
+          <MemberPicker value={member} onChange={setMember} selectable />
           <div className="flex flex-wrap items-end gap-2">
             <Field label="סוג הקרבה לחבר" className="min-w-40">
               <Select value={relation} onChange={(e) => setRelation(e.target.value)}>

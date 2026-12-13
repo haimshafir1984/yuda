@@ -42,7 +42,7 @@ const NAV: NavGroup[] = [
   { key: 'national-insurance', items: [{ to: '/soon/national-insurance', label: 'ביטוח לאומי', icon: ShieldCheck, area: 'reports', soon: true }] },
   { key: 'finance', title: 'כספים', items: [
     { to: '/finance', label: 'כספים', icon: Wallet, area: 'finance' },
-    { to: '/soon/income', label: 'הכנסות', icon: HandCoins, area: 'finance', soon: true },
+    { to: '/income', label: 'הכנסות', icon: HandCoins, area: 'finance' },
     { to: '/expense-orders', label: 'הזמנת הוצאות', icon: Receipt, area: 'orders' },
     { to: '/soon/budget', label: 'רווח, תקציב ותזרים', icon: LineChart, area: 'finance', soon: true },
     { to: '/vendors', label: 'ספקים', icon: Store, area: 'vendors' },
