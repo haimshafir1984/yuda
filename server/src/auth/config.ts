@@ -1,3 +1,5 @@
+import { normalizePhone } from '../lib/phone';
+
 /**
  * מצב הכניסה, מוגדר בסביבה בלבד:
  * demo (ברירת מחדל) - בחירת משתמש בלי סיסמה, להצגה עם נתונים בדויים.
@@ -13,6 +15,9 @@ export const isReal = () => authMode() !== 'demo';
 export const isTest = () => authMode() === 'test';
 /** מצב בדיקות: מי רשאי להיכנס */
 export const loginEmails = (env: NodeJS.ProcessEnv = process.env) => (env.LOGIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+/** מצב בדיקות: הטלפונים שהדף האישי של החבר פתוח להם. ריק = הדף סגור */
+export const memberPhones = (env: NodeJS.ProcessEnv = process.env) => (env.MEMBER_PHONES ?? '').split(',').map(normalizePhone).filter(Boolean);
 
 const positive = (v: string | undefined, fallback: number) => (Number(v) > 0 ? Number(v) : fallback);
 export const sessionIdleMs = () => positive(process.env.SESSION_IDLE_MINUTES, 30) * 60_000;

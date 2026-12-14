@@ -1,16 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { isTest, memberPhones } from '../auth/config';
 import { prisma } from '../db';
 import { AppError } from '../errors';
 import { asyncHandler } from '../http';
 import { toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
 import { SELF_CANCEL, cancelRegistration } from '../services/registrationService';
+import { updateParticipant } from '../services/scholarshipService';
 
 /**
  * דף החבר "האירועים והסדנאות שאני רשום אליהם" (ציבורי, בלי כניסת צוות).
  * לפי מסמך הדרישות: צפייה בטלפון בלבד, וביטול דורש קוד חד-פעמי.
  * בהדגמה הקוד קבוע ומוצג על המסך. אין שליחת הודעות ואין אבטחה אמיתית.
+ * במצב בדיקות הדף פתוח רק לטלפונים שהוגדרו בסביבה.
  */
 export const DEMO_OTP = '123456';
 export const meRouter = Router();
@@ -20,6 +23,7 @@ const phoneSchema = z.object({ phone: z.string({ required_error: 'יש להזי�
 async function findMember(phone: string) {
   const normalized = normalizePhone(phone);
   if (normalized.length < 9) throw new AppError(400, 'VALIDATION', 'מספר טלפון לא תקין');
+  if (isTest() && !memberPhones().includes(normalized)) throw new AppError(403, 'NOT_LISTED', 'בשלב הבדיקות הדף פתוח רק לטלפונים שהוגדרו מראש.');
   const members = await prisma.member.findMany({ where: { phoneNormalized: normalized } });
   if (members.length === 0) throw new AppError(404, 'NOT_A_MEMBER', 'הדף מיועד לחברי הארגון בלבד. לא נמצא חבר עם מספר הטלפון הזה.');
   if (members.length > 1) throw new AppError(409, 'BLOCKED', 'לא ניתן להציג את הפרטים דרך דף זה. אנא פנו למשרד הארגון.');
@@ -44,11 +48,23 @@ async function myEvents(memberId: number) {
   }));
 }
 
+/** תכניות המלגות שהחבר משתתף בהן ועדיין לא הסתיימו */
+async function myPrograms(memberId: number) {
+  const rows = await prisma.scholarshipParticipant.findMany({
+    where: { memberId, status: 'ACTIVE', cycle: { status: { not: 'FINISHED' } } },
+    include: { cycle: true },
+    orderBy: { acceptedAt: 'desc' },
+  });
+  return rows.map((r) => ({ participantId: r.id, name: r.cycle.name, startDate: r.cycle.startDate, endDate: r.cycle.endDate }));
+}
+
+const myActivities = async (memberId: number) => ({ events: await myEvents(memberId), programs: await myPrograms(memberId) });
+
 meRouter.post(
   '/lookup',
   asyncHandler(async (req, res) => {
     const m = await findMember(phoneSchema.parse(req.body).phone);
-    res.json({ name: `${m.firstName} ${m.lastName}`, events: await myEvents(m.id), demoCode: DEMO_OTP });
+    res.json({ name: `${m.firstName} ${m.lastName}`, phone: m.phone, ...(await myActivities(m.id)), demoCode: DEMO_OTP });
   }),
 );
 
@@ -77,6 +93,19 @@ meRouter.post(
     const reg = await prisma.registration.findUnique({ where: { id: body.registrationId } });
     if (!reg || reg.memberId !== m.id || reg.status !== 'ACTIVE') throw new AppError(404, 'NOT_FOUND', 'ההרשמה לא נמצאה');
     await cancelRegistration(reg.id, SELF_CANCEL.myEvents);
-    res.json({ events: await myEvents(m.id) });
+    res.json(await myActivities(m.id));
+  }),
+);
+
+meRouter.post(
+  '/leave-program',
+  asyncHandler(async (req, res) => {
+    const body = phoneSchema.extend({ participantId: z.number().int(), code: z.string() }).parse(req.body);
+    const m = await findMember(body.phone);
+    if (body.code !== DEMO_OTP) throw new AppError(403, 'BAD_CODE', 'קוד האימות שגוי');
+    const p = await prisma.scholarshipParticipant.findUnique({ where: { id: body.participantId } });
+    if (!p || p.memberId !== m.id || p.status !== 'ACTIVE') throw new AppError(404, 'NOT_FOUND', 'ההשתתפות לא נמצאה');
+    await updateParticipant(p.id, { status: 'LEFT' });
+    res.json(await myActivities(m.id));
   }),
 );

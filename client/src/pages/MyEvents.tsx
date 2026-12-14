@@ -6,7 +6,11 @@ import { api, ApiError } from '../lib/api';
 import { fmtDateRange, kindLabel } from '../lib/format';
 
 interface EventRow { registrationId: number; workshopId: number; name: string; kind: 'WORKSHOP' | 'EVENT'; startDate: string | null; endDate: string | null; startTime: string | null; isPaid: boolean }
-interface Lookup { name: string; events: EventRow[]; demoCode: string }
+interface ProgramRow { participantId: number; name: string; startDate: string | null; endDate: string | null }
+interface Activities { events: EventRow[]; programs: ProgramRow[] }
+interface Lookup extends Activities { name: string; phone: string; demoCode: string }
+/** מה מבטלים: הרשמה לאירוע או לסדנה, או השתתפות בתכנית */
+interface Cancelling { name: string; isPaid: boolean; path: string; id: { registrationId: number } | { participantId: number } }
 
 /**
  * דף החבר "האירועים והסדנאות שאני רשום אליהם". צפייה בטלפון בלבד, וביטול דורש קוד חד-פעמי.
@@ -40,7 +44,7 @@ export default function MyEvents() {
   const [phone, setPhone] = useState('');
   const [data, setData] = useState<Lookup | null>(null);
   const [error, setError] = useState('');
-  const [cancelRow, setCancelRow] = useState<EventRow | null>(null);
+  const [cancelRow, setCancelRow] = useState<Cancelling | null>(null);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [done, setDone] = useState('');
@@ -51,54 +55,78 @@ export default function MyEvents() {
     onError: (e) => { setData(null); setError(e instanceof ApiError ? e.message : 'אירעה שגיאה. נסו שוב'); },
   });
   const cancel = useMutation({
-    mutationFn: (row: EventRow) => api.post<{ events: EventRow[] }>('/me/cancel', { phone, registrationId: row.registrationId, code }),
+    mutationFn: (row: Cancelling) => api.post<Activities>(row.path, { phone, code, ...row.id }),
     onSuccess: (d, row) => {
-      setData((p) => (p ? { ...p, events: d.events } : p));
+      setData((p) => (p ? { ...p, ...d } : p));
       setCancelRow(null);
       setCode('');
       setDone(`ההשתתפות ב"${row.name}" בוטלה. תודה שפינית מקום למישהו אחר.`);
     },
     onError: (e) => setCodeError(e instanceof ApiError ? e.message : 'אירעה שגיאה. נסו שוב'),
   });
+  const ask = (row: Cancelling) => { setCodeError(''); setCode(''); setCancelRow(row); };
+  const logout = () => { setData(null); setPhone(''); setError(''); setDone(''); };
+
+  const row = (key: string, name: string, details: string, cancelling: Cancelling) => (
+    <li key={key} className="flex flex-wrap items-center justify-between gap-2 p-4">
+      <span>
+        <span className="block font-medium text-slate-900">{name}</span>
+        <span className="text-sm text-slate-600">{details}</span>
+      </span>
+      <Button size="sm" variant="danger" aria-label={`ביטול השתתפות ב${name}`} onClick={() => ask(cancelling)}>ביטול השתתפות</Button>
+    </li>
+  );
 
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">דף הדגמה (POC): קוד האימות מוצג על המסך ואינו נשלח בהודעה</div>
       <main className="mx-auto max-w-2xl px-4 py-8">
         <BrandLogo className="mx-auto mb-4 size-28" />
-        <Card className="space-y-4 p-6">
-          <h1 className="text-xl font-bold text-slate-900">האירועים והסדנאות שאני רשום/ה אליהם</h1>
-          <p className="text-sm text-slate-600">כאן מופיעים כל האירועים והסדנאות שנרשמתם אליהם, וניתן גם לבטל השתתפות.</p>
-          <form noValidate onSubmit={(e) => { e.preventDefault(); if (!lookup.isPending) lookup.mutate(); }} className="space-y-3">
-            <Field label="מספר טלפון" error={error}>
-              <Input ltr type="tel" autoFocus value={phone} onChange={(e) => { setPhone(e.target.value); setError(''); }} placeholder="050-0000000" />
-            </Field>
-            <Button type="submit" variant="primary" loading={lookup.isPending}>הצגת האירועים שלי</Button>
-          </form>
-          {lookup.error && !data && !error && <ErrorBlock error={lookup.error} />}
-        </Card>
-        {data && (
-          <Card className="mt-4">
-            <h2 className="border-b border-slate-200 p-4 font-semibold text-slate-900">שלום {data.name}</h2>
-            {done && <div className="p-3"><InlineAlert tone="green">{done}</InlineAlert></div>}
-            {!data.events.length ? <EmptyState title="אינך רשום/ה לאף אירוע או סדנה כרגע" /> : (
-              // רשימה ולא טבלה: בטלפון כפתור הביטול חייב להיראות
-              <ul aria-label="האירועים שלי" className="divide-y divide-slate-100">
-                {data.events.map((r) => (
-                  <li key={r.registrationId} className="flex flex-wrap items-center justify-between gap-2 p-4">
-                    <span>
-                      <span className="block font-medium text-slate-900">{r.name}</span>
-                      <span className="text-sm text-slate-600">{kindLabel[r.kind]} · {fmtDateRange(r.startDate, r.endDate)}{r.startTime ? ` · ${r.startTime}` : ''}</span>
-                    </span>
-                    <Button size="sm" variant="danger" onClick={() => { setCodeError(''); setCode(''); setCancelRow(r); }}>ביטול השתתפות</Button>
-                  </li>
-                ))}
-              </ul>
-            )}
+        {!data ? (
+          // מסך זיהוי לפני הדף עצמו
+          <Card className="space-y-4 p-6">
+            <h1 className="text-xl font-bold text-slate-900">כניסה לדף האישי</h1>
+            <p className="text-sm text-slate-600">הקלידו את מספר הטלפון כדי לראות את מה שנרשמתם אליו.</p>
+            <form noValidate onSubmit={(e) => { e.preventDefault(); if (!lookup.isPending) lookup.mutate(); }} className="space-y-3">
+              <Field label="מספר טלפון" error={error}>
+                <Input ltr type="tel" autoFocus value={phone} onChange={(e) => { setPhone(e.target.value); setError(''); }} placeholder="050-0000000" />
+              </Field>
+              <Button type="submit" variant="primary" loading={lookup.isPending}>כניסה</Button>
+            </form>
+            {lookup.error && !error && <ErrorBlock error={lookup.error} />}
           </Card>
+        ) : (
+          <div className="space-y-4">
+            <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
+              <span>
+                <span className="block font-semibold text-slate-900">{data.name}</span>
+                <span className="text-sm text-slate-600" dir="ltr">{data.phone}</span>
+              </span>
+              <Button size="sm" onClick={logout}>התנתקות</Button>
+            </Card>
+            <Card>
+              <h1 className="border-b border-slate-200 p-4 text-lg font-bold text-slate-900">האירועים שאני רשום/ה אליהם</h1>
+              {done && <div className="p-3"><InlineAlert tone="green">{done}</InlineAlert></div>}
+              {!data.events.length && !data.programs.length ? <EmptyState title="אינך רשום/ה לאף אירוע, סדנה או תכנית כרגע" /> : (
+                // רשימה ולא טבלה: בטלפון כפתור הביטול חייב להיראות
+                <ul aria-label="האירועים שלי" className="divide-y divide-slate-100">
+                  {data.events.map((r) => row(
+                    `e${r.registrationId}`, r.name,
+                    `${kindLabel[r.kind]} · ${fmtDateRange(r.startDate, r.endDate)}${r.startTime ? ` · ${r.startTime}` : ''}`,
+                    { name: r.name, isPaid: r.isPaid, path: '/me/cancel', id: { registrationId: r.registrationId } },
+                  ))}
+                  {data.programs.map((r) => row(
+                    `p${r.participantId}`, r.name,
+                    `תכנית מלגות${r.startDate ? ` · ${fmtDateRange(r.startDate, r.endDate)}` : ''}`,
+                    { name: r.name, isPaid: false, path: '/me/leave-program', id: { participantId: r.participantId } },
+                  ))}
+                </ul>
+              )}
+            </Card>
+            <UpdateDetails phone={phone} demoCode={data.demoCode} />
+          </div>
         )}
       </main>
-      {data && <div className="mx-auto max-w-2xl px-4 pb-8"><UpdateDetails phone={phone} demoCode={data.demoCode} /></div>}
       <Dialog
         open={!!cancelRow}
         onOpenChange={(o) => !o && !cancel.isPending && setCancelRow(null)}

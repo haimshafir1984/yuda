@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { accessLogger } from './auth/accessLog';
-import { isReal } from './auth/config';
+import { isReal, isTest, memberPhones } from './auth/config';
 import { rateLimit, sameOrigin, securityHeaders } from './auth/hardening';
 import { attachUser, requireAccess } from './auth/middleware';
 import { errorHandler } from './http';
@@ -49,8 +49,10 @@ export function createApp() {
   // זיהוי המשתמש לכל בקשה. הנתיבים הציבוריים (כניסה, דף החבר, רישום ציבורי) לפני אכיפת ההרשאות
   app.use('/api', attachUser);
   app.use('/api/auth', authRouter);
-  // דף "האירועים שלי" משתמש בקוד הדגמה קבוע, ולכן סגור במצב אמיתי עד שיהיה שולח קודים
-  app.use('/api/me', (_req, res, next) => (isReal() ? res.status(503).json({ error: { code: 'NOT_AVAILABLE', message: 'הדף עדיין לא זמין' } }) : next()), meRouter);
+  // דף "האירועים שלי" משתמש בקוד הדגמה קבוע, ולכן סגור במצב אמיתי עד שיהיה שולח קודים.
+  // במצב בדיקות הוא פתוח רק לטלפונים ב-MEMBER_PHONES
+  const memberPageOpen = () => !isReal() || (isTest() && memberPhones().length > 0);
+  app.use('/api/me', rateLimit('me', 60), (_req, res, next) => (memberPageOpen() ? next() : res.status(503).json({ error: { code: 'NOT_AVAILABLE', message: 'הדף עדיין לא זמין' } })), meRouter);
   app.use('/api/public', rateLimit('public', 60), publicRouter);
   // כל הגולשים באתר מגיעים מכתובת אחת (השרת של האתר), ולכן המגבלה כאן גבוהה. ההגבלה לכל גולש היא באתר
   app.use('/api/site/v1', rateLimit('site', 600), siteAccess, siteRouter, (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'הנתיב לא נמצא' } }));
