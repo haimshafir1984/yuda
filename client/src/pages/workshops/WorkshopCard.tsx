@@ -264,6 +264,9 @@ export default function WorkshopCard() {
   const regs = useQuery({ queryKey: ['registrations', id, false], queryFn: () => api.get<RegistrantRow[]>(`/workshops/${id}/registrations`, { includeCancelled: false }) });
   const unpublish = useAction(() => api.post(`/workshops/${id}/unpublish`), { success: 'הפרסום בוטל, והפעילות חזרה לטיוטה' });
   const publish = useAction(() => api.post(`/workshops/${id}/publish`), { success: 'הסטטוס עודכן ל"מפורסם באתר"', onSuccess: () => setPublishing(false) });
+  // הסרה: הפעילות וההרשמות אליה נשמרות, ורק לא מוצגות
+  const hide = useAction(() => api.post(`/workshops/${id}/hide`), { success: 'הפעילות הוסרה', onSuccess: () => nav('/workshops') });
+  const restore = useAction(() => api.post(`/workshops/${id}/unhide`), { success: 'הפעילות הוחזרה' });
 
   if (isLoading) return <Spinner />;
   if (error || !w) return <ErrorBlock error={error ?? new Error('הסדנה לא נמצאה')} onRetry={() => refetch()} />;
@@ -299,6 +302,7 @@ export default function WorkshopCard() {
             {w.isAnniversary && <Badge>יומולדת לחצר</Badge>}
             {w.isInternal && <Badge tone="amber">אירוע פנימי</Badge>}
             <Badge tone={statusTone(w.status)}>{statusLabel[w.status]}</Badge>
+            {w.hidden && <Badge tone="red">הוסרה מהרשימה</Badge>}
             {w.registrationApplies && (w.registrationOpen ? <Badge tone="green">רישום פתוח</Badge> : <Badge>רישום סגור</Badge>)}
             <span>{fmtDateRange(w.startDate, w.endDate)}</span>
             {w.facilitator && <span>{w.kind === 'EVENT' ? 'אמן' : 'מנחה'}: {w.facilitator}</span>}
@@ -328,6 +332,13 @@ export default function WorkshopCard() {
             <Button onClick={() => nav('/workshops')}>
               <ArrowRight className="size-4" aria-hidden /> חזרה לרשימה
             </Button>
+            {canPublish && (w.hidden ? (
+              <Button loading={restore.isPending} onClick={() => restore.mutate(undefined)}>החזרה לרשימה</Button>
+            ) : (
+              <Button variant="ghost" loading={hide.isPending} onClick={() => { if (window.confirm(`להסיר את "${w.name}"? לא יימחק, ואפשר להחזיר מ"הצג מוסרות".`)) hide.mutate(undefined); }}>
+                הסרה
+              </Button>
+            ))}
           </>
         }
       />

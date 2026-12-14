@@ -69,6 +69,14 @@ describe('הסרה', () => {
     await api().post('/api/members').send({ firstName: 'טסט', lastName: 'חדש', phone: m.phone, gender: 'FEMALE', birthYear: 1960 }).expect(201);
   });
 
+  it('כרטיס הסדנה יודע אם היא הוסרה, כדי להציג "הסרה" או "החזרה"', async () => {
+    const w = await workshop();
+    const hidden = async () => (await api().get(`/api/workshops/${w}`).expect(200)).body.hidden;
+    expect(await hidden()).toBe(false);
+    await api().post(`/api/workshops/${w}/hide`).expect(200);
+    expect(await hidden()).toBe(true);
+  });
+
   it('סדנה שהוסרה לא מופיעה, אי אפשר להירשם אליה, ואפשר להחזיר', async () => {
     const m = await member();
     const w = await workshop();

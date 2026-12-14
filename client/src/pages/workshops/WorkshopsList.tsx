@@ -16,9 +16,9 @@ export default function WorkshopsList() {
   const nav = useNavigate();
   const canEdit = useCan('workshops');
   const canRemove = useCan('workshops', LEVEL.MANAGE);
-  // הסרה: הסדנה לא נמחקת, רק לא מוצגת. אפשר להחזיר מ"הצג מוסרות"
+  // הסרה נעשית מתוך כרטיס הפעילות. כאן רק מחזירים מתצוגת "הצג מוסרות"
   const [hidden, setHidden] = useState(false);
-  const remove = useAction((id: number) => api.post(`/workshops/${id}/${hidden ? 'unhide' : 'hide'}`), { success: hidden ? 'הפעילות הוחזרה' : 'הפעילות הוסרה' });
+  const restore = useAction((id: number) => api.post(`/workshops/${id}/unhide`), { success: 'הפעילות הוחזרה' });
   const ownOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR'; // רק הפעילויות ששויכו אליו, בלי יצירת חדשות
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
@@ -51,17 +51,19 @@ export default function WorkshopsList() {
       key: 'name',
       header: 'שם הסדנה/אירוע',
       sortKey: 'name',
-      cell: (w) => (
-        <div>
-          <div className="font-medium text-slate-900">{w.name}</div>
-          {w.subtitle && <div className="text-xs text-slate-500">{w.subtitle}</div>}
-        </div>
-      ),
+      cell: (w) => {
+        // בסדנה מרובת מפגשים, לפני שנקבעו תאריכים מוצג המספר המתוכנן
+        const sessions = w.sessionCount || w.plannedSessionCount || 0;
+        return (
+          <div>
+            <div className="font-medium text-slate-900">{w.name}</div>
+            {sessions > 1 && <div className="text-xs text-slate-500">{sessions} מפגשים</div>}
+          </div>
+        );
+      },
     },
     { key: 'kind', header: 'סוג', cell: (w) => kindLabel[w.kind] },
     { key: 'start', header: 'תאריך התחלה', sortKey: 'startDate', cell: (w) => (w.startDate ? <div>{fmtDate(w.startDate)}<div className="text-xs text-slate-500">{fmtTimeRange(w.startTime, w.endTime)}</div></div> : 'מועד טרם נקבע') },
-    { key: 'end', header: 'תאריך סיום', cell: (w) => (w.endDate && w.endDate !== w.startDate ? fmtDate(w.endDate) : '—') },
-    { key: 'fac', header: 'מנחה', cell: (w) => w.facilitator ?? '—' },
     { key: 'status', header: 'סטטוס', sortKey: 'status', cell: (w) => (
       <span className="flex flex-wrap items-center gap-1.5">
         <Badge tone={statusTone(w.status)}>{statusLabel[w.status]}</Badge>
@@ -78,9 +80,9 @@ export default function WorkshopsList() {
           <Button size="sm" onClick={(e) => { e.stopPropagation(); open(w); }} aria-label={`פתיחת ${w.name}`}>
             פתח
           </Button>
-          {canRemove && (
-            <Button size="sm" variant="ghost" aria-label={`${hidden ? 'החזרת' : 'הסרת'} ${w.name}`} onClick={(e) => { e.stopPropagation(); if (hidden || window.confirm(`להסיר את "${w.name}"? לא יימחק, ואפשר להחזיר מ"הצג מוסרות".`)) remove.mutate(w.id); }}>
-              {hidden ? 'החזרה' : 'הסרה'}
+          {canRemove && hidden && (
+            <Button size="sm" variant="ghost" aria-label={`החזרת ${w.name}`} onClick={(e) => { e.stopPropagation(); restore.mutate(w.id); }}>
+              החזרה
             </Button>
           )}
         </span>

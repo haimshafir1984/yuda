@@ -56,6 +56,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     isAnniversary: w.isAnniversary,
     dayBeforeReminder: w.dayBeforeReminder,
     isInternal: w.isInternal,
+    hidden: !!w.hiddenAt,
     coordinatorId: w.coordinatorId,
     name: w.name,
     subtitle: w.subtitle,

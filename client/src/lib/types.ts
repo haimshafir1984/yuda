@@ -36,6 +36,7 @@ export interface Paged<T> {
 export type WorkshopStatus = 'DRAFT' | 'PUBLISHED' | 'ONGOING' | 'FINISHED' | 'CANCELLED';
 export interface Workshop {
   id: number;
+  hidden: boolean;
   kind: 'WORKSHOP' | 'EVENT';
   activityType: string;
   fixedType: string | null;
