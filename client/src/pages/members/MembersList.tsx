@@ -1,6 +1,6 @@
 import { LEVEL, useAuth, useCan } from '../../lib/auth';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { ExternalLink, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, Input, Ltr, NiYes, PageHeader, Pagination, Select, Spinner } from '../../components/ui';
@@ -105,6 +105,10 @@ export default function MembersList() {
           <>
             <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/members/new')}>
               <Plus className="size-4" aria-hidden /> הוסף חבר חדש
+            </Button>
+            {/* הדף האישי של החבר, בכרטיסייה חדשה כדי לא לצאת מהמערכת */}
+            <Button onClick={() => window.open('/my-events', '_blank')}>
+              <ExternalLink className="size-4" aria-hidden /> לחצר שלי
             </Button>
           </>
         }
