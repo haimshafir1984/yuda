@@ -218,7 +218,7 @@ describe('נוכחות וזכאות', () => {
     const p = await participant(c.id, (await member()).id);
     const [s] = await addSessions(c.id, [{ date: '2025-03-03', vendorId: v.id }]);
     await attend(s.id, [p.id]).expect(200);
-    expect((await detail(c.id)).costs).toEqual({ sessions: 300, scholarships: 200 });
+    expect((await detail(c.id)).costs).toMatchObject({ sessions: 300, scholarships: 200, cohesion: 0, refreshments: 0, misc: 0, total: 500 });
     const out = (await api().put(`/api/scholarships/participants/${p.id}`).send({ status: 'LEFT' }).expect(200)).body;
     expect(out.participants[0]).toMatchObject({ status: 'LEFT', leftAt: todayDateOnly() });
   });
