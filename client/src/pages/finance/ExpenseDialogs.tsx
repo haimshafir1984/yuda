@@ -53,11 +53,11 @@ export function SubcategoryOptions({ items, categories, only }: { items: Finance
 }
 
 /** הוצאה חדשה או עריכה. בשורת שכר מטפל משנים רק את פרטי התשלום */
-export function ExpenseEditor({ meta, current, onClose }: { meta: FinanceMeta; current: ExpenseLine | null; onClose: () => void }) {
+export function ExpenseEditor({ meta, current, onClose, presetCycleId }: { meta: FinanceMeta; current: ExpenseLine | null; onClose: () => void; presetCycleId?: number }) {
   const s = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v));
   const [f, setF] = useState(() => ({
     subcategoryId: s(current?.subcategoryId), amount: s(current?.amount), month: current?.month ?? todayStr().slice(0, 7), dueDate: current?.dueDate ?? todayStr(),
-    workshopId: s(current?.workshopId), sessionId: s(current?.sessionId), memberId: s(current?.memberId), volunteerAreaId: s(current?.volunteerAreaId),
+    workshopId: s(current?.workshopId), sessionId: s(current?.sessionId), cycleId: s(current?.cycleId ?? presetCycleId), cycleKind: current?.cycleKind ?? '', cycleSessionId: s(current?.cycleSessionId), memberId: s(current?.memberId), volunteerAreaId: s(current?.volunteerAreaId),
     payeeType: current?.payeeType ?? 'VENDOR', vendorId: s(current?.vendorId), payeeName: current?.payeeType === 'STAFF' ? current.payeeName : '',
     ordererName: current?.ordererName ?? '', description: current?.description ?? '', bodyId: s(current?.bodyId), method: current?.method ?? '', payerName: current?.payerName ?? '', notes: current?.notes ?? '',
   }));
@@ -74,7 +74,8 @@ export function ExpenseEditor({ meta, current, onClose }: { meta: FinanceMeta; c
         ? { dueDate: f.dueDate, bodyId: id(f.bodyId), method: f.method, notes: f.notes }
         : {
             ...f, subcategoryId: id(f.subcategoryId) ?? undefined, amount: f.amount, vendorId: f.payeeType === 'VENDOR' ? id(f.vendorId) : null, bodyId: id(f.bodyId),
-            workshopId: category === 'GENERAL' ? null : id(f.workshopId), sessionId: category === 'GENERAL' ? null : id(f.sessionId),
+            workshopId: category === 'GENERAL' || f.cycleId ? null : id(f.workshopId), sessionId: category === 'GENERAL' || f.cycleId ? null : id(f.sessionId),
+            cycleId: category === 'ACTIVITY' || category === 'GENERAL' ? id(f.cycleId) : null, cycleKind: f.cycleId ? f.cycleKind : '', cycleSessionId: f.cycleId && f.cycleKind === 'COHESION' ? id(f.cycleSessionId) : null,
             memberId: id(f.memberId), volunteerAreaId: category === 'ASSISTANCE' ? id(f.volunteerAreaId) : null,
           };
       return current ? api.put(`/finance/expenses/${current.id}`, body) : api.post('/finance/expenses', body);
@@ -105,7 +106,32 @@ export function ExpenseEditor({ meta, current, onClose }: { meta: FinanceMeta; c
           </>
         )}
         <Field label="מועד תשלום" error={errors.dueDate}><Input type="date" value={f.dueDate} onChange={(e) => set('dueDate', e.target.value)} /></Field>
-        {!therapist && category && category !== 'GENERAL' && (
+        {!therapist && (category === 'ACTIVITY' || category === 'GENERAL') && (
+          <>
+            <Field label="מחזור בתכנית מלגות (רשות)" error={errors.cycleId} hint="הוצאה של מחזור משויכת אליו ולא לפעילות">
+              <Select value={f.cycleId} onChange={(e) => setF((p) => ({ ...p, cycleId: e.target.value, cycleKind: '', cycleSessionId: '', workshopId: e.target.value ? '' : p.workshopId }))}>
+                <option value="">לא שייך למחזור</option>
+                {meta.cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+            {f.cycleId && (
+              <Field label="סוג ההוצאה במחזור" required error={errors.cycleKind}>
+                <Select value={f.cycleKind} onChange={(e) => setF((p) => ({ ...p, cycleKind: e.target.value, cycleSessionId: '' }))}>
+                  <option value="">בחרו</option><option value="COHESION">יום גיבוש</option><option value="REFRESHMENTS">כיבוד</option><option value="MISC">שונות (למשל ציוד)</option>
+                </Select>
+              </Field>
+            )}
+            {f.cycleId && f.cycleKind === 'COHESION' && (
+              <Field label="יום הגיבוש" required error={errors.cycleSessionId}>
+                <Select value={f.cycleSessionId} onChange={(e) => set('cycleSessionId', e.target.value)}>
+                  <option value="">בחרו</option>
+                  {(meta.cycles.find((c) => String(c.id) === f.cycleId)?.cohesionDays ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </Select>
+              </Field>
+            )}
+          </>
+        )}
+        {!therapist && category && category !== 'GENERAL' && !f.cycleId && (
           <>
             <Field label={category === 'ACTIVITY' ? 'פעילות (חובה)' : 'פעילות (רשות)'} error={errors.workshopId}>
               <Select value={f.workshopId} onChange={(e) => setF((p) => ({ ...p, workshopId: e.target.value, sessionId: '' }))}>

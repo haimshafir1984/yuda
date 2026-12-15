@@ -10,6 +10,11 @@ export interface Lecturer { id: number; vendorId: number; name: string; pricePer
 export interface Session {
   id: number; kind: 'STUDY' | 'BONDING'; name: string | null; date: string; startTime: string | null; endTime: string | null; topic: string | null;
   vendorId: number | null; lecturerName: string | null; price: number | null; held: boolean | null; paid: boolean; presentIds: number[];
+  expensesTotal: number | null;
+}
+export interface CycleExpense {
+  id: number; amount: number | null; dueDate: string; paidDate: string | null; statusLabel: string; description: string | null; payeeName: string;
+  cycleKind: 'COHESION' | 'REFRESHMENTS' | 'MISC' | null; cycleSessionId: number | null;
 }
 export interface Candidate {
   id: number; memberId: number; fullName: string; phone: string; answers: string | null; status: 'NEW' | 'INTERVIEW' | 'ACCEPTED' | 'REJECTED';
@@ -24,7 +29,8 @@ export type Participation = 'FULL' | 'WINTER' | 'SUMMER';
 export interface Participant { id: number; memberId: number; fullName: string; phone: string; acceptedAt: string; participation: Participation; status: 'ACTIVE' | 'LEFT'; leftAt: string | null; eligibility: Eligibility }
 export interface Task { id: number; name: string; description: string | null; isGroup: boolean; bonusAmount: number | null; definedDate: string | null; submittedIds: number[] }
 export interface CycleDetail extends CycleBasics {
-  lecturers: Lecturer[]; sessions: Session[]; candidates: Candidate[]; participants: Participant[]; tasks: Task[]; costs: { sessions: number; scholarships: number };
+  lecturers: Lecturer[]; sessions: Session[]; candidates: Candidate[]; participants: Participant[]; tasks: Task[]; costs: { sessions: number; scholarships: number; cohesion: number; refreshments: number; misc: number; total: number };
+  expenses: CycleExpense[];
 }
 
 export const cycleStatusLabel: Record<CycleStatus, { text: string; tone: 'blue' | 'green' | 'gray' }> = {

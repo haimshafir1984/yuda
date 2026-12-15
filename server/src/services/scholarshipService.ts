@@ -9,6 +9,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
+import { expensesWhere, seesFinance } from './expenseService';
 import { eligibility, Participation } from './scholarshipCalc';
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').refine((s) => !Number.isNaN(parseDateOnly(s).getTime()) && toDateOnly(parseDateOnly(s)) === s, 'תאריך לא תקין');
@@ -132,8 +133,24 @@ function basics(c: Cycle) {
   };
 }
 
+/** הוצאות שנרשמו באזור הכספים ושויכו למחזור, לפי הסוג שנבחר בהזנה */
+async function cycleExpenses(cycleId: number) {
+  const items = (await expensesWhere({ cycleId })).filter((i) => i.status !== 'CANCELLED');
+  const sum = (list: typeof items) => Math.round(list.reduce((n, i) => n + (i.amount ?? 0), 0) * 100) / 100;
+  const cohesion = items.filter((i) => i.cycleKind === 'COHESION');
+  return {
+    items,
+    cohesion: sum(cohesion),
+    refreshments: sum(items.filter((i) => i.cycleKind === 'REFRESHMENTS')),
+    misc: sum(items.filter((i) => i.cycleKind === 'MISC')),
+    perDay: new Map(cohesion.map((i) => i.cycleSessionId!).map((sid) => [sid, sum(cohesion.filter((i) => i.cycleSessionId === sid))])),
+  };
+}
+
 export async function cycleDetail(cycleId: number) {
   const c = await loadCycle(cycleId);
+  const exp = await cycleExpenses(cycleId);
+  const finance = seesFinance();
   const participants = c.participants.map((p) => ({
     id: p.id, memberId: p.memberId, fullName: fullName(p.member), phone: p.member.phone,
     participation: p.participation, status: p.status, leftAt: p.leftAt, acceptedAt: p.acceptedAt.toISOString(),
@@ -145,6 +162,7 @@ export async function cycleDetail(cycleId: number) {
     sessions: c.sessions.map((s) => ({
       id: s.id, kind: s.kind, name: s.name, date: s.date, startTime: s.startTime, endTime: s.endTime, topic: s.topic,
       vendorId: s.vendorId, lecturerName: s.vendor?.name ?? null, price: s.price, held: s.held, paid: s.paid,
+      expensesTotal: s.kind === 'BONDING' ? exp.perDay.get(s.id) ?? 0 : null,
       presentIds: s.attendance.map((a) => a.participantId),
     })),
     candidates: c.candidates.map((x) => ({
@@ -154,11 +172,15 @@ export async function cycleDetail(cycleId: number) {
     })),
     participants,
     tasks: c.tasks.map((t) => ({ id: t.id, name: t.name, description: t.description, isGroup: t.isGroup, bonusAmount: t.bonusAmount, definedDate: t.definedDate, submittedIds: t.submissions.map((s) => s.participantId) })),
-    // עלויות שנסכמות אוטומטית. ימי גיבוש, כיבוד ושונות יגיעו מאזור הכספים כשהוצאה תוכל להשתייך למחזור
-    costs: {
-      sessions: c.sessions.filter((s) => s.held).reduce((n, s) => n + (s.price ?? 0), 0),
-      scholarships: participants.reduce((n, p) => n + p.eligibility.total, 0),
-    },
+    // מפגשי הלימוד והמלגות נסכמים אוטומטית. ימי גיבוש, כיבוד ושונות מוזנים באזור הכספים ומשויכים למחזור
+    costs: (() => {
+      const sessions = c.sessions.filter((s) => s.held).reduce((n, s) => n + (s.price ?? 0), 0);
+      const scholarships = participants.reduce((n, p) => n + p.eligibility.total, 0);
+      const total = Math.round((sessions + scholarships + exp.cohesion + exp.refreshments + exp.misc) * 100) / 100;
+      return { sessions, scholarships, cohesion: exp.cohesion, refreshments: exp.refreshments, misc: exp.misc, total };
+    })(),
+    // שורות ההוצאה עצמן רק למי שרואה כספים
+    expenses: finance ? exp.items : [],
   };
 }
 

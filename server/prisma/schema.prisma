@@ -1635,6 +1635,9 @@ model Expense {
   description       String?
   workshopId        Int?
   sessionId         Int?
+  cycleId           Int? // שיוך למחזור בתכנית מלגות (במקום פעילות)
+  cycleSessionId    Int? // יום גיבוש במחזור
+  cycleKind         String? // COHESION | REFRESHMENTS | MISC
   memberId          Int?
   treatmentId       Int?
   therapistReportId Int?      @unique
@@ -1662,6 +1665,7 @@ model Expense {
   @@index([dueDate])
   @@index([vendorId])
   @@index([workshopId])
+  @@index([cycleId])
 }
 
 model RecurringExpense {

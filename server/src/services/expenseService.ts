@@ -67,6 +67,10 @@ export const expenseSchema = z.object({
   dueDate: dateStr,
   workshopId: optId,
   sessionId: optId,
+  /** שיוך למחזור בתכנית מלגות, במקום פעילות */
+  cycleId: optId,
+  cycleSessionId: optId,
+  cycleKind: z.preprocess(emptyToNull, z.enum(['COHESION', 'REFRESHMENTS', 'MISC']).nullable().optional()),
   memberId: optId,
   volunteerAreaId: optId,
   payeeType: z.enum(['VENDOR', 'MEMBER', 'STAFF'], { errorMap: () => ({ message: 'יש לבחור מקבל תשלום' }) }),
@@ -100,13 +104,15 @@ type Row = Prisma.ExpenseGetPayload<{ include: { files: true } }>;
 /** משלים שמות לשורות: תתי קטגוריות, גופים, פעילויות, חברים וקבצי ההזמנה */
 export async function expenseDtos(rows: Row[]) {
   const ids = (pick: (r: Row) => number | null) => [...new Set(rows.map(pick).filter((x): x is number => x !== null))];
-  const [subs, bodies, workshops, members, orderFiles] = await Promise.all([
+  const [subs, bodies, workshops, members, orderFiles, cycles] = await Promise.all([
     prisma.expenseSubcategory.findMany(),
     prisma.financialBody.findMany(),
     prisma.workshop.findMany({ where: { id: { in: ids((r) => r.workshopId) } }, select: { id: true, name: true } }),
     prisma.member.findMany({ where: { id: { in: ids((r) => r.memberId) } }, select: { id: true, firstName: true, lastName: true } }),
     prisma.fileAsset.findMany({ where: { orderId: { in: ids((r) => r.orderId) } }, orderBy: { id: 'asc' } }),
+    prisma.scholarshipCycle.findMany({ where: { id: { in: ids((r) => r.cycleId) } }, select: { id: true, name: true } }),
   ]);
+  const cycle = new Map(cycles.map((c) => [c.id, c.name]));
   const by = <T extends { id: number }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
   const sub = by(subs);
   const body = by(bodies);
@@ -128,6 +134,7 @@ export async function expenseDtos(rows: Row[]) {
       volunteerAreaId: r.volunteerAreaId, volunteerAreaName: r.volunteerAreaId ? sub.get(r.volunteerAreaId)?.name ?? null : null,
       description: r.description,
       workshopId: r.workshopId, workshopName: r.workshopId ? workshop.get(r.workshopId)?.name ?? null : null, sessionId: r.sessionId,
+      cycleId: r.cycleId, cycleName: r.cycleId ? cycle.get(r.cycleId) ?? null : null, cycleSessionId: r.cycleSessionId, cycleKind: r.cycleKind,
       memberId: hidden ? null : r.memberId, memberName: hidden || !m ? null : `${m.firstName} ${m.lastName}`,
       treatmentId: hidden ? null : r.treatmentId,
       fromTherapistReport: r.therapistReportId !== null, fromRecurring: r.recurringId !== null, fromOrderId: r.orderId, needsReview: r.needsReview,
@@ -162,7 +169,7 @@ export async function listExpenses(f: ExpenseQuery) {
   items = items.filter((i) => (f.status ? i.status === f.status : i.status !== 'CANCELLED'));
   if (f.category) items = items.filter((i) => i.category === f.category);
   const q = f.q?.trim();
-  if (q) items = items.filter((i) => [i.payeeName, i.description, i.workshopName, i.memberName, i.subcategoryName].some((x) => x?.includes(q)));
+  if (q) items = items.filter((i) => [i.payeeName, i.description, i.workshopName, i.cycleName, i.memberName, i.subcategoryName].some((x) => x?.includes(q)));
   if (f.sort === 'month') items.sort((a, b) => b.month.localeCompare(a.month) || b.dueDate.localeCompare(a.dueDate));
   return { items, total: totalOf(items) };
 }
@@ -197,7 +204,18 @@ async function resolve(input: ExpenseInput, current?: Expense) {
   if (!sub || (!sub.active && sub.id !== current?.subcategoryId)) throw fieldError('subcategoryId', 'תת הקטגוריה לא קיימת או לא פעילה');
   if (sub.category === 'TREATMENT') throw fieldError('subcategoryId', 'הוצאות שפ"ח נוצרות אוטומטית מאישור דוח המטפל');
   // "השיוך צריך להיות ספציפי": הוצאה פר פעילות חייבת פעילות
-  if (sub.category === 'ACTIVITY' && !input.workshopId) throw fieldError('workshopId', 'הוצאה פר פעילות חייבת שיוך לפעילות');
+  if (input.cycleId) {
+    // הוצאה של מחזור: משויכת למחזור ולא לפעילות
+    if (input.workshopId) throw fieldError('workshopId', 'הוצאה משויכת או לפעילות או למחזור, לא לשניהם');
+    if (sub.category !== 'ACTIVITY' && sub.category !== 'GENERAL') throw fieldError('subcategoryId', 'תת הקטגוריה לא מתאימה להוצאה של מחזור');
+    if (!(await prisma.scholarshipCycle.findUnique({ where: { id: input.cycleId } }))) throw fieldError('cycleId', 'המחזור לא נמצא');
+    if (!input.cycleKind) throw fieldError('cycleKind', 'יש לבחור סוג הוצאה: יום גיבוש, כיבוד או שונות');
+    if (input.cycleKind === 'COHESION') {
+      const day = input.cycleSessionId ? await prisma.scholarshipSession.findUnique({ where: { id: input.cycleSessionId } }) : null;
+      if (!day || day.cycleId !== input.cycleId || day.kind !== 'BONDING') throw fieldError('cycleSessionId', 'יש לבחור יום גיבוש של המחזור');
+    }
+  } else if (input.cycleSessionId || input.cycleKind) throw fieldError('cycleId', 'יש לבחור מחזור');
+  if (sub.category === 'ACTIVITY' && !input.workshopId && !input.cycleId) throw fieldError('workshopId', 'הוצאה פר פעילות חייבת שיוך לפעילות');
   if (sub.category === 'GENERAL' && input.workshopId) throw fieldError('workshopId', 'להוצאה כללית אין שיוך לפעילות');
   if (sub.category === 'ASSISTANCE' && !input.memberId) throw fieldError('memberId', 'הוצאת סיוע חייבת שיוך לחבר');
   if (input.workshopId && !(await prisma.workshop.findUnique({ where: { id: input.workshopId } }))) throw fieldError('workshopId', 'הפעילות לא נמצאה');
@@ -225,7 +243,8 @@ async function resolve(input: ExpenseInput, current?: Expense) {
 
 const dataOf = (input: ExpenseInput, who: { payeeName: string; vendorId: number | null }, bodyId: number | null) => ({
   subcategoryId: input.subcategoryId, amount: input.amount == null ? null : money(input.amount), month: input.month, dueDate: input.dueDate,
-  workshopId: input.workshopId ?? null, sessionId: input.sessionId ?? null, memberId: input.memberId ?? null, volunteerAreaId: input.volunteerAreaId ?? null,
+  workshopId: input.workshopId ?? null, sessionId: input.sessionId ?? null, memberId: input.memberId ?? null,
+  cycleId: input.cycleId ?? null, cycleSessionId: input.cycleId && input.cycleKind === 'COHESION' ? input.cycleSessionId ?? null : null, cycleKind: input.cycleId ? input.cycleKind ?? null : null, volunteerAreaId: input.volunteerAreaId ?? null,
   payeeType: input.payeeType, vendorId: who.vendorId, payeeName: who.payeeName, ordererName: input.ordererName ?? null, description: input.description ?? null,
   bodyId: input.method && NO_BODY.includes(input.method) ? null : bodyId, method: input.method ?? null, payerName: input.payerName ?? null, notes: input.notes ?? null,
 });

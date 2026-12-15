@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
@@ -14,12 +14,65 @@ import {
   candidateStatusLabel, cycleStatusLabel, fmtMonth, monthStateLabel, participationLabel, participationShort, sessionKindLabel, weekdayLabel,
 } from './types';
 import { LecturersEditor } from './util';
+import { ExpenseEditor } from '../finance/ExpenseDialogs';
+import { FinanceMeta } from '../finance/financeShared';
 
 type Props = { c: CycleDetail; canEdit: boolean };
 
 const Info = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{children}</dd></div>
 );
+
+/* ---------- הוצאות ---------- */
+
+const kindLabel: Record<string, string> = { COHESION: 'יום גיבוש', REFRESHMENTS: 'כיבוד', MISC: 'שונות' };
+
+function CostsTab({ c }: { c: CycleDetail }) {
+  const qc = useQueryClient();
+  const canFinance = useCan('finance');
+  const [adding, setAdding] = useState(false);
+  const meta = useQuery({ queryKey: ['finance-meta'], queryFn: () => api.get<FinanceMeta>('/finance/meta'), enabled: canFinance });
+  const days = c.sessions.filter((s) => s.kind === 'BONDING');
+  const cols: Column<CycleDetail['expenses'][number]>[] = [
+    { key: 'k', header: 'סוג', cell: (e) => kindLabel[e.cycleKind ?? ''] ?? '' },
+    { key: 'd', header: 'יום גיבוש', cell: (e) => { const d = days.find((x) => x.id === e.cycleSessionId); return d ? d.name ?? fmtDate(d.date) : '—'; } },
+    { key: 'p', header: 'למי', cell: (e) => e.payeeName },
+    { key: 'x', header: 'פירוט', cell: (e) => e.description ?? '—' },
+    { key: 'a', header: 'סכום', cell: (e) => (e.amount === null ? 'טרם נקבע' : fmtMoney(e.amount)) },
+    { key: 's', header: 'מצב', cell: (e) => e.statusLabel },
+  ];
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <Info label="מפגשי לימוד">{fmtMoney(c.costs.sessions)}</Info>
+          <Info label="מלגות">{fmtMoney(c.costs.scholarships)}</Info>
+          <Info label="ימי גיבוש">{fmtMoney(c.costs.cohesion)}</Info>
+          <Info label="כיבוד">{fmtMoney(c.costs.refreshments)}</Info>
+          <Info label="שונות">{fmtMoney(c.costs.misc)}</Info>
+          <Info label="סה״כ עד עכשיו"><strong>{fmtMoney(c.costs.total)}</strong></Info>
+        </dl>
+        <p className="mt-3 text-sm text-slate-500">מפגשי הלימוד והמלגות מחושבים לבד. ימי גיבוש, כיבוד ושונות מוזנים באזור הכספים ומשויכים למחזור.</p>
+      </Card>
+      {days.length > 0 && (
+        <Card className="p-4">
+          <h3 className="mb-2 text-sm font-semibold text-slate-900">ימי גיבוש</h3>
+          <ul className="space-y-1 text-sm">{days.map((d) => <li key={d.id}>{d.name ?? 'יום גיבוש'}, {fmtDate(d.date)}: {fmtMoney(d.expensesTotal ?? 0)}</li>)}</ul>
+        </Card>
+      )}
+      {canFinance && (
+        <Card className="p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-900">הוצאות שנרשמו למחזור</h3>
+            <Button variant="primary" disabled={!meta.data} onClick={() => setAdding(true)}>הוספת הוצאה למחזור</Button>
+          </div>
+          <DataTable caption="הוצאות המחזור" columns={cols} rows={c.expenses} rowKey={(e) => e.id} empty={<EmptyState title="עוד לא נרשמו הוצאות" text="ימי גיבוש, כיבוד וציוד נרשמים כאן באמצעות הוספת הוצאה." />} />
+        </Card>
+      )}
+      {adding && meta.data && <ExpenseEditor meta={meta.data} current={null} presetCycleId={c.id} onClose={() => { setAdding(false); qc.invalidateQueries({ queryKey: ['cycle', c.id] }); qc.invalidateQueries(); }} />}
+    </div>
+  );
+}
 
 /* ---------- פרטים בסיסיים ---------- */
 
@@ -439,16 +492,7 @@ export default function CyclePage() {
         <TabsContent value="participants"><ParticipantsTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="tasks"><TasksTab c={c} canEdit={canEdit} /></TabsContent>
-        <TabsContent value="costs">
-          <Card className="p-4">
-            <dl className="grid gap-4 sm:grid-cols-3">
-              <Info label="עלות מפגשי לימוד">{fmtMoney(c.costs.sessions)}</Info>
-              <Info label="עלות מלגות">{fmtMoney(c.costs.scholarships)}</Info>
-              <Info label="סה״כ">{fmtMoney(c.costs.sessions + c.costs.scholarships)}</Info>
-            </dl>
-            <p className="mt-3 text-sm text-slate-500">הוצאות ימי גיבוש, כיבוד ושונות יתווספו כשאפשר יהיה לשייך הוצאה למחזור באזור הכספים.</p>
-          </Card>
-        </TabsContent>
+        <TabsContent value="costs"><CostsTab c={c} /></TabsContent>
         <TabsContent value="feedback"><InlineAlert>משוב אמצע ומשוב סוף עוד לא נבנו. באפיון לא הוחלט אם הם נשלחים ידנית או אוטומטית, ומה קורה למי שלא ממלא.</InlineAlert></TabsContent>
       </Tabs>
     </>

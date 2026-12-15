@@ -305,3 +305,46 @@ describe('כספים: הרשאות', () => {
     await as('FINANCE_MANAGER', 'post', `/api/finance/expenses/${line.id}/unpay`).expect(409);
   });
 });
+
+describe('הוצאות של מחזור בתכנית מלגות', () => {
+  const mkCycle = async () => {
+    const c = await prisma.scholarshipCycle.create({ data: { name: 'נופל וקם', year: 2027 } });
+    const day = await prisma.scholarshipSession.create({ data: { cycleId: c.id, kind: 'BONDING', name: 'יום גיבוש אביב', date: addDays(todayDateOnly(), 5) } });
+    const study = await prisma.scholarshipSession.create({ data: { cycleId: c.id, kind: 'STUDY', date: addDays(todayDateOnly(), 6) } });
+    return { c, day, study };
+  };
+  const post = async (over: Record<string, unknown>, code: number) => as('FINANCE_MANAGER', 'post', '/api/finance/expenses', await expense({ subcategoryId: await sub('ACTIVITY'), ...over })).expect(code);
+
+  it('הוצאה משויכת למחזור בלי פעילות, ונסכמת לפי יום גיבוש, כיבוד ושונות', async () => {
+    const { c, day } = await mkCycle();
+    await post({ cycleId: c.id, cycleKind: 'COHESION', cycleSessionId: day.id, amount: 700 }, 201);
+    await post({ cycleId: c.id, cycleKind: 'REFRESHMENTS', amount: 120 }, 201);
+    await post({ cycleId: c.id, cycleKind: 'MISC', amount: 80.5 }, 201);
+    const d = (await as('FINANCE_MANAGER', 'get', `/api/scholarships/cycles/${c.id}`).expect(200)).body;
+    expect(d.costs).toMatchObject({ cohesion: 700, refreshments: 120, misc: 80.5, total: 900.5 });
+    expect(d.sessions.find((s: { id: number }) => s.id === day.id).expensesTotal).toBe(700);
+    expect(d.expenses).toHaveLength(3);
+  });
+
+  it('דורש סוג, יום גיבוש של אותו מחזור, ולא מאפשר גם פעילות', async () => {
+    const { c, day, study } = await mkCycle();
+    const other = await prisma.scholarshipCycle.create({ data: { name: 'אחר', year: 2028 } });
+    const w = await mkWorkshop([3]);
+    await post({ cycleId: c.id }, 400);
+    await post({ cycleId: c.id, cycleKind: 'COHESION' }, 400);
+    await post({ cycleId: c.id, cycleKind: 'COHESION', cycleSessionId: study.id }, 400);
+    await post({ cycleId: other.id, cycleKind: 'COHESION', cycleSessionId: day.id }, 400);
+    await post({ cycleId: c.id, cycleKind: 'MISC', workshopId: w.id }, 400);
+    await post({ cycleKind: 'MISC' }, 400);
+  });
+
+  it('הוצאה מבוטלת לא נספרת, ומי שלא רואה כספים לא מקבל את השורות', async () => {
+    const { c } = await mkCycle();
+    const created = (await post({ cycleId: c.id, cycleKind: 'MISC', amount: 300 }, 201)).body;
+    await as('FINANCE_MANAGER', 'post', `/api/finance/expenses/${created.id}/cancel`, { reason: 'טעות' }).expect(200);
+    const d = (await as('FINANCE_MANAGER', 'get', `/api/scholarships/cycles/${c.id}`).expect(200)).body;
+    expect(d.costs.misc).toBe(0);
+    const w = (await as('WORKSHOP_MANAGER', 'get', `/api/scholarships/cycles/${c.id}`).expect(200)).body;
+    expect(w.expenses).toEqual([]);
+  });
+});

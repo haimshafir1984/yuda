@@ -10,6 +10,7 @@ export interface ExpenseLine {
   status: string; statusLabel: string; category: string; categoryLabel: string; subcategoryId: number; subcategoryName: string;
   volunteerAreaId: number | null; volunteerAreaName: string | null; description: string | null;
   workshopId: number | null; workshopName: string | null; sessionId: number | null;
+  cycleId: number | null; cycleName: string | null; cycleSessionId: number | null; cycleKind: string | null;
   memberId: number | null; memberName: string | null; treatmentId: number | null;
   fromTherapistReport: boolean; fromRecurring: boolean; fromOrderId: number | null; needsReview: boolean;
   payeeType: 'VENDOR' | 'MEMBER' | 'STAFF'; vendorId: number | null; payeeName: string; ordererName: string | null;
@@ -24,6 +25,7 @@ export interface FinanceMeta {
   vendors: { id: number; name: string; kind: string }[];
   workshops: { id: number; name: string; sessions: { id: number; date: string }[] }[];
   members: { id: number; name: string }[];
+  cycles: { id: number; name: string; cohesionDays: { id: number; name: string }[] }[];
 }
 
 export interface Order {

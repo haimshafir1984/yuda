@@ -31,12 +31,13 @@ export const recurringSchema = z.object({
 });
 
 export async function financeMeta() {
-  const [bodies, subcategories, vendors, workshops, members] = await Promise.all([
+  const [bodies, subcategories, vendors, workshops, members, cycles] = await Promise.all([
     prisma.financialBody.findMany({ orderBy: { id: 'asc' } }),
     prisma.expenseSubcategory.findMany({ orderBy: { id: 'asc' } }),
     prisma.vendor.findMany({ select: { id: true, name: true, kind: true }, orderBy: { name: 'asc' } }),
     prisma.workshop.findMany({ select: { id: true, name: true, sessions: { select: { id: true, date: true }, orderBy: { date: 'asc' } } }, orderBy: { id: 'desc' } }),
     prisma.member.findMany({ select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] }),
+    prisma.scholarshipCycle.findMany({ select: { id: true, name: true, year: true, sessions: { where: { kind: 'BONDING' }, select: { id: true, name: true, date: true }, orderBy: { date: 'asc' } } }, orderBy: { id: 'desc' } }),
   ]);
   return {
     categories: CATEGORIES,
@@ -46,6 +47,7 @@ export async function financeMeta() {
     vendors,
     workshops: workshops.map((w) => ({ id: w.id, name: w.name, sessions: w.sessions.map((s) => ({ id: s.id, date: s.date.toISOString().slice(0, 10) })) })),
     members: members.map((m) => ({ id: m.id, name: `${m.firstName} ${m.lastName}` })),
+    cycles: cycles.map((c) => ({ id: c.id, name: `${c.name} ${c.year}`, cohesionDays: c.sessions.map((s) => ({ id: s.id, name: s.name ?? s.date })) })),
   };
 }
 
