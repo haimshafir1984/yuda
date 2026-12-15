@@ -15,19 +15,22 @@ export function LecturersEditor({ cycleId, lecturers, disabled }: { cycleId: num
   const [adding, setAdding] = useState(false);
   const [vendorId, setVendorId] = useState('');
   const [price, setPrice] = useState('');
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
   const add = useAction(() => api.post<CycleDetail>(`/scholarships/cycles/${cycleId}/lecturers`, { vendorId: Number(vendorId), pricePerSession: Number(price) }), { success: 'המרצה נוסף', onSuccess: () => { setVendorId(''); setPrice(''); setAdding(false); } });
-  const update = useAction((v: { id: number; price: number }) => api.put(`/scholarships/lecturers/${v.id}`, { pricePerSession: v.price }), { success: 'התעריף עודכן למפגשים הבאים' });
+  const update = useAction((v: { id: number; price: number }) => api.put(`/scholarships/lecturers/${v.id}`, { pricePerSession: v.price }), { success: 'התעריף עודכן למפגשים הבאים', onSuccess: () => setUpdatingId(null) });
   const available = (options.data ?? []).filter((o) => !lecturers.some((l) => l.vendorId === o.id));
   return (
     <div className="space-y-5">
       {lecturers.map((l) => (
         <div key={l.id} className="space-y-2 border-b border-slate-100 pb-4 text-sm">
           <div className="font-semibold text-slate-900">{l.name}</div>
-          <div>תעריף נוכחי: {fmtMoney(l.pricePerSession)} למפגש</div>
-          {!disabled && (
+          <div className="flex flex-wrap items-center gap-2">תעריף נוכחי: {fmtMoney(l.pricePerSession)} למפגש
+            {!disabled && updatingId !== l.id && <Button size="sm" onClick={() => setUpdatingId(l.id)}>עדכון תעריף</Button>}</div>
+          {!disabled && updatingId === l.id && (
             <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); const v = Number(new FormData(e.currentTarget).get('price')); if (v >= 0) update.mutate({ id: l.id, price: v }); }}>
               <Input name="price" type="number" min={0} aria-label={`תעריף חדש ל${l.name}`} placeholder="תעריף חדש" className="w-32" required />
-              <Button size="sm" type="submit">עדכון תעריף</Button>
+              <Button size="sm" variant="primary" type="submit">שמירה</Button>
+              <Button size="sm" type="button" onClick={() => setUpdatingId(null)}>ביטול</Button>
             </form>
           )}
         </div>

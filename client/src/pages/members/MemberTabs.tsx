@@ -449,37 +449,32 @@ export function SocialServicesTab({ member }: { member: Member }) {
   );
 }
 
-/** מלגות סיוע מאזור ההוצאות, בתוך הקוביה "מלגות שקיבל". מוצג רק למי שרואה כספים */
-function ReceivedSection({ memberId }: { memberId: number }) {
-  const can = useCan('finance', 1);
-  const q = useQuery({ queryKey: ['member-received', memberId], queryFn: () => api.get<{ id: number; month: string; kind: string; amount: number | null; paidDate: string | null; dueDate: string }[]>(`/finance/members/${memberId}/received`), enabled: can });
-  if (!can) return null;
-  return (
-    <div>
-      <h3 className="border-b border-slate-200 p-3 text-sm font-semibold text-slate-900">מלגות סיוע</h3>
-      {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
-        <DataTable caption="כספים שקיבל" rows={q.data ?? []} rowKey={(r) => r.id} empty={<EmptyState title="אין מלגות סיוע" />} columns={[
-          { key: 'm', header: 'חודש', cell: (r) => r.month },
-          { key: 'k', header: 'סוג', cell: (r) => r.kind },
-          { key: 'a', header: 'סכום', cell: (r) => (r.amount === null ? '—' : fmtMoney(r.amount)) },
-          { key: 'p', header: 'מצב', cell: (r) => (r.paidDate ? `שולם ${fmtDate(r.paidDate)}` : `מתוכנן ל-${fmtDate(r.dueDate)}`) },
-        ]} />
-      )}
-    </div>
-  );
-}
+interface ReceivedRow { key: string; kind: string; period: string; amount: number | null; state: string }
 
-/** קוביה אחת "מלגות שקיבל": מלגות סיוע ותכנית המלגות לסטודנטים (לימודים תמורת התנדבות) */
+/** קוביה אחת "מלגות שקיבל", בלי חלוקה פנימית: מלגות סיוע (למי שרואה כספים) ותכנית המלגות לסטודנטים, בטבלה אחת */
 function ScholarshipsReceived({ memberId }: { memberId: number }) {
   const canFinance = useCan('finance', 1);
   const canWorkshops = useCan('workshops', 1);
+  const aid = useQuery({ queryKey: ['member-received', memberId], queryFn: () => api.get<{ id: number; month: string; kind: string; amount: number | null; paidDate: string | null; dueDate: string }[]>(`/finance/members/${memberId}/received`), enabled: canFinance });
+  const program = useQuery({ queryKey: ['member-scholarships', memberId], queryFn: () => api.get<MemberScholarship[]>(`/members/${memberId}/scholarships`), enabled: canWorkshops });
   if (!canFinance && !canWorkshops) return null;
+  const rows: ReceivedRow[] = [
+    ...(aid.data ?? []).map((r) => ({ key: `a${r.id}`, kind: r.kind, period: r.month, amount: r.amount, state: r.paidDate ? `שולם ${fmtDate(r.paidDate)}` : `מתוכנן ל-${fmtDate(r.dueDate)}` })),
+    ...(program.data ?? []).map((r) => ({ key: `p${r.cycleId}`, kind: 'תכנית מלגות לסטודנטים', period: `${r.cycleName} ${r.year}`, amount: r.total, state: r.status === 'ACTIVE' ? 'משתתף' : 'יצא מהמחזור' })),
+  ];
+  const loading = aid.isLoading || program.isLoading;
+  const error = aid.error ?? program.error;
   return (
     <Card>
       <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">מלגות שקיבל</h2>
-      <p className="border-b border-slate-100 px-3 py-2 text-xs text-slate-500">כל סוגי המלגות: השתתפות, סיוע ולימודים תמורת התנדבות. צא ולמד ואלו לאלו יוצגו כשייבנו.</p>
-      <ReceivedSection memberId={memberId} />
-      <ScholarshipSection memberId={memberId} />
+      {loading ? <Spinner /> : error ? <ErrorBlock error={error} onRetry={() => { aid.refetch(); program.refetch(); }} /> : (
+        <DataTable caption="מלגות שקיבל" rows={rows} rowKey={(r) => r.key} empty={<EmptyState title="לא קיבל מלגות" />} columns={[
+          { key: 'k', header: 'סוג', cell: (r) => r.kind },
+          { key: 'm', header: 'חודש / מחזור', cell: (r) => r.period },
+          { key: 'a', header: 'סכום', cell: (r) => (r.amount === null ? '—' : fmtMoney(r.amount)) },
+          { key: 's', header: 'מצב', cell: (r) => r.state },
+        ]} />
+      )}
     </Card>
   );
 }

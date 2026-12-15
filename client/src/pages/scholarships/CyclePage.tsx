@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
@@ -307,9 +307,16 @@ function ParticipantsTab({ c, canEdit }: Props) {
 /** מפגש עתידי שעוד לא סומן: מוצג באפור, בלי כפתור נוכחות */
 const notYet = (s: Session) => s.held === null && s.date > todayStr();
 
-function SessionsTab({ c, canEdit }: Props) {
+function SessionsTab({ c, canEdit, focusId, onFocused }: Props & { focusId?: number | null; onFocused?: () => void }) {
   const [marking, setMarking] = useState<Session | null>(null);
   const [editing, setEditing] = useState<Session | null>(null);
+  // מעבר מלשונית המרצים אל כרטיס מפגש מסוים
+  useEffect(() => {
+    if (focusId == null) return;
+    const s = c.sessions.find((x) => x.id === focusId);
+    if (s) (canEdit ? setEditing : setMarking)(s);
+    onFocused?.();
+  }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [planning, setPlanning] = useState(false);
   const remove = useAction((id: number) => api.del(`/scholarships/sessions/${id}`), { success: 'המפגש נמחק' });
   const columns: Column<Session>[] = [
@@ -439,6 +446,7 @@ export default function CyclePage() {
   const { id } = useParams();
   const canEdit = useCan('workshops');
   const [tab, setTab] = useState('details');
+  const [focusId, setFocusId] = useState<number | null>(null);
   const q = useQuery({ queryKey: ['scholarship-cycle', Number(id)], queryFn: () => api.get<CycleDetail>(`/scholarships/cycles/${id}`) });
   const setStatus = useAction((status: CycleStatus) => api.put(`/scholarships/cycles/${id}`, { status }), { success: 'הסטטוס עודכן' });
   if (q.isLoading) return <Spinner />;
@@ -481,8 +489,12 @@ export default function CyclePage() {
               const taught = c.sessions.filter((s) => s.vendorId === l.vendorId);
               return (
                 <div key={l.id} className="text-sm">
-                  <h3 className="font-semibold"><Link className="text-teal-700 hover:underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link>: {taught.length} מפגשים</h3>
-                  <ul>{taught.map((s) => <li key={s.id}>{fmtDate(s.date)} · {s.held === null ? 'טרם התקיים' : s.held ? 'התקיים' : 'לא התקיים'} · {fmtMoney(s.price)} · {s.paid ? 'שולם' : 'לא שולם'}</li>)}</ul>
+                  <h3 className="mb-2 font-semibold"><Link className="text-teal-700 hover:underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link>: {taught.length} מפגשים</h3>
+                  <ul className="space-y-2">{taught.map((s) => <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-slate-50 px-3 py-2">
+                    <span>{fmtDate(s.date)}</span><Badge tone={s.kind === 'BONDING' ? 'blue' : 'gray'}>{sessionKindLabel[s.kind]}</Badge>
+                    <span>{s.held === null ? 'טרם התקיים' : s.held ? 'התקיים' : 'לא התקיים'}</span><span>{fmtMoney(s.price)}</span><span>{s.paid ? 'שולם' : 'לא שולם'}</span>
+                    <button type="button" className="text-teal-700 hover:underline" onClick={() => { setTab('sessions'); setFocusId(s.id); }}>כרטיס המפגש</button>
+                  </li>)}</ul>
                 </div>
               );
             })}
@@ -490,7 +502,7 @@ export default function CyclePage() {
         </TabsContent>
         <TabsContent value="candidates"><CandidatesTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="participants"><ParticipantsTab c={c} canEdit={canEdit} /></TabsContent>
-        <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} focusId={focusId} onFocused={() => setFocusId(null)} /></TabsContent>
         <TabsContent value="tasks"><TasksTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="costs"><CostsTab c={c} /></TabsContent>
         <TabsContent value="feedback"><InlineAlert>משוב אמצע ומשוב סוף עוד לא נבנו. באפיון לא הוחלט אם הם נשלחים ידנית או אוטומטית, ומה קורה למי שלא ממלא.</InlineAlert></TabsContent>
