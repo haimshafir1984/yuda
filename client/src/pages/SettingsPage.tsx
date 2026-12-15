@@ -36,7 +36,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="הגדרות" breadcrumbs={[{ label: 'הגדרות' }]} />
       <div className="space-y-5">
-        {real && me?.authMode !== 'test' && manage && <UsersAdmin />}
+        {manage && <UsersAdmin demo={!real || me?.authMode === 'test'} />}
         {real && manage && <AccessLogPanel />}
         <Card>
           <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תפקידים והרשאות</h2>
@@ -48,10 +48,12 @@ export default function SettingsPage() {
         </Card>
         {!real && (
           <>
-            <Card>
-              <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">משתמשי הדגמה</h2>
-              {users.isLoading ? <Spinner /> : users.error ? <ErrorBlock error={users.error} /> : <DataTable caption="משתמשי הדגמה" columns={userCols} rows={users.data!} rowKey={(u) => u.id} />}
-            </Card>
+            {!manage && (
+              <Card>
+                <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">משתמשי הדגמה</h2>
+                {users.isLoading ? <Spinner /> : users.error ? <ErrorBlock error={users.error} /> : <DataTable caption="משתמשי הדגמה" columns={userCols} rows={users.data!} rowKey={(u) => u.id} />}
+              </Card>
+            )}
             <InlineAlert tone="amber">הכניסה להדגמה היא בלי סיסמה. הרשאות נאכפות בשרת, אך אין עדיין סיסמאות, אימות או הצפנה. לפני נתונים אמיתיים יש להוסיף אותם.</InlineAlert>
           </>
         )}

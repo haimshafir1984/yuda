@@ -1,5 +1,5 @@
 /** ניהול משתמשים ויומן גישה (בהגדרות, במצב אמיתי, למנהל) */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useAction } from '../../components/toast';
@@ -23,15 +23,17 @@ function LinkDialog({ link, name, onClose }: { link: string; name: string; onClo
   );
 }
 
-export function UsersAdmin() {
+/** demo: הדגמה ובדיקות. בלי מייל, קישור הפעלה וסיסמה: רק שם ותפקידים */
+export function UsersAdmin({ demo = false }: { demo?: boolean }) {
   const { me } = useAuth();
+  const qc = useQueryClient();
   const users = useQuery({ queryKey: ['accounts'], queryFn: () => api.get<Account[]>('/users') });
   const roles = useQuery({ queryKey: ['auth', 'roles'], queryFn: () => api.get<Roles>('/auth/roles') });
   const [creating, setCreating] = useState(false);
   const [link, setLink] = useState<{ link: string; name: string } | null>(null);
   const [confirm, setConfirm] = useState<{ user: Account; what: 'reset' | 'disable' } | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
-  const update = useAction((v: { id: number; role?: string; extraRoles?: string[]; active?: boolean }) => api.patch(`/users/${v.id}`, { role: v.role, extraRoles: v.extraRoles, active: v.active }), { success: 'המשתמש עודכן', onSuccess: () => { setConfirm(null); setEditing(null); } });
+  const update = useAction((v: { id: number; role?: string; extraRoles?: string[]; active?: boolean }) => api.patch(`/users/${v.id}${demo ? '/quick' : ''}`, { role: v.role, extraRoles: v.extraRoles, active: v.active }), { success: 'המשתמש עודכן', onSuccess: () => { setConfirm(null); setEditing(null); qc.invalidateQueries({ queryKey: ['accounts'] }); } });
   const reissue = useAction((u: Account) => api.post<{ activationLink: string }>(`/users/${u.id}/invite`).then((r) => ({ link: r.activationLink, name: u.name })), { onSuccess: (r) => { setConfirm(null); setLink(r); } });
 
   const cols: Column<Account>[] = [
@@ -42,11 +44,11 @@ export function UsersAdmin() {
         {u.id !== me?.user?.id && <Button size="sm" onClick={() => setEditing(u)} aria-label={`שינוי התפקידים של ${u.name}`}>שינוי</Button>}
       </span>
     ) },
-    { key: 's', header: 'מצב', cell: (u) => <span className="flex gap-1"><Badge tone={STATUS[u.status][1]}>{STATUS[u.status][0]}</Badge>{u.locked && <Badge tone="red">נעול זמנית</Badge>}</span> },
+    { key: 's', header: 'מצב', cell: (u) => <span className="flex gap-1"><Badge tone={demo ? (u.active ? 'green' : 'gray') : STATUS[u.status][1]}>{demo ? (u.active ? 'פעיל' : 'מושבת') : STATUS[u.status][0]}</Badge>{u.locked && <Badge tone="red">נעול זמנית</Badge>}</span> },
     { key: 'l', header: 'כניסה אחרונה', cell: (u) => (u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '—') },
     { key: 'a', header: 'פעולות', cell: (u) => (u.id === me?.user?.id ? <span className="text-xs text-slate-500">המשתמש שלך</span> : (
       <span className="flex gap-2">
-        <Button size="sm" disabled={!u.active} onClick={() => setConfirm({ user: u, what: 'reset' })}>קישור הפעלה חדש</Button>
+        {!demo && <Button size="sm" disabled={!u.active} onClick={() => setConfirm({ user: u, what: 'reset' })}>קישור הפעלה חדש</Button>}
         {u.active ? <Button size="sm" variant="danger" onClick={() => setConfirm({ user: u, what: 'disable' })}>השבתה</Button> : <Button size="sm" onClick={() => update.mutate({ id: u.id, active: true })}>הפעלה מחדש</Button>}
       </span>
     )) },
@@ -59,7 +61,7 @@ export function UsersAdmin() {
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden /> משתמש חדש</Button>
       </div>
       {users.isLoading ? <Spinner /> : users.error ? <ErrorBlock error={users.error} onRetry={() => users.refetch()} /> : <DataTable caption="משתמשים" columns={cols} rows={users.data!} rowKey={(u) => u.id} />}
-      {creating && <CreateDialog roles={roles.data?.roles ?? []} onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); setLink(r); }} />}
+      {creating && <CreateDialog demo={demo} roles={roles.data?.roles ?? []} onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); qc.invalidateQueries({ queryKey: ['accounts'] }); if (r) setLink(r); }} />}
       {editing && <RolesDialog user={editing} roles={roles.data?.roles ?? []} saving={update.isPending} onClose={() => setEditing(null)} onSave={(v) => update.mutate({ id: editing.id, ...v })} />}
       {link && <LinkDialog {...link} onClose={() => setLink(null)} />}
       <ConfirmDialog
@@ -111,20 +113,20 @@ function RolesDialog({ user, roles, saving, onClose, onSave }: { user: Account; 
   );
 }
 
-function CreateDialog({ roles, onClose, onCreated }: { roles: Roles['roles']; onClose: () => void; onCreated: (r: { link: string; name: string }) => void }) {
+function CreateDialog({ demo, roles, onClose, onCreated }: { demo: boolean; roles: Roles['roles']; onClose: () => void; onCreated: (r: { link: string; name: string } | null) => void }) {
   const [f, setF] = useState({ name: '', email: '', phone: '', role: '', extraRoles: [] as string[] });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const create = useAction(() => api.post<{ activationLink: string }>('/users', f), {
+  const create = useAction(() => (demo ? api.post<{ activationLink?: string }>('/users/quick', { name: f.name, role: f.role, extraRoles: f.extraRoles }) : api.post<{ activationLink?: string }>('/users', f)), {
     silentCodes: ['VALIDATION', 'USER_EXISTS'],
-    onSuccess: (r) => onCreated({ link: r.activationLink, name: f.name }),
+    onSuccess: (r) => (demo ? onCreated(null) : onCreated({ link: r.activationLink ?? '', name: f.name })),
     onError: (e: ApiError) => setErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message }),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="משתמש חדש" footer={<><Button variant="primary" loading={create.isPending} onClick={() => create.mutate(undefined)}>יצירה</Button><Button onClick={onClose}>חזרה</Button></>}>
       <div className="space-y-3">
         <Field label="שם מלא" required error={errors.name} hint="משמש לשיוך רשומות, ואי אפשר לשנות אותו אחר כך"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="מייל" required error={errors.email}><Input type="email" ltr value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        <Field label="טלפון"><Input type="tel" ltr value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        {!demo && <Field label="מייל" required error={errors.email}><Input type="email" ltr value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>}
+        {!demo && <Field label="טלפון"><Input type="tel" ltr value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>}
         <RoleFields roles={roles} value={f} onChange={(v) => setF({ ...f, ...v })} error={errors.role} />
         {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
       </div>

@@ -1,6 +1,7 @@
 import { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import * as accounts from '../auth/accountService';
+import * as demoUsers from '../auth/demoUsers';
 import { readAccessLog } from '../auth/accessLog';
 import { authMode, cookieSecure, isReal, isTest } from '../auth/config';
 import { currentUser } from '../auth/context';
@@ -129,6 +130,9 @@ const actor = () => currentUser()!;
 adminRouter.get('/users', asyncHandler(async (_req, res) => res.json(await accounts.listAccounts())));
 adminRouter.post('/users', asyncHandler(async (req, res) => { realOnly(); res.status(201).json(await accounts.createAccount(accounts.createUserSchema.parse(req.body), actor())); }));
 adminRouter.patch('/users/:id', asyncHandler(async (req, res) => { realOnly(); res.json(await accounts.updateAccount(idParam(req), accounts.updateUserSchema.parse(req.body), actor())); }));
+// הדגמה ובדיקות: משתמשים בלי מייל וסיסמה. בשרת אמיתי הנתיבים האלה לא קיימים
+adminRouter.post('/users/quick', asyncHandler(async (req, res) => { demoUsers.assertDemoMode(); res.status(201).json(await demoUsers.quickCreate(demoUsers.quickCreateSchema.parse(req.body))); }));
+adminRouter.patch('/users/:id/quick', asyncHandler(async (req, res) => { demoUsers.assertDemoMode(); res.json(await demoUsers.quickUpdate(idParam(req), demoUsers.quickUpdateSchema.parse(req.body), actor())); }));
 adminRouter.post('/users/:id/invite', asyncHandler(async (req, res) => { realOnly(); res.json(await accounts.reissueInvite(idParam(req), actor())); }));
 adminRouter.get('/access-log', asyncHandler(async (req, res) => {
   const q = z.object({ userId: z.coerce.number().int().positive().optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), onlyDenied: z.enum(['true', 'false']).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
