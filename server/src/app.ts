@@ -55,6 +55,13 @@ export function createApp() {
   app.use('/api/me', rateLimit('me', 60), (_req, res, next) => (memberPageOpen() ? next() : res.status(503).json({ error: { code: 'NOT_AVAILABLE', message: 'הדף עדיין לא זמין' } })), meRouter);
   app.use('/api/public', rateLimit('public', 60), publicRouter);
   // כל הגולשים באתר מגיעים מכתובת אחת (השרת של האתר), ולכן המגבלה כאן גבוהה. ההגבלה לכל גולש היא באתר
+  // יומן בקשות מהאתר ללוגים של השרת: שיטה, נתיב (בלי פרמטרים ובלי תוכן), תוצאה וזמן. אין בו מפתחות או מידע אישי
+  app.use('/api/site/v1', (req, res, next) => {
+    const t = Date.now();
+    const where = `${req.baseUrl}${req.path}`;
+    res.on('finish', () => console.log(`[site-api] ${new Date().toISOString()} ${req.method} ${where} -> ${res.statusCode} ${Date.now() - t}ms`));
+    next();
+  });
   app.use('/api/site/v1', rateLimit('site', 600), siteAccess, siteRouter, (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'הנתיב לא נמצא' } }));
   app.use('/api', requireAccess);
   app.use('/api', adminRouter);
