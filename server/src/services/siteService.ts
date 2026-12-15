@@ -6,6 +6,7 @@ import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { imageKind, readImage, siteImagePath } from './activityImages';
 import * as pub from './publicService';
 import * as scholarships from './scholarshipService';
+import * as study from './studyService';
 import { createRequest } from './serviceRequestService';
 import { addIdea } from './voteService';
 import { waitlistOpen } from './waitlistService';
@@ -227,6 +228,35 @@ export async function applyForScholarship(cycleId: number, input: z.infer<typeof
     throw e;
   }
   return { ok: true, message: CANDIDACY_MESSAGE };
+}
+
+// ---------- צא ולמד ----------
+
+export const studyApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(4000).optional() });
+export const studyRegisterSchema = z.object({ phone: phoneField });
+export const studyVoteSchema = z.object({
+  phone: phoneField,
+  itemIds: z.array(z.number().int().positive()).max(50).default([]),
+  freeTitle: z.string().trim().max(150).optional(),
+  freeText: z.string().trim().max(2000).optional(),
+});
+
+export async function applyToStudyClub(input: z.infer<typeof studyApplySchema>) {
+  const memberId = await allowedMember(input.phone);
+  await study.applyToClub({ memberId, answers: input.answers || null });
+  return { ok: true, message: 'המועמדות שלך התקבלה, נבדוק אותה ידנית, ונודיע לך אם התקבלת.' };
+}
+
+export async function registerToStudySeries(seriesId: number, input: z.infer<typeof studyRegisterSchema>) {
+  const memberId = await allowedMember(input.phone);
+  await study.register(seriesId, memberId);
+  return { ok: true, message: 'ההרשמה התקבלה וממתינה לאישור ידני של המנהל. נעדכן אותך בהודעה.' };
+}
+
+export async function castStudyVote(input: z.infer<typeof studyVoteSchema>) {
+  const memberId = await allowedMember(input.phone);
+  await study.castVote({ memberId, itemIds: input.itemIds, freeTitle: input.freeTitle || null, freeText: input.freeText || null });
+  return { ok: true, message: 'תודה, ההצבעה נשמרה.' };
 }
 
 export async function requestScholarshipReminder(input: z.infer<typeof reminderSchema>) {

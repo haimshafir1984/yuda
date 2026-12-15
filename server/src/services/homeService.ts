@@ -4,6 +4,7 @@ import { AppError } from '../errors';
 import { parseDateOnly, todayDateOnly } from '../lib/dates';
 import { prisma } from '../db';
 import { inactiveCandidates } from './memberStatusService';
+import { staleCandidatesCount } from './studyService';
 
 /**
  * המסך הראשי: מה ממתין לטיפול של המשתמש. כל פריט מופיע רק למי שיכול לפעול עליו (עריכה, ובאישורים ניהול),
@@ -31,6 +32,11 @@ const SOURCES: Source[] = [
   { key: 'orders', label: 'הזמנות הוצאה שממתינות לאישור', to: '/expense-orders', area: 'orders', level: LEVEL.MANAGE, count: () => prisma.expenseOrder.count({ where: { status: 'PENDING' } }) },
   { key: 'scholarships', label: 'מועמדויות חדשות לתכנית המלגות', to: '/scholarships', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'],
     count: () => prisma.scholarshipCandidate.count({ where: { status: 'NEW' } }) },
+  { key: 'study-candidates', label: 'מועמדויות חדשות למועדון צא ולמד', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'],
+    count: () => prisma.studyClubCandidate.count({ where: { status: 'PENDING' } }) },
+  { key: 'study-stale', label: 'מועמדויות למועדון צא ולמד שממתינות יותר משלושה ימים', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'], count: () => staleCandidatesCount() },
+  { key: 'study-registrations', label: 'הרשמות לסדרות צא ולמד שממתינות לאישור', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'],
+    count: () => prisma.studySeriesRegistration.count({ where: { status: 'PENDING' } }) },
   // הסטטוס לא חוזר לבד: אחרי תאריך הסיום צריך שאיש צוות יחליט
   { key: 'removals', label: 'הרחקות שתאריך הסיום שלהן עבר', to: '/members', area: 'members', level: LEVEL.EDIT,
     count: () => prisma.memberRemoval.count({ where: { kind: { in: ['TEMPORARY', 'CONDITIONAL'] }, returnedAt: null, endDate: { lt: parseDateOnly(todayDateOnly()) } } }) },

@@ -98,5 +98,16 @@ export async function resetDb() {
   await prisma.shabbatInvitation.deleteMany();
   await prisma.shabbatMeal.deleteMany();
   await prisma.seriesProgram.deleteMany();
+  await prisma.studyVoteChoice.deleteMany();
+  await prisma.studyVoteUnit.deleteMany();
+  await prisma.studyVoteWindow.deleteMany();
+  await prisma.studyVoteItem.deleteMany();
+  await prisma.studySeriesAttendance.deleteMany();
+  await prisma.studySeriesRegistration.deleteMany();
+  await prisma.studySeriesSession.deleteMany();
+  await prisma.studySeries.deleteMany();
+  await prisma.studyClubCandidate.deleteMany();
+  await prisma.studyClubMember.deleteMany();
+  await prisma.studyRejectReason.deleteMany();
   await prisma.member.deleteMany();
 }

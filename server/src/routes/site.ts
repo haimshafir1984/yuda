@@ -8,6 +8,7 @@ import * as intake from '../intake/intakeService';
 import * as contact from '../services/contactService';
 import * as pub from '../services/publicService';
 import * as scholarships from '../services/scholarshipService';
+import * as study from '../services/studyService';
 import * as site from '../services/siteService';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
@@ -55,6 +56,13 @@ r.post('/ideas', asyncHandler(async (req, res) => res.status(201).json(await sit
 r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: await scholarships.openCycles() })));
 r.post('/scholarships/cycles/:id/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyForScholarship(idParam(req), site.scholarshipApplySchema.parse(req.body)))));
 r.post('/scholarships/reminder', asyncHandler(async (req, res) => res.status(201).json(await site.requestScholarshipReminder(site.reminderSchema.parse(req.body)))));
+
+// ---------- צא ולמד: מועדון, סדרות והצבעות ----------
+r.get('/study/series', asyncHandler(async (_req, res) => res.json({ items: await study.openSeries() })));
+r.post('/study/club/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyToStudyClub(site.studyApplySchema.parse(req.body)))));
+r.post('/study/series/:id/register', asyncHandler(async (req, res) => res.status(201).json(await site.registerToStudySeries(idParam(req), site.studyRegisterSchema.parse(req.body)))));
+r.get('/study/votes', asyncHandler(async (_req, res) => res.json(await study.openVoteItems())));
+r.post('/study/votes', asyncHandler(async (req, res) => res.status(201).json(await site.castStudyVote(site.studyVoteSchema.parse(req.body)))));
 
 // ---------- הצטרפות, בקשות סיוע ויצירת קשר ----------
 r.get('/join/options', (_req, res) => res.json(site.JOIN_OPTIONS));

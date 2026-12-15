@@ -60,6 +60,10 @@ model Member {
   scholarshipCandidacies    ScholarshipCandidate[]
   scholarshipReminders ScholarshipReminderRequest[]
   scholarshipParticipations ScholarshipParticipant[]
+  studyClub                 StudyClubMember?
+  studyClubCandidacies      StudyClubCandidate[]
+  studyRegistrations        StudySeriesRegistration[]
+  studyVotes                StudyVoteUnit[]
   @@index([phoneNormalized])
 }
 
@@ -1962,4 +1966,148 @@ model IncomeLine {
   unit IncomeUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
   @@index([date])
+}
+
+// ---------- צא ולמד: מועדון, סדרות והצבעות ----------
+
+// חברות במועדון. מי שאושר מועמדותו מקבל שורה כאן, וכשעוזב הסטטוס "לא פעיל" ותאריך העזיבה
+model StudyClubMember {
+  id        Int      @id @default(autoincrement())
+  memberId  Int      @unique
+  status    String   @default("ACTIVE") // ACTIVE | INACTIVE
+  joinedAt  String // YYYY-MM-DD
+  leftAt    String?
+  createdAt DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id])
+}
+
+model StudyRejectReason {
+  id          Int     @id @default(autoincrement())
+  label       String
+  messageText String? // נוסח הנימוק בהודעה שנשלחת לנדחה
+  isDefault   Boolean @default(false)
+  active      Boolean @default(true)
+}
+
+model StudyClubCandidate {
+  id              Int       @id @default(autoincrement())
+  memberId        Int
+  answers         String?
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  submittedAt     DateTime  @default(now())
+  decidedAt       DateTime?
+  decidedByName   String?
+  rejectReasonId  Int?
+  rejectionReason String?
+  lastReminderAt  DateTime?
+
+  member Member @relation(fields: [memberId], references: [id])
+
+  @@index([status])
+}
+
+model StudySeries {
+  id            Int      @id @default(autoincrement())
+  name          String
+  year          Int
+  season        String // SUMMER | WINTER | ELUL
+  weekday       Int? // 0 = ראשון
+  sessionsCount Int?
+  vendorId      Int? // מרצה
+  startDate     String?
+  endDate       String?
+  pageUrl       String?
+  status        String   @default("DRAFT") // DRAFT | OPEN | RUNNING | FINISHED
+  minAge        Int?
+  maxAge        Int?
+  createdAt     DateTime @default(now())
+
+  sessions      StudySeriesSession[]
+  registrations StudySeriesRegistration[]
+}
+
+model StudySeriesSession {
+  id          Int      @id @default(autoincrement())
+  seriesId    Int
+  date        String
+  startTime   String?
+  endTime     String?
+  held        Boolean?
+  lecturerFee Float?
+
+  series     StudySeries             @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  attendance StudySeriesAttendance[]
+}
+
+model StudySeriesRegistration {
+  id              Int       @id @default(autoincrement())
+  seriesId        Int
+  memberId        Int
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED | LEFT
+  createdAt       DateTime  @default(now())
+  decidedAt       DateTime?
+  decidedByName   String?
+  rejectionReason String?
+
+  series     StudySeries             @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  member     Member                  @relation(fields: [memberId], references: [id])
+  attendance StudySeriesAttendance[]
+
+  @@unique([seriesId, memberId])
+}
+
+model StudySeriesAttendance {
+  id             Int @id @default(autoincrement())
+  sessionId      Int
+  registrationId Int
+
+  session      StudySeriesSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  registration StudySeriesRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, registrationId])
+}
+
+// אפשרות הצבעה (מרשימת הסדרות בארכיון) או נושא שמנוהל ידנית
+model StudyVoteItem {
+  id        Int      @id @default(autoincrement())
+  kind      String // OPTION | TOPIC
+  name      String
+  openNow   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  windows StudyVoteWindow[]
+  choices StudyVoteChoice[]
+}
+
+model StudyVoteWindow {
+  id       Int     @id @default(autoincrement())
+  itemId   Int
+  openedAt String // YYYY-MM-DD
+  closedAt String?
+
+  item StudyVoteItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+
+// יחידת הצבעה: מי הצביע, מתי, על מה, ומה כתב
+model StudyVoteUnit {
+  id        Int      @id @default(autoincrement())
+  memberId  Int
+  createdAt DateTime @default(now())
+  freeTitle String?
+  freeText  String?
+
+  member  Member            @relation(fields: [memberId], references: [id])
+  choices StudyVoteChoice[]
+}
+
+model StudyVoteChoice {
+  id     Int @id @default(autoincrement())
+  unitId Int
+  itemId Int
+
+  unit StudyVoteUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  item StudyVoteItem @relation(fields: [itemId], references: [id])
+
+  @@unique([unitId, itemId])
 }

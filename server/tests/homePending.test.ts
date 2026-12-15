@@ -71,6 +71,7 @@ describe('מה ממתין לטיפול', () => {
     const items = await get('DEMO_ADMIN');
     expect(Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.count]))).toEqual({
       contacts: 2, intake: 1, complaints: 1, requests: 2, orders: 1, scholarships: 1, removals: 1, inactive: 3,
+      'study-candidates': 0, 'study-stale': 0, 'study-registrations': 0,
     });
     expect(items.contacts.to).toBe('/contact-messages');
     expect(items.orders.to).toBe('/expense-orders');

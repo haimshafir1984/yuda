@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as sch from '../services/scholarshipService';
 import * as series from '../services/seriesService';
+import * as study from '../services/studyService';
 
 export const programsRouter = Router();
 const r = programsRouter;
@@ -35,3 +36,28 @@ r.put('/scholarships/participants/:id', asyncHandler(async (rq, res) => res.json
 r.post('/scholarships/cycles/:id/tasks', asyncHandler(async (rq, res) => res.json(await sch.addTask(idParam(rq), sch.taskSchema.parse(rq.body)))));
 r.put('/scholarships/tasks/:id/submissions', asyncHandler(async (rq, res) => res.json(await sch.setSubmissions(idParam(rq), sch.submissionsSchema.parse(rq.body).participantIds))));
 r.get('/members/:id/scholarships', asyncHandler(async (rq, res) => res.json(await sch.memberScholarships(idParam(rq)))));
+
+/** צא ולמד: מועדון, סדרות והצבעות */
+r.get('/study/club', asyncHandler(async (rq, res) => res.json(await study.clubOverview(rq.query.year ? Number(rq.query.year) : undefined))));
+r.post('/study/club/candidates', asyncHandler(async (rq, res) => res.status(201).json(await study.applyToClub(study.clubApplySchema.parse(rq.body)))));
+r.post('/study/candidates/:id/decide', asyncHandler(async (rq, res) => res.json(await study.decideCandidate(idParam(rq), study.decideSchema.parse(rq.body)))));
+r.post('/study/club/members/:id/deactivate', asyncHandler(async (rq, res) => res.json(await study.setMemberStatus(idParam(rq), false))));
+r.post('/study/club/members/:id/activate', asyncHandler(async (rq, res) => res.json(await study.setMemberStatus(idParam(rq), true))));
+r.post('/study/club/reasons', asyncHandler(async (rq, res) => res.status(201).json(await study.addReason(study.reasonSchema.parse(rq.body)))));
+r.put('/study/club/reasons/:id', asyncHandler(async (rq, res) => res.json(await study.updateReason(idParam(rq), study.reasonSchema.parse(rq.body)))));
+r.post('/study/club/reminders', asyncHandler(async (rq, res) => res.json(await study.sendClubReminders(study.reminderSchema.parse(rq.body)))));
+r.get('/study/series', asyncHandler(async (_rq, res) => res.json(await study.listSeries())));
+r.post('/study/series', asyncHandler(async (rq, res) => res.status(201).json(await study.createSeries(study.seriesCreateSchema.parse(rq.body)))));
+r.get('/study/series/:id', asyncHandler(async (rq, res) => res.json(await study.seriesDetail(idParam(rq)))));
+r.put('/study/series/:id', asyncHandler(async (rq, res) => res.json(await study.updateSeries(idParam(rq), study.seriesUpdateSchema.parse(rq.body)))));
+r.post('/study/series/:id/sessions', asyncHandler(async (rq, res) => res.json(await study.addSession(idParam(rq), study.sessionSchema.parse(rq.body)))));
+r.put('/study/sessions/:id', asyncHandler(async (rq, res) => res.json(await study.updateSession(idParam(rq), study.sessionSchema.parse(rq.body)))));
+r.delete('/study/sessions/:id', asyncHandler(async (rq, res) => res.json(await study.deleteSession(idParam(rq)))));
+r.put('/study/sessions/:id/attendance', asyncHandler(async (rq, res) => res.json(await study.markAttendance(idParam(rq), study.attendanceSchema.parse(rq.body)))));
+r.post('/study/series/:id/registrations', asyncHandler(async (rq, res) => res.status(201).json(await study.addRegistration(idParam(rq), study.registerSchema.parse(rq.body)))));
+r.post('/study/registrations/:id/decide', asyncHandler(async (rq, res) => res.json(await study.decideRegistration(idParam(rq), study.registrationDecisionSchema.parse(rq.body)))));
+r.get('/study/votes', asyncHandler(async (rq, res) => res.json(await study.voteOverview(['open', 'last'].includes(String(rq.query.sort)) ? (String(rq.query.sort) as 'open' | 'last') : 'votes'))));
+r.post('/study/votes/items', asyncHandler(async (rq, res) => res.status(201).json(await study.addVoteItem(study.voteItemSchema.parse(rq.body)))));
+r.put('/study/votes/items/:id', asyncHandler(async (rq, res) => res.json(await study.updateVoteItem(idParam(rq), study.voteItemUpdateSchema.parse(rq.body)))));
+r.delete('/study/votes/items/:id', asyncHandler(async (rq, res) => res.json(await study.deleteVoteItem(idParam(rq)))));
+r.get('/members/:id/study', asyncHandler(async (rq, res) => res.json(await study.memberStudy(idParam(rq)))));

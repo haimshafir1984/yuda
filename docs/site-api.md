@@ -264,6 +264,16 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 `{ "phone": "050-0000000" }`. תשובה `201 {"ok":true,"message":"…"}`, גם אם החבר כבר ביקש. שגיאות: `NOT_A_MEMBER`, `BLOCKED`.
 
+## צא ולמד: מועדון, סדרות והצבעות
+
+כולם מזהים חבר לפי טלפון (`NOT_A_MEMBER`, `BLOCKED` כמו בשאר הנתיבים). תוספת בלבד, בגרסה v1.
+
+- `GET /study/series`: סדרות שפתוחות להרשמה: `{items:[{id,name,year,seasonLabel,weekday,startDate,sessionsCount,lecturerName,pageUrl}]}`.
+- `POST /study/club/apply` `{phone, answers?}`: מועמדות למועדון. `201 {ok,message}`. `409 DUPLICATE` כשכבר ממתינה, `409 ALREADY_MEMBER` לחבר מועדון.
+- `POST /study/series/:id/register` `{phone}`: הרשמה, שממתינה לאישור ידני. `409 NOT_CLUB_MEMBER` למי שאינו חבר מועדון (להציג את ההודעה, עם הפניה להגשת מועמדות), `409 REGISTRATION_BLOCKED` לסדרה סגורה, סדרה אחרת באותו זמן, או גיל שלא מתאים. להציג את `error.message`.
+- `GET /study/votes`: מה פתוח להצבעה: `{options:[{id,name}],topics:[{id,name}]}`.
+- `POST /study/votes` `{phone, itemIds:[…], freeTitle?, freeText?}`: הצבעה של חבר מועדון בלבד (`409 NOT_CLUB_MEMBER`).
+
 ## בקשת הצטרפות
 
 `GET /join/options` מחזיר את שדות החובה ואת אפשרויות הבחירה (`value` לשליחה, `label` להצגה). בשדה `community` שולחים את הטקסט עצמו.
