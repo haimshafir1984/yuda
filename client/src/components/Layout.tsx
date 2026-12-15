@@ -49,7 +49,7 @@ const NAV: NavGroup[] = [
     { to: '/vendors', label: 'ספקים', icon: Store, area: 'vendors' },
   ] },
   { key: 'office', title: 'משרדי', items: [
-    { to: '/soon/staff', label: 'אנשי צוות', icon: UserCog, area: 'settings', soon: true },
+    { to: '/staff', label: 'אנשי צוות', icon: UserCog, area: 'settings' },
     { to: '/reports', label: 'דוחות', icon: BarChart3, area: 'reports' },
     { to: '/contact-messages', label: 'יצירת קשר', icon: Mail, area: 'settings' },
     { to: '/settings', label: 'הגדרות', icon: Settings, area: 'settings' },

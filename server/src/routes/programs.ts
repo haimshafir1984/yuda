@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
 import * as sch from '../services/scholarshipService';
 import * as series from '../services/seriesService';
+import * as staff from '../services/staffService';
 import * as study from '../services/studyService';
+import { fileName, rawFile } from './treatmentExtras';
 
 export const programsRouter = Router();
 const r = programsRouter;
@@ -60,3 +62,14 @@ r.post('/study/votes/items', asyncHandler(async (rq, res) => res.status(201).jso
 r.put('/study/votes/items/:id', asyncHandler(async (rq, res) => res.json(await study.updateVoteItem(idParam(rq), study.voteItemUpdateSchema.parse(rq.body)))));
 r.delete('/study/votes/items/:id', asyncHandler(async (rq, res) => res.json(await study.deleteVoteItem(idParam(rq)))));
 r.get('/members/:id/study', asyncHandler(async (rq, res) => res.json(await study.memberStudy(idParam(rq)))));
+
+/** אנשי צוות: כרטיס, תעודות והכשרות */
+r.get('/staff', asyncHandler(async (_rq, res) => res.json(await staff.listStaff())));
+r.get('/staff/:id', asyncHandler(async (rq, res) => res.json(await staff.staffCard(idParam(rq)))));
+r.put('/staff/:id', asyncHandler(async (rq, res) => res.json(await staff.updateStaff(idParam(rq), staff.staffUpdateSchema.parse(rq.body)))));
+r.post('/staff/:id/files', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await staff.addStaffFile(idParam(rq), rq.body, fileName(rq.query.name)))));
+r.get('/staff/:id/files/:fileId/download', asyncHandler(async (rq, res) => {
+  const f = await staff.readStaffFile(idParam(rq), idParam(rq, 'fileId'));
+  res.set({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+  res.send(f.content);
+}));

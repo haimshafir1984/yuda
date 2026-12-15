@@ -688,6 +688,9 @@ model AppUser {
   lockedUntil     DateTime?
   lastLoginAt     DateTime?
 
+  staffNotes      String? // הערות בכרטיס איש הצוות
+  staffMemberId   Int? // אם איש הצוות הוא גם חבר: קישור לכרטיס החבר
+
   extraRoles UserRole[] // תפקידים נוספים מעבר ל-role
   inviteTokenHash String?   @unique
   inviteExpiresAt DateTime?
@@ -1431,6 +1434,7 @@ model FileAsset {
   orderId      Int? // חשבונית שצורפה להזמנת הוצאה
   answerWorkshopId Int? // קובץ שהועלה כתשובה לשאלת הרשמה: לאיזו פעילות
   answerMemberId   Int? // ושל איזה חבר
+  staffId          Int? // תעודה או הכשרה בכרטיס איש צוות (AppUser)
 
   treatment PsychologicalTreatment? @relation(fields: [treatmentId], references: [id])
   intake    TreatmentIntake?        @relation(fields: [intakeId], references: [id])

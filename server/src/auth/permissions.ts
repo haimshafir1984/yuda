@@ -126,7 +126,7 @@ const AREA_RULES: [RegExp, Area | 'staff'][] = [
   [/^\/messages(\/|$)/, 'settings'],
   // פניות "יצירת קשר" מהאתר. מי מטפל בהן עוד לא הוגדר באפיון, ולכן בינתיים לפי הרשאת ההגדרות
   [/^\/contact-messages(\/|$)/, 'settings'],
-  [/^\/(users|access-log)(\/|$)/, 'settings'],
+  [/^\/(users|access-log|staff)(\/|$)/, 'settings'],
 ];
 
 /**
