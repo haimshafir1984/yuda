@@ -1,65 +1,32 @@
 import { useState } from 'react';
 import { useAction } from '../../components/toast';
-import { Button, Input, Select } from '../../components/ui';
+import { Button, Field, Input, Select } from '../../components/ui';
 import { api } from '../../lib/api';
-import { parseDay } from './util';
-import { CycleDetail, Lecturer, Session, sessionKindLabel, weekdayLabel } from './types';
+import { CycleDetail, Lecturer, sessionKindLabel } from './types';
 
-interface Row { key: number; date: string; kind: Session['kind']; name: string; vendorId: string }
-
-/**
- * בניית רשימת המפגשים: אפשר לקבל הצעה של מפגש שבועי לאורך שנה, למחוק את המיותרים,
- * לשנות מועדים, להגדיר מרצה לכל מפגש ולהוסיף ימי גיבוש. נשמר רק בלחיצה על "שמירה".
- */
-export default function SessionPlanner({ cycleId, startDate, lecturers, onSaved }: { cycleId: number; startDate: string | null; lecturers: Lecturer[]; onSaved: () => void }) {
-  const [rows, setRows] = useState<Row[]>([]);
-  const [nextKey, setNextKey] = useState(1);
-  const add = (list: Omit<Row, 'key'>[]) => {
-    setRows((r) => [...r, ...list.map((x, i) => ({ ...x, key: nextKey + i }))]);
-    setNextKey((k) => k + list.length);
-  };
-  const patch = (key: number, p: Partial<Row>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...p } : x)));
-  const suggest = useAction(() => api.get<string[]>(`/scholarships/cycles/${cycleId}/session-suggestions`), {
-    onSuccess: (dates) => add(dates.map((date) => ({ date, kind: 'STUDY' as const, name: '', vendorId: lecturers.length === 1 ? String(lecturers[0].vendorId) : '' }))),
-  });
+/** הוספת מפגש בודד (או יום גיבוש). הרשימה השבועית נוצרת לבד כשמגדירים יום ותאריך התחלה */
+export default function SessionPlanner({ cycleId, lecturers, onSaved }: { cycleId: number; lecturers: Lecturer[]; onSaved: () => void }) {
+  const empty = { date: '', kind: 'STUDY' as 'STUDY' | 'BONDING', name: '', vendorId: lecturers.length === 1 ? String(lecturers[0].vendorId) : '', startTime: '', endTime: '', topic: '' };
+  const [v, setV] = useState(empty);
   const save = useAction(
     () => api.post<CycleDetail>(`/scholarships/cycles/${cycleId}/sessions`, {
-      sessions: [...rows].sort((a, b) => a.date.localeCompare(b.date)).map((r) => ({ date: r.date, kind: r.kind, name: r.name || null, vendorId: r.vendorId ? Number(r.vendorId) : null })),
+      sessions: [{ date: v.date, kind: v.kind, name: v.kind === 'BONDING' ? v.name || null : null, vendorId: v.kind === 'STUDY' && v.vendorId ? Number(v.vendorId) : null, startTime: v.startTime || null, endTime: v.endTime || null, topic: v.topic || null }],
     }),
-    { success: 'המפגשים נשמרו', onSuccess: () => { setRows([]); onSaved(); } },
+    { success: 'המפגש נשמר', onSuccess: () => { setV(empty); onSaved(); } },
   );
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={!startDate} loading={suggest.isPending} onClick={() => suggest.mutate(undefined)}>הצעת מפגש שבועי לשנה</Button>
-        <Button onClick={() => add([{ date: startDate ?? '', kind: 'STUDY', name: '', vendorId: '' }])}>הוספת מפגש</Button>
-        <Button onClick={() => add([{ date: startDate ?? '', kind: 'BONDING', name: '', vendorId: '' }])}>הוספת יום גיבוש</Button>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="סוג"><Select value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as 'STUDY' | 'BONDING' })}>{Object.entries(sessionKindLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+        <Field label="תאריך" required><Input type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
+        {v.kind === 'BONDING'
+          ? <Field label="שם יום הגיבוש"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+          : <Field label="מרצה"><Select value={v.vendorId} onChange={(e) => setV({ ...v, vendorId: e.target.value })}><option value="">בלי מרצה</option>{lecturers.map((l) => <option key={l.vendorId} value={l.vendorId}>{l.name}</option>)}</Select></Field>}
+        <Field label="שעת התחלה"><Input type="time" value={v.startTime} onChange={(e) => setV({ ...v, startTime: e.target.value })} /></Field>
+        <Field label="שעת סיום"><Input type="time" value={v.endTime} onChange={(e) => setV({ ...v, endTime: e.target.value })} /></Field>
+        <Field label="נושא"><Input value={v.topic} onChange={(e) => setV({ ...v, topic: e.target.value })} /></Field>
       </div>
-      {!startDate && <p className="text-xs text-slate-500">כדי לקבל הצעת מועדים צריך להגדיר תאריך התחלה למחזור.</p>}
-      {rows.length > 0 && (
-        <>
-          <ol className="max-h-72 space-y-2 overflow-y-auto">
-            {rows.map((r, i) => (
-              <li key={r.key} className="flex flex-wrap items-center gap-2">
-                <span className="w-7 text-sm text-slate-500">{i + 1}</span>
-                <span className="w-12 text-sm text-slate-600">{r.date ? weekdayLabel[parseDay(r.date)] : ''}</span>
-                <Input type="date" aria-label={`תאריך שורה ${i + 1}`} className="w-40" value={r.date} onChange={(e) => patch(r.key, { date: e.target.value })} />
-                {r.kind === 'BONDING' ? (
-                  <Input aria-label={`שם יום הגיבוש בשורה ${i + 1}`} placeholder="שם יום הגיבוש" className="w-52" value={r.name} onChange={(e) => patch(r.key, { name: e.target.value })} />
-                ) : (
-                  <Select aria-label={`מרצה בשורה ${i + 1}`} className="w-52" value={r.vendorId} onChange={(e) => patch(r.key, { vendorId: e.target.value })}>
-                    <option value="">בלי מרצה</option>
-                    {lecturers.map((l) => <option key={l.vendorId} value={l.vendorId}>{l.name}</option>)}
-                  </Select>
-                )}
-                <span className="text-xs text-slate-500">{sessionKindLabel[r.kind]}</span>
-                <Button size="sm" aria-label={`מחיקת שורה ${i + 1}`} onClick={() => setRows((x) => x.filter((y) => y.key !== r.key))}>✕</Button>
-              </li>
-            ))}
-          </ol>
-          <Button variant="primary" disabled={rows.some((r) => !r.date)} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירת {rows.length} מועדים</Button>
-        </>
-      )}
+      <Button variant="primary" disabled={!v.date} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמור מפגש</Button>
     </div>
   );
 }

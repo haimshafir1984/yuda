@@ -21,8 +21,8 @@ export interface Eligibility {
   held: number; attended: number; percent: number; taskBonuses: { name: string; amount: number }[]; specialBonus: number; total: number;
 }
 export type Participation = 'FULL' | 'WINTER' | 'SUMMER';
-export interface Participant { id: number; memberId: number; fullName: string; phone: string; participation: Participation; status: 'ACTIVE' | 'LEFT'; leftAt: string | null; eligibility: Eligibility }
-export interface Task { id: number; name: string; description: string | null; isGroup: boolean; bonusAmount: number | null; submittedIds: number[] }
+export interface Participant { id: number; memberId: number; fullName: string; phone: string; acceptedAt: string; participation: Participation; status: 'ACTIVE' | 'LEFT'; leftAt: string | null; eligibility: Eligibility }
+export interface Task { id: number; name: string; description: string | null; isGroup: boolean; bonusAmount: number | null; definedDate: string | null; submittedIds: number[] }
 export interface CycleDetail extends CycleBasics {
   lecturers: Lecturer[]; sessions: Session[]; candidates: Candidate[]; participants: Participant[]; tasks: Task[]; costs: { sessions: number; scholarships: number };
 }

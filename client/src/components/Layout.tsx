@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import clsx from 'clsx';
-import { BarChart3, BookOpen, CalendarDays, CalendarHeart, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, HandCoins, HandHeart, HeartHandshake, Home, LifeBuoy, LineChart, LogOut, Mail, Menu, Receipt, Repeat, Settings, ShieldAlert, ShieldCheck, Sparkles, Store, UserCog, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
+import { BarChart3, BookOpen, CalendarDays, CalendarHeart, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, HandCoins, HandHeart, HeartHandshake, Home, LifeBuoy, LineChart, LogOut, Mail, Menu, MessagesSquare, Receipt, Repeat, Settings, ShieldAlert, ShieldCheck, Sparkles, Store, UserCog, UserPlus, Users, UsersRound, Utensils, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Area, useAuth } from '../lib/auth';
@@ -30,7 +30,8 @@ const NAV: NavGroup[] = [
   { key: 'social', title: 'סוציאלי', items: [
     { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },
     { to: '/bureaucracy', label: 'הפנינג בירוקרטיה', icon: FileCheck2, area: 'socialWork' },
-    { to: '/plans', label: 'תכניות אישיות וייעוץ', icon: LifeBuoy, area: 'socialWork' },
+    { to: '/plans', label: 'תכניות אישיות', icon: LifeBuoy, area: 'socialWork' },
+    { to: '/consultations', label: 'ייעוץ קצר', icon: MessagesSquare, area: 'socialWork' },
     { to: '/treatments', label: 'ליווי טיפול פסיכולוגי (שפ"ח)', icon: HeartHandshake, area: 'treatments' },
     { to: '/social-events', label: 'אירועים סוציאליים', icon: Sparkles, area: 'socialWork' },
     { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },

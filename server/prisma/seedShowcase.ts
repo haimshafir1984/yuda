@@ -220,7 +220,7 @@ async function seedCare(prisma: PrismaClient, members: Members) {
     await care.updatePlan(plan.id, care.planUpdateSchema.parse({
       background: 'מעוניינת לחזק קשרים חברתיים ולקבל מידע על זכויות. נתונים בדויים להדגמה.',
       needs: [{ code: 'SOCIAL_TIES' }, { code: 'RIGHTS_MEDIATION' }],
-      responses: [{ code: 'WORKSHOPS' }, { code: 'COMMUNITY_EVENTS' }],
+      responses: [{ code: 'SW_ACCOMPANIMENT' }, { code: 'WORKSHOPS' }, { code: 'COMMUNITY_EVENTS' }],
     }));
     await care.startPlan(plan.id);
     await care.addPlanEntry(plan.id, entry({ kind: 'MEETING', date: iso(0), topics: ['BUILD_PLAN'], needCodes: ['SOCIAL_TIES'], format: 'FRONTAL', duration: 'HOUR', summary: 'פגישת פתיחה: הוגדרו מטרות ראשונות.' }));

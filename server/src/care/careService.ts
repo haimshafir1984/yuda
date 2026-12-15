@@ -243,7 +243,6 @@ export async function createPlan(input: z.infer<typeof planCreateSchema>) {
       socialWorker: input.socialWorker,
       subsidized: check.eligible,
       exceptionApproved: !check.eligible,
-      responses: JSON.stringify([{ code: ALWAYS_RESPONSE, detail: '' }]),
     },
   });
   return getPlan(p.id);
@@ -256,7 +255,7 @@ const requireOpen = (p: { status: string }) => {
 export async function updatePlan(id: number, input: z.infer<typeof planUpdateSchema>) {
   const p = await loadPlan(id);
   requireOpen(p);
-  const responses = input.responses && (input.responses.some((r) => r.code === ALWAYS_RESPONSE) ? input.responses : [...input.responses, { code: ALWAYS_RESPONSE, detail: '' }]);
+  const responses = input.responses;
   await prisma.personalPlan.update({
     where: { id },
     data: {
@@ -276,6 +275,9 @@ export async function startPlan(id: number) {
   const p = await loadPlan(id);
   if (p.status !== 'DRAFT') throw new AppError(409, 'INVALID_STATUS', 'אפשר להתניע רק תכנית בטיוטה');
   if (!json(p.needs).length) throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש להגדיר לפחות צורך אחד');
+  // ליווי עו"ס הוא מענה חובה שהעו"סית מסמנת בעצמה. בלעדיו אי אפשר להתניע
+  if (!json<{ code: string }>(p.responses).some((r) => r.code === ALWAYS_RESPONSE))
+    throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש לסמן ליווי עו"ס (מענה חובה)');
   if (json<{ code: string }>(p.responses).filter((r) => r.code !== ALWAYS_RESPONSE).length === 0)
     throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש להגדיר לפחות מענה אחד מלבד ליווי העו"ס');
   if (p.subsidized && !p.member.nationalInsurance) {

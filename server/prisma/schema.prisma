@@ -122,6 +122,8 @@ model Workshop {
   facilitatorIsMember    Boolean @default(false) // "המנחה משלנו"
   location               String? // כשהפעילות לא בחצר
   audienceNote           String?
+  uniqueTrait1           String? // "מאפיין ייחודי" (רשות), מוצג בדף הפעילות באתר
+  uniqueTrait2           String?
   imageFileId            Int?
   facilitatorImageFileId Int?
   cardImageFileId        Int?
@@ -1878,6 +1880,7 @@ model ScholarshipTask {
   description String?
   isGroup     Boolean @default(false)
   bonusAmount Float? // ריק = ההגשה לא מזכה בבונוס
+  definedDate String? // YYYY-MM-DD, תאריך הגדרת המשימה
 
   cycle       ScholarshipCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   submissions ScholarshipSubmission[]

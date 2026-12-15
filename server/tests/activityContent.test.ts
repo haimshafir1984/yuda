@@ -36,7 +36,7 @@ async function activity(over: Record<string, unknown> = {}, publish = true) {
 const upload = (id: number, kind: string, data: Buffer) =>
   api().post(`/api/workshops/${id}/images/${kind}?name=a.png`).set('Content-Type', 'application/octet-stream').send(data);
 const siteItem = async (id: number) => (await api().get(`${SITE}/activities/${id}`).expect(200)).body;
-const CONTENT = { facilitatorBio: 'אמנית בדויה', facilitatorLink: 'https://example.com/art', facilitatorIsMember: true, location: 'מקום בדוי', audienceNote: 'לאנשים עם ניסיון בציור' };
+const CONTENT = { facilitatorBio: 'אמנית בדויה', facilitatorLink: 'https://example.com/art', facilitatorIsMember: true, location: 'מקום בדוי', audienceNote: 'לאנשים עם ניסיון בציור', uniqueTrait1: 'כל החומרים כלולים', uniqueTrait2: 'קבוצה קטנה' };
 
 describe('שדות תוכן לאתר', () => {
   it('נשמרים בכרטיס ונשלחים לאתר', async () => {
@@ -47,7 +47,7 @@ describe('שדות תוכן לאתר', () => {
 
   it('בפעילות בלי תוכן: ערכים ריקים ובלי תמונות', async () => {
     const id = await activity();
-    expect(await siteItem(id)).toMatchObject({ facilitatorBio: null, facilitatorLink: null, facilitatorIsMember: false, location: null, audienceNote: null, image: null, facilitatorImage: null });
+    expect(await siteItem(id)).toMatchObject({ facilitatorBio: null, facilitatorLink: null, facilitatorIsMember: false, location: null, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null, image: null, facilitatorImage: null });
   });
 
   it('קישור שאינו http או https נדחה', async () => {

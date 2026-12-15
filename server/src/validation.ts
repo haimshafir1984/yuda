@@ -127,6 +127,8 @@ export const workshopUpdateSchema = z
     facilitatorIsMember: z.boolean(),
     location: optStr(120),
     audienceNote: optStr(150),
+    uniqueTrait1: optStr(150),
+    uniqueTrait2: optStr(150),
     shortDescription: optStr(400),
     richDescription: optStr(8000),
     priceNote: optStr(120),

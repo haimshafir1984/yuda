@@ -47,7 +47,7 @@ export default function CareSection({ member, archived }: { member: Member; arch
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3">
           <h2 className="font-semibold text-slate-900">ייעוץ קצר</h2>
-          <Button size="sm" disabled={!canEdit || openCons || !!care.consultationBlocked} title={care.consultationBlocked ?? (openCons ? 'לחבר כבר יש ייעוץ פעיל' : undefined)} onClick={() => nav(`/plans?new=consultation&member=${member.id}`)}><Plus className="size-4" aria-hidden /> ייעוץ קצר חדש</Button>
+          <Button size="sm" disabled={!canEdit || openCons || !!care.consultationBlocked} title={care.consultationBlocked ?? (openCons ? 'לחבר כבר יש ייעוץ פעיל' : undefined)} onClick={() => nav(`/consultations?new=consultation&member=${member.id}`)}><Plus className="size-4" aria-hidden /> ייעוץ קצר חדש</Button>
         </div>
         {care.consultationBlocked && <p className="border-b border-slate-100 px-3 py-2 text-xs text-slate-600">{care.consultationBlocked}</p>}
         <DataTable caption="ייעוץ קצר" columns={consCols} rows={care.consultations} rowKey={(c) => c.id} onRowClick={(c) => nav(`/consultations/${c.id}`)} empty={<EmptyState title="אין ייעוץ" />} />

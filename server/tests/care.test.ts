@@ -27,7 +27,7 @@ const build = (id: number) =>
     background: 'רקע',
     needs: [{ code: 'WORK_EDUCATION', detail: 'השלמת בגרויות' }],
     externalCurrent: [{ type: 'REHAB_BASKET', provider: 'HEALTH_MINISTRY', detail: 'חונך' }],
-    responses: [{ code: 'WORKSHOPS', detail: 'סדנת קריירה' }, { code: 'REF:MENTORING', detail: '' }],
+    responses: [{ code: 'SW_ACCOMPANIMENT', detail: '' }, { code: 'WORKSHOPS', detail: 'סדנת קריירה' }, { code: 'REF:MENTORING', detail: '' }],
   });
 const startedPlan = async (memberId: number) => {
   const p = await mkPlan(memberId);
@@ -103,15 +103,23 @@ describe('שיוך לביטוח לאומי', () => {
 });
 
 describe('בניית תכנית ומחזור חיים', () => {
-  it('ליווי עו"ס תמיד מסומן; אי אפשר להתניע בלי צורך ומענה; תכנית פתוחה אחת לחבר', async () => {
+  it('ליווי עו"ס לא מסומן מראש וחובה; אי אפשר להתניע בלי צורך, מענה וליווי; תכנית פתוחה אחת לחבר', async () => {
     const id = await mkMember();
     const p = await mkPlan(id);
-    expect(p.responses.map((r: { code: string }) => r.code)).toEqual(['SW_ACCOMPANIMENT']);
+    expect(p.responses).toEqual([]);
     expect((await api().post(`/api/plans/${p.id}/start`)).body.error.code).toBe('PLAN_INCOMPLETE');
     const upd = await build(p.id);
     expect(upd.body.responses.map((r: { code: string }) => r.code)).toContain('SW_ACCOMPANIMENT');
     expect((await api().put(`/api/plans/${p.id}`).send({ responses: [{ code: 'לא קיים', detail: '' }] })).status).toBe(400);
     expect((await api().post('/api/plans').send({ memberId: id, socialWorker: 'x' })).body.error.code).toBe('PLAN_EXISTS');
+  });
+
+  it('בלי ליווי עו"ס מסומן אי אפשר להתניע, גם כשיש צורך ומענים אחרים', async () => {
+    const p = await mkPlan(await mkMember());
+    await api().put(`/api/plans/${p.id}`).send({ needs: [{ code: 'WORK_EDUCATION', detail: '' }], responses: [{ code: 'WORKSHOPS', detail: '' }] }).expect(200);
+    const r = await api().post(`/api/plans/${p.id}/start`);
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toContain('ליווי עו"ס');
   });
 
   it('סל מחזור לטיוטה שלא הותנעה, עם שחזור; תכנית פעילה לא עוברת לסל', async () => {

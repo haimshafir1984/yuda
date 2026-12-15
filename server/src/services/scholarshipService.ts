@@ -153,7 +153,7 @@ export async function cycleDetail(cycleId: number) {
       rejectionReason: x.rejectionReason, decidedByName: x.decidedByName,
     })),
     participants,
-    tasks: c.tasks.map((t) => ({ id: t.id, name: t.name, description: t.description, isGroup: t.isGroup, bonusAmount: t.bonusAmount, submittedIds: t.submissions.map((s) => s.participantId) })),
+    tasks: c.tasks.map((t) => ({ id: t.id, name: t.name, description: t.description, isGroup: t.isGroup, bonusAmount: t.bonusAmount, definedDate: t.definedDate, submittedIds: t.submissions.map((s) => s.participantId) })),
     // עלויות שנסכמות אוטומטית. ימי גיבוש, כיבוד ושונות יגיעו מאזור הכספים כשהוצאה תוכל להשתייך למחזור
     costs: {
       sessions: c.sessions.filter((s) => s.held).reduce((n, s) => n + (s.price ?? 0), 0),
@@ -187,7 +187,24 @@ export async function updateCycle(cycleId: number, input: z.infer<typeof cycleUp
   const finishing = input.status === 'FINISHED' && c.status !== 'FINISHED';
   const reopening = input.status && input.status !== 'FINISHED' && c.status === 'FINISHED';
   await prisma.scholarshipCycle.update({ where: { id: cycleId }, data: { ...input, ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(reopening ? { endDate: null } : {}) } });
+  // כשנקבעים יום ותאריך התחלה ועדיין אין מפגשים, נוצרת רשימת מפגשים שבועית. מפגשים קיימים לא משתנים
+  if ((input.weekday !== undefined || input.startDate !== undefined) && !c.sessions.length) await createWeeklySessions(cycleId);
   return cycleDetail(cycleId);
+}
+
+/** מפגש בכל שבוע ביום שנבחר, מהתאריך הראשון ביום הזה שאינו לפני תאריך ההתחלה, ולאורך שנה */
+async function createWeeklySessions(cycleId: number) {
+  const c = await loadCycle(cycleId);
+  if (c.weekday === null || !c.startDate) return;
+  const dayOf = (date: string) => parseDateOnly(date).getUTCDay();
+  let first = c.startDate;
+  while (dayOf(first) !== c.weekday) first = addDays(first, 1);
+  const end = addDays(c.startDate, 365);
+  const vendorId = c.lecturers.length === 1 ? c.lecturers[0].vendorId : null;
+  const price = rateOf(c, vendorId);
+  const data: { cycleId: number; date: string; kind: string; vendorId: number | null; price: number | null }[] = [];
+  for (let d = first; d < end; d = addDays(d, 7)) data.push({ cycleId, date: d, kind: 'STUDY', vendorId, price });
+  await prisma.scholarshipSession.createMany({ data });
 }
 
 /** מפגש בכל שבוע, באותו יום, מתאריך ההתחלה ולאורך שנה. המנהל מוחק ומזיז לפי הצורך */
@@ -390,7 +407,7 @@ export async function sendReminders(cycleId: number) {
 
 export async function addTask(cycleId: number, input: z.infer<typeof taskSchema>) {
   await loadCycle(cycleId);
-  await prisma.scholarshipTask.create({ data: { ...input, cycleId } });
+  await prisma.scholarshipTask.create({ data: { ...input, cycleId, definedDate: todayDateOnly() } });
   return cycleDetail(cycleId);
 }
 

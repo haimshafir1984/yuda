@@ -24,10 +24,10 @@ export function useSendReminders(cycleId: number | null, onSuccess?: () => void)
 export const missingLinkText = 'לא הוגדר במחזור לינק לדף השיווק, ולכן התזכורת תישלח בלי קישור. אפשר להוסיף אותו בפרטי המחזור.';
 
 /** ההודעה "X חברים ביקשו תזכורות". עם cycle מוצג גם כפתור שליחה (כשהרישום למחזור פתוח) */
-export function ReminderNotice({ requests, cycle }: { requests: ReminderRequest[]; cycle?: { id: number; marketingUrl: string | null } }) {
+export function ReminderNotice({ requests, cycle, showEmpty }: { requests: ReminderRequest[]; cycle?: { id: number; marketingUrl: string | null }; showEmpty?: boolean }) {
   const [open, setOpen] = useState(false);
   const send = useSendReminders(cycle?.id ?? null);
-  if (!requests.length) return null;
+  if (!requests.length) return showEmpty ? <InlineAlert tone="blue">אף חבר עוד לא ביקש תזכורת להרשמה למחזור הבא.</InlineAlert> : null;
   return (
     <InlineAlert tone="blue">
       <strong>{requests.length === 1 ? 'חבר אחד ביקש תזכורת' : `${requests.length} חברים ביקשו תזכורות`} להרשמה למחזור הבא</strong>

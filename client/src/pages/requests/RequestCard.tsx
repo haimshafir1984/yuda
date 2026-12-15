@@ -82,14 +82,14 @@ function DetailsTab({ r, editing, setEditing }: { r: ServiceRequest; editing: bo
 }
 
 // ----- טאב 2: טיפול בפנייה -----
-type Action = 'assign' | 'status' | 'note' | 'contact' | 'decision' | 'link' | null;
+type Action = 'assign' | 'status' | 'note' | 'contact' | 'decision' | 'link' | 'priority' | 'close' | null;
 
 function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Action; onClose: () => void }) {
   const staff = useStaff();
   const treatments = useQuery({ queryKey: ['member-treatments', r.memberId], queryFn: () => api.get<Treatment[]>(`/members/${r.memberId}/treatments`), enabled: action === 'link' });
   const [v, setV] = useState({
     assignee: r.assignee ?? '', status: r.status as string, reason: '', text: '', mode: 'PHONE', date: todayStr(), decision: 'SOCIAL_WORK_NEEDED', note: '',
-    treatmentId: '',
+    treatmentId: '', priority: r.priority as string, closeStatus: 'HANDLED',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (k: keyof typeof v, val: string | boolean) => { setV((p) => ({ ...p, [k]: val })); setErrors((p) => ({ ...p, [k]: '' })); };
@@ -100,6 +100,8 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
       switch (action) {
         case 'assign': return api.post(`${base}/assign`, { assignee: v.assignee });
         case 'status': return api.post(`${base}/status`, { status: v.status, reason: v.reason });
+        case 'close': return api.post(`${base}/status`, { status: v.closeStatus, reason: v.reason });
+        case 'priority': return api.put(base, { priority: v.priority });
         case 'note': return api.post(`${base}/notes`, { text: v.text });
         case 'contact': return api.post(`${base}/contacts`, { text: v.text, mode: v.mode, date: v.date });
         case 'decision': return api.post(`${base}/decision`, { decision: v.decision, note: v.note });
@@ -117,6 +119,7 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
   const submit = () => {
     const e: Record<string, string> = {};
     if (action === 'assign' && !v.assignee) e.assignee = 'יש לבחור גורם אחראי';
+    if (action === 'close' && v.closeStatus === 'CLOSED' && !v.reason.trim()) e.reason = 'בסגירת פנייה יש להזין סיבת סגירה או סיכום טיפול';
     if (action === 'status' && v.status === 'CLOSED' && !v.reason.trim()) e.reason = 'בסגירת פנייה יש להזין סיבת סגירה או סיכום טיפול';
     if ((action === 'note' || action === 'contact') && !v.text.trim()) e.text = 'יש להזין טקסט';
     if (action === 'link' && !v.treatmentId) e.treatmentId = 'יש לבחור תהליך שפ"ח';
@@ -125,7 +128,7 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
   };
 
   const titles: Record<Exclude<Action, null>, string> = {
-    assign: 'שיוך גורם אחראי', status: 'עדכון סטטוס', note: 'הוספת הערת טיפול', contact: 'תיעוד שיחה או פגישה', decision: 'קביעת החלטה', link: 'קישור לתהליך שפ״ח קיים',
+    priority: 'שינוי עדיפות', close: 'סגירת פנייה', assign: 'שיוך גורם אחראי', status: 'עדכון סטטוס', note: 'הוספת הערת טיפול', contact: 'תיעוד שיחה או פגישה', decision: 'קביעת החלטה', link: 'קישור לתהליך שפ״ח קיים',
   };
   return (
     <Dialog open={!!action} onOpenChange={(o) => !o && !run.isPending && onClose()} title={action ? titles[action] : ''} wide
@@ -133,6 +136,13 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
       {action && (
         <div className="space-y-4">
           {action === 'assign' && <Field label="גורם אחראי" required error={errors.assignee}><Select value={v.assignee} onChange={(e) => set('assignee', e.target.value)}><option value="">בחירה...</option>{(staff.data?.staff ?? []).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>}
+          {action === 'priority' && <Field label="עדיפות"><Select value={v.priority} onChange={(e) => set('priority', e.target.value)}>{Object.entries(priorityLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>}
+          {action === 'close' && (
+            <>
+              <Field label="סיום הטיפול"><Select value={v.closeStatus} onChange={(e) => set('closeStatus', e.target.value)}><option value="HANDLED">טופלה</option><option value="REJECTED">נדחתה</option><option value="CLOSED">נסגרה</option></Select></Field>
+              <Field label={v.closeStatus === 'CLOSED' ? 'סיבת סגירה / סיכום טיפול' : 'הערה (אופציונלי)'} required={v.closeStatus === 'CLOSED'} error={errors.reason}><Textarea className="min-h-20" value={v.reason} onChange={(e) => set('reason', e.target.value)} /></Field>
+            </>
+          )}
           {action === 'status' && (
             <>
               <Field label="סטטוס חדש"><Select value={v.status} onChange={(e) => set('status', e.target.value)}>{Object.entries(requestStatusLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
@@ -173,6 +183,7 @@ function HandlingDialogs({ r, action, onClose }: { r: ServiceRequest; action: Ac
 }
 
 function HandlingTab({ r }: { r: ServiceRequest }) {
+  const [followUp, setFollowUp] = useState(false);
   const canSocial = useCan('socialWork');
   const canTreat = useCan('treatments');
   const canFamily = useCan('family');
@@ -188,13 +199,16 @@ function HandlingTab({ r }: { r: ServiceRequest }) {
           <Button onClick={() => setAction('note')}>הוספת הערת טיפול</Button>
           <Button onClick={() => setAction('contact')}>תיעוד שיחה או פגישה</Button>
           <Button onClick={() => setAction('decision')}>קביעת החלטה</Button>
+          <Button onClick={() => setAction('priority')}>שינוי עדיפות</Button>
+          <Button onClick={() => setAction('close')}>סגירת פנייה</Button>
+          {(canSocial || canTreat || (canFamily && r.type === 'FAMILY_MEDIATION')) && <Button variant="primary" aria-expanded={followUp} onClick={() => setFollowUp(!followUp)}>פתיחת תהליך המשך</Button>}
         </div>
         {r.decision && <p className="mt-3 text-sm text-slate-700">החלטה אחרונה: <strong>{decisionLabel[r.decision]}</strong></p>}
       </Card>
-      {(canSocial || canTreat || (canFamily && r.type === 'FAMILY_MEDIATION')) && <Card className="p-4">
+      {followUp && (canSocial || canTreat || (canFamily && r.type === 'FAMILY_MEDIATION')) && <Card className="p-4">
         <h2 className="mb-3 font-semibold text-slate-900">פתיחת תהליך המשך</h2>
         <div className="flex flex-wrap gap-2">
-          {canSocial && <Button variant="primary" onClick={() => nav(`/plans?new=consultation&member=${r.memberId}&request=${r.id}`)}>פתח ייעוץ קצר</Button>}
+          {canSocial && <Button variant="primary" onClick={() => nav(`/consultations?new=consultation&member=${r.memberId}&request=${r.id}`)}>פתח ייעוץ קצר</Button>}
           {canSocial && <Button onClick={() => nav(`/plans?new=plan&member=${r.memberId}&request=${r.id}`)}>פתח תכנית אישית</Button>}
           {canTreat && <Button onClick={() => nav(`/treatments/new?memberId=${r.memberId}&requestId=${r.id}`)}>פתח תהליך שפ״ח</Button>}
           {canFamily && r.type === 'FAMILY_MEDIATION' && <Button variant="primary" onClick={() => nav(`/mediations?new=${r.memberId}`)}>פתח כרטיס גישור</Button>}
@@ -203,6 +217,8 @@ function HandlingTab({ r }: { r: ServiceRequest }) {
         {canTreat && <p className="mt-2 text-xs text-slate-500">שפ״ח נפתח במסך שפ״ח הקיים, עם כל כללי הפתיחה והאישור (כולל אישור יהודה). לאחר היצירה הוא מקושר לפנייה אוטומטית.</p>}
       </Card>}
       {action && <HandlingDialogs key={action} r={r} action={action} onClose={() => setAction(null)} />}
+      <h2 className="font-semibold text-slate-900">היסטוריית פעולות</h2>
+      <HistoryTab id={r.id} />
     </div>
   );
 }
@@ -263,7 +279,7 @@ export default function RequestCard() {
   if (isLoading) return <Spinner />;
   if (error || !r) return <ErrorBlock error={error ?? new Error('הפנייה לא נמצאה')} onRetry={() => refetch()} />;
   const tabs = [
-    { value: 'details', label: 'פרטי פנייה' }, { value: 'handling', label: 'טיפול בפנייה' }, { value: 'history', label: 'היסטוריית פעולות' }, { value: 'related', label: 'תהליכים קשורים' },
+    { value: 'details', label: 'פרטי פנייה' }, { value: 'handling', label: 'טיפול והיסטוריה' }, { value: 'related', label: 'תהליכים קשורים' },
   ];
   return (
     <>
@@ -287,7 +303,6 @@ export default function RequestCard() {
         <TabsList tabs={tabs} />
         <TabsContent value="details"><DetailsTab key={editing ? 'e' : 'v'} r={r} editing={editing} setEditing={setEditing} /></TabsContent>
         <TabsContent value="handling"><HandlingTab r={r} /></TabsContent>
-        <TabsContent value="history"><HistoryTab id={r.id} /></TabsContent>
         <TabsContent value="related"><RelatedTab id={r.id} memberId={r.memberId} /></TabsContent>
       </Tabs>
       </>

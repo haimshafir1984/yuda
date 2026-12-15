@@ -13,7 +13,7 @@ import { CareMeta, EntriesTable, EntryDialog, PlanFull, ReferralsCard, needText,
 type Pick = { code: string; detail: string };
 
 /** בחירה מרובה עם פירוט קצר ליד כל תחום שנבחר */
-function DetailedPicker({ groups, value, onChange, locked }: { groups: { title: string; items: Record<string, string> }[]; value: Pick[]; onChange: (v: Pick[]) => void; locked?: string }) {
+function DetailedPicker({ groups, value, onChange, required }: { groups: { title: string; items: Record<string, string> }[]; value: Pick[]; onChange: (v: Pick[]) => void; required?: string }) {
   const find = (code: string) => value.find((v) => v.code === code);
   return (
     <div className="space-y-3">
@@ -25,7 +25,7 @@ function DetailedPicker({ groups, value, onChange, locked }: { groups: { title: 
               const chosen = find(code);
               return (
                 <div key={code} className="flex flex-wrap items-center gap-2">
-                  <span className="w-64"><Checkbox label={label} checked={!!chosen || code === locked} disabled={code === locked} onChange={(c) => onChange(c ? [...value, { code, detail: '' }] : value.filter((v) => v.code !== code))} /></span>
+                  <span className="w-64"><Checkbox label={code === required ? <>{label} <span className="text-red-600" aria-hidden>*</span><span className="sr-only">(חובה)</span></> : label} checked={!!chosen} onChange={(c) => onChange(c ? [...value, { code, detail: '' }] : value.filter((v) => v.code !== code))} /></span>
                   {chosen && <Input aria-label={`פירוט: ${label}`} placeholder="פירוט קצר" className="min-w-56 flex-1" value={chosen.detail} onChange={(e) => onChange(value.map((v) => (v.code === code ? { ...v, detail: e.target.value } : v)))} />}
                 </div>
               );
@@ -38,7 +38,7 @@ function DetailedPicker({ groups, value, onChange, locked }: { groups: { title: 
 }
 
 function BuildForm({ p, meta, onDone }: { p: PlanFull; meta: CareMeta; onDone: () => void }) {
-  const [f, setF] = useState({ background: p.background ?? '', plannedEndDate: p.plannedEndDate ?? '', needs: p.needs, externalCurrent: p.externalCurrent, responses: p.responses });
+  const [f, setF] = useState({ background: p.background ?? '', needs: p.needs, externalCurrent: p.externalCurrent, responses: p.responses });
   const [error, setError] = useState('');
   const save = useAction(() => api.put(`/plans/${p.id}`, f), { success: 'בניית התכנית נשמרה', silentCodes: ['VALIDATION'], onSuccess: onDone, onError: (e: ApiError) => setError(Object.values(e.fields)[0] ?? e.message) });
   const responseGroups = [...meta.responseGroups, { title: 'תיווך / הפניה למענים חיצוניים', items: Object.fromEntries(Object.entries(meta.externalTypes).map(([k, l]) => [`REF:${k}`, l])) }];
@@ -51,18 +51,17 @@ function BuildForm({ p, meta, onDone }: { p: PlanFull; meta: CareMeta; onDone: (
         <h3 className="mb-2 font-semibold text-slate-900">מענים חיצוניים שהוא מקבל כיום</h3>
         <div className="space-y-2">
           {f.externalCurrent.map((x, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2">
-              <Select aria-label="סוג המענה" className="w-52" value={x.type} onChange={(e) => setExt(i, { type: e.target.value })}>{Object.entries(meta.externalTypes).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-              <Select aria-label="הגורם" className="w-44" value={x.provider} onChange={(e) => setExt(i, { provider: e.target.value })}>{Object.entries(meta.externalProviders).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-              <Input aria-label="פירוט המענה" placeholder="איזה מענה בדיוק" className="min-w-52 flex-1" value={x.detail} onChange={(e) => setExt(i, { detail: e.target.value })} />
+            <div key={i} className="flex flex-wrap items-end gap-2">
+              <Field label="סוג המענה" className="w-52"><Select value={x.type} onChange={(e) => setExt(i, { type: e.target.value })}>{Object.entries(meta.externalTypes).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+              <Field label="הגורם" className="w-44"><Select value={x.provider} onChange={(e) => setExt(i, { provider: e.target.value })}>{Object.entries(meta.externalProviders).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+              <Field label="פירוט המענה" className="min-w-52 flex-1"><Input placeholder="איזה מענה בדיוק" value={x.detail} onChange={(e) => setExt(i, { detail: e.target.value })} /></Field>
               <Button size="sm" onClick={() => setF({ ...f, externalCurrent: f.externalCurrent.filter((_, j) => j !== i) })}>הסרה</Button>
             </div>
           ))}
-          <Button size="sm" onClick={() => setF({ ...f, externalCurrent: [...f.externalCurrent, { type: 'OTHER', provider: 'OTHER', detail: '' }] })}><Plus className="size-4" aria-hidden /> הוסף מענה</Button>
+          <Button size="sm" onClick={() => setF({ ...f, externalCurrent: [...f.externalCurrent, { type: Object.keys(meta.externalTypes)[0], provider: Object.keys(meta.externalProviders)[0], detail: '' }] })}><Plus className="size-4" aria-hidden /> הוסף מענה</Button>
         </div>
       </div>
-      <div><h3 className="mb-2 font-semibold text-slate-900">המענים שיקבל בחצר</h3><DetailedPicker groups={responseGroups} value={f.responses} onChange={(responses) => setF({ ...f, responses })} locked={meta.alwaysResponse} /></div>
-      <Field label="תאריך סיום מתוכנן" hint="אם ריק: שנה ממועד ההתנעה (באפיון עדיין לא הוגדר איך נקבע)"><Input type="date" className="max-w-56" value={f.plannedEndDate} onChange={(e) => setF({ ...f, plannedEndDate: e.target.value })} /></Field>
+      <div><h3 className="mb-2 font-semibold text-slate-900">המענים שיקבל בחצר</h3><DetailedPicker groups={responseGroups} value={f.responses} onChange={(responses) => setF({ ...f, responses })} required={meta.alwaysResponse} /><p className="mt-2 text-xs text-slate-500">ליווי עו״ס (*) הוא מענה חובה, ובלעדיו אי אפשר להתניע את התכנית.</p></div>
       {error && <InlineAlert tone="red">{error}</InlineAlert>}
       <div className="flex gap-2"><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button><Button onClick={onDone} disabled={save.isPending}>ביטול</Button></div>
     </Card>
@@ -145,14 +144,13 @@ export default function PlanCard() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'תכניות וייעוץ', to: '/plans' }, { label: `תכנית #${p.id}` }]}
+        breadcrumbs={[{ label: 'תכניות אישיות', to: '/plans' }, { label: `תכנית #${p.id}` }]}
         title={<>תכנית אישית: <Link className="text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.memberName}</Link></>}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <Badge tone={planTone(p.status)}>{m.planStatus[p.status]}</Badge>
             <span>עו״סית: {p.socialWorker}</span>
             {p.startedAt && <span>הותנעה {fmtDate(p.startedAt)}</span>}
-            {p.plannedEndDate && <span>סיום מתוכנן {fmtDate(p.plannedEndDate)}</span>}
             {p.subsidized && p.status === 'ACTIVE' && <Badge tone="teal">שייך לביטוח לאומי</Badge>}
           </span>
         }
@@ -178,7 +176,7 @@ export default function PlanCard() {
         </Card>
       )}
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList tabs={[{ value: 'plan', label: 'בניית התכנית ומימוש' }, { value: 'care', label: 'ליווי התכנית' }, { value: 'referrals', label: `הפניות (${p.referrals.filter((r) => r.open).length} במעקב)` }]} />
+        <TabsList tabs={[{ value: 'plan', label: 'בניית התכנית ומימושה' }, { value: 'care', label: 'ליווי התכנית' }, { value: 'referrals', label: `הפניות (${p.referrals.filter((r) => r.open).length} במעקב)` }]} />
         <TabsContent value="plan">
           {editing ? <BuildForm p={p} meta={m} onDone={() => setEditing(false)} /> : (
             <div className="space-y-3">

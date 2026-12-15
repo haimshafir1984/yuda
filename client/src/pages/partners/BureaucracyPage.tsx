@@ -104,7 +104,7 @@ function OutcomeDialog({ row, board, onClose }: { row: Row; board: Board; onClos
           </Select>
         </Field>
         {outcome === 'HANDLED_AT_HAPPENING' && <Field label="תאריך ההפנינג" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
-        {outcome === 'MOVED_TO_CONSULTATION' && <InlineAlert tone="blue">את הייעוץ עצמו פותחים באזור <Link className="underline" to={`/plans?new=consultation&member=${row.memberId}&request=${row.id}`}>תכניות אישיות וייעוץ</Link>.</InlineAlert>}
+        {outcome === 'MOVED_TO_CONSULTATION' && <InlineAlert tone="blue">את הייעוץ עצמו פותחים באזור <Link className="underline" to={`/consultations?new=consultation&member=${row.memberId}&request=${row.id}`}>ייעוץ קצר</Link>.</InlineAlert>}
         {error && <InlineAlert tone="red">{error}</InlineAlert>}
       </div>
     </Dialog>

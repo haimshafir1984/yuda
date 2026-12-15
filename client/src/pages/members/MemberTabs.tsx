@@ -448,14 +448,14 @@ export function SocialServicesTab({ member }: { member: Member }) {
   );
 }
 
-/** "כספים שקיבל": מלגות סיוע מאזור ההוצאות. מוצג רק למי שרואה כספים */
+/** מלגות סיוע מאזור ההוצאות, בתוך הקוביה "מלגות שקיבל". מוצג רק למי שרואה כספים */
 function ReceivedSection({ memberId }: { memberId: number }) {
   const can = useCan('finance', 1);
   const q = useQuery({ queryKey: ['member-received', memberId], queryFn: () => api.get<{ id: number; month: string; kind: string; amount: number | null; paidDate: string | null; dueDate: string }[]>(`/finance/members/${memberId}/received`), enabled: can });
   if (!can) return null;
   return (
-    <Card>
-      <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">כספים שקיבל: מלגות סיוע</h2>
+    <div>
+      <h3 className="border-b border-slate-200 p-3 text-sm font-semibold text-slate-900">מלגות סיוע</h3>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
         <DataTable caption="כספים שקיבל" rows={q.data ?? []} rowKey={(r) => r.id} empty={<EmptyState title="אין מלגות סיוע" />} columns={[
           { key: 'm', header: 'חודש', cell: (r) => r.month },
@@ -464,7 +464,21 @@ function ReceivedSection({ memberId }: { memberId: number }) {
           { key: 'p', header: 'מצב', cell: (r) => (r.paidDate ? `שולם ${fmtDate(r.paidDate)}` : `מתוכנן ל-${fmtDate(r.dueDate)}`) },
         ]} />
       )}
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">קיימים סוגי מלגות נוספים. מלגות סטודנטים מוצגות בקטע הבא. צא ולמד ואלו לאלו יוצגו כשייבנו.</p>
+    </div>
+  );
+}
+
+/** קוביה אחת "מלגות שקיבל": מלגות סיוע ותכנית המלגות לסטודנטים (לימודים תמורת התנדבות) */
+function ScholarshipsReceived({ memberId }: { memberId: number }) {
+  const canFinance = useCan('finance', 1);
+  const canWorkshops = useCan('workshops', 1);
+  if (!canFinance && !canWorkshops) return null;
+  return (
+    <Card>
+      <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">מלגות שקיבל</h2>
+      <p className="border-b border-slate-100 px-3 py-2 text-xs text-slate-500">כל סוגי המלגות: השתתפות, סיוע ולימודים תמורת התנדבות. צא ולמד ואלו לאלו יוצגו כשייבנו.</p>
+      <ReceivedSection memberId={memberId} />
+      <ScholarshipSection memberId={memberId} />
     </Card>
   );
 }
@@ -474,8 +488,7 @@ export function LedgerTab({ memberId }: { memberId: number }) {
     <div className="space-y-4">
       <WorkshopPaymentsSection memberId={memberId} />
       <CopaySection memberId={memberId} />
-      <ReceivedSection memberId={memberId} />
-      <ScholarshipSection memberId={memberId} />
+      <ScholarshipsReceived memberId={memberId} />
     </div>
   );
 }
@@ -526,12 +539,12 @@ function ScholarshipSection({ memberId }: { memberId: number }) {
     { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'ACTIVE' ? 'משתתף' : 'יצא מהמחזור') },
   ];
   return (
-    <Card>
-      <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תכנית מלגות לסטודנטים</h2>
+    <div>
+      <h3 className="border-y border-slate-200 p-3 text-sm font-semibold text-slate-900">תכנית מלגות לסטודנטים (לימודים תמורת התנדבות)</h3>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
         <DataTable caption="השתתפות בתכנית המלגות" columns={columns} rows={q.data ?? []} rowKey={(r) => r.cycleId} onRowClick={(r) => nav(`/scholarships/${r.cycleId}`)} empty={<EmptyState title="לא משתתף בתכנית המלגות" />} />
       )}
-    </Card>
+    </div>
   );
 }
 

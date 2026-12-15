@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
 import { ReminderNotice } from './Reminders';
 import SessionPlanner from './SessionPlanner';
 import {
@@ -36,6 +36,13 @@ function DetailsTab({ c, canEdit }: Props) {
     { success: 'הפרטים נשמרו' },
   );
   const registration = useAction((open: boolean) => api.put(`/scholarships/cycles/${c.id}`, { registrationOpen: open }), { success: 'נשמר' });
+  const [missing, setMissing] = useState<string[]>([]);
+  // לפרסום באתר נדרשים הפרטים הבסיסיים. "תוכן לאתר" עוד לא נדרש, כי הלשונית ריקה
+  const publish = () => {
+    const m = [!c.name.trim() && 'שם', !c.year && 'שנה', c.weekday === null && 'יום בשבוע', !c.startDate && 'תאריך התחלה'].filter(Boolean) as string[];
+    setMissing(m);
+    if (!m.length) registration.mutate(true);
+  };
   const counts = c.participantCounts;
   const main = useQuery({ queryKey: ['scholarships'], queryFn: () => api.get<ProgramMain>('/scholarships') });
   return (
@@ -43,13 +50,14 @@ function DetailsTab({ c, canEdit }: Props) {
       {canEdit && c.registrationOpen && c.status !== 'FINISHED' && <ReminderNotice requests={main.data?.reminderRequests ?? []} cycle={c} />}
       <Card className="p-4">
         <dl className="grid gap-4 sm:grid-cols-4">
-          <Info label="מספר המחזור לבונה האתר">{c.id}</Info>
-          <Info label="תאריך סיום">{c.endDate ? fmtDate(c.endDate) : 'מתמלא בסיום'}</Info>
           <Info label="מפגשי לימוד שהתקיימו">{c.studySessionsHeld}</Info>
           <Info label="משתתפי שנה מלאה">{counts.full}</Info>
           <Info label="משתתפי חצי (חורף / קיץ)">{counts.winter} / {counts.summer}</Info>
-          <Info label="רישום דרך האתר">{c.registrationOpen ? 'פתוח' : 'סגור'} {canEdit && c.status !== 'FINISHED' && <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate(!c.registrationOpen)}>{c.registrationOpen ? 'סגירה' : 'פתיחה'}</button>}</Info>
+          <Info label="פרסום באתר">{c.registrationOpen ? 'מפורסם, הרישום פתוח' : 'לא מפורסם'} {canEdit && c.status !== 'FINISHED' && (c.registrationOpen
+            ? <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate(false)}>הסר פרסום</button>
+            : <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={publish}>פרסם באתר</button>)}</Info>
         </dl>
+        {missing.length > 0 && <div className="mt-3"><InlineAlert>כדי לפרסם באתר צריך למלא ולשמור את הפרטים הבאים: {missing.join(', ')}.</InlineAlert></div>}
       </Card>
       <Card className="p-4">
         <fieldset disabled={!canEdit} className="grid gap-3 sm:grid-cols-2">
@@ -57,6 +65,7 @@ function DetailsTab({ c, canEdit }: Props) {
           <Field label="שנה" required><Input type="number" value={v.year} onChange={(e) => setV({ ...v, year: e.target.value })} /></Field>
           <Field label="יום בשבוע"><Select value={v.weekday} onChange={(e) => setV({ ...v, weekday: e.target.value })}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
           <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={(e) => setV({ ...v, startDate: e.target.value })} /></Field>
+          <Field label="תאריך סיום" hint="מתמלא כשהמחזור מסומן כהסתיים"><Input readOnly disabled value={c.endDate ? fmtDate(c.endDate) : ''} placeholder="—" /></Field>
           <Field label="לינק לדף השיווק באתר"><Input ltr value={v.marketingUrl} onChange={(e) => setV({ ...v, marketingUrl: e.target.value })} /></Field>
           <div className="flex items-end"><Checkbox label="המחזור משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(x) => setV({ ...v, nationalInsurance: x })} /></div>
           <Field label="בונוס מיוחד: אחוז השתתפות מינימלי" hint="לא חובה. מחושב כשהמחזור מסומן כהסתיים."><Input type="number" min={1} max={100} value={v.bonusMinPercent} onChange={(e) => setV({ ...v, bonusMinPercent: e.target.value })} /></Field>
@@ -102,13 +111,11 @@ function CandidatesTab({ c, canEdit }: Props) {
 
 function AddCandidate({ cycleId, onClose }: { cycleId: number; onClose: () => void }) {
   const [member, setMember] = useState<PickedMember | null>(null);
-  const [answers, setAnswers] = useState('');
-  const save = useAction(() => api.post(`/scholarships/cycles/${cycleId}/candidates`, { memberId: member!.id, answers }), { success: 'המועמדות נרשמה ונשלח אישור קבלה', onSuccess: onClose });
+  const save = useAction(() => api.post(`/scholarships/cycles/${cycleId}/candidates`, { memberId: member!.id }), { success: 'המועמדות נרשמה ונשלח אישור קבלה', onSuccess: onClose });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} wide title="הוספת מועמד" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!member} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
       <div className="space-y-3">
         <MemberPicker value={member} onChange={setMember} selectable />
-        <Field label="תשובות מטופס המועמדות (רשות)"><Textarea value={answers} onChange={(e) => setAnswers(e.target.value)} /></Field>
       </div>
     </Dialog>
   );
@@ -128,8 +135,8 @@ function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candid
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} wide title={x.fullName} footer={<Button onClick={onClose}>סגירה</Button>}>
       <div className="space-y-4">
-        <p className="text-sm text-slate-600"><Link className="text-teal-700 hover:underline" to={`/members/${x.memberId}`}>לכרטיס החבר</Link> · <Ltr>{x.phone}</Ltr> · הוגש ב-{fmtDate(x.submittedAt)}</p>
-        {x.answers && <div className="rounded-md bg-slate-50 p-3 text-sm whitespace-pre-wrap">{x.answers}</div>}
+        <p className="text-sm text-slate-600"><Link className="text-teal-700 hover:underline" to={`/members/${x.memberId}`}>לכרטיס החבר</Link> · הוגש ב-{fmtDate(x.submittedAt)}</p>
+        <div className="rounded-md bg-slate-50 p-3 text-sm whitespace-pre-wrap">{x.answers ?? <span className="text-slate-500">תשובות המועמד מהטופס באתר יוצגו כאן.</span>}</div>
         {decided ? (
           <InlineAlert tone={x.status === 'ACCEPTED' ? 'green' : 'amber'}>
             {candidateStatusLabel[x.status].text}{x.rejectionReason ? `: ${x.rejectionReason}` : ''}{x.decidedByName ? ` (${x.decidedByName})` : ''}
@@ -144,15 +151,15 @@ function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candid
                 <Field label="המראיין"><Input value={interviewer} onChange={(e) => setInterviewer(e.target.value)} /></Field>
               </div>
               <Field label="הערה בסוף הראיון"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-              <Button loading={interview.isPending} onClick={() => interview.mutate(undefined)}>שמירה כ"הוזמן לראיון"</Button>
+              <Button loading={interview.isPending} onClick={() => interview.mutate(undefined)}>נחליט אחרי ראיון</Button>
             </fieldset>
             <div className="flex flex-wrap items-end gap-2">
               <Field label="סוג השתתפות"><Select value={participation} onChange={(e) => setParticipation(e.target.value as Participation)}>{Object.entries(participationLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-              <Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(undefined)}>קבלה לתכנית</Button>
+              <Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(undefined)}>קבל</Button>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <Field label="סיבת דחייה"><Select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">בחירה</option>{main.data?.rejectionReasons.map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
-              <Button disabled={!reason} loading={reject.isPending} onClick={() => reject.mutate(undefined)}>דחייה</Button>
+              <Button disabled={!reason} loading={reject.isPending} onClick={() => reject.mutate(undefined)}>דחה</Button>
             </div>
           </>
         )}
@@ -166,6 +173,9 @@ function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candid
 function ParticipantsTab({ c, canEdit }: Props) {
   const [openId, setOpenId] = useState<number | null>(null);
   const open = c.participants.find((p) => p.id === openId);
+  const [showIntake, setShowIntake] = useState(false);
+  const intake = open ? c.candidates.find((x) => x.memberId === open.memberId) : undefined;
+  const rejected = c.candidates.filter((x) => x.status === 'REJECTED');
   const update = useAction((v: { id: number; status: 'ACTIVE' | 'LEFT' }) => api.put(`/scholarships/participants/${v.id}`, { status: v.status }), { success: 'נשמר' });
   const columns: Column<Participant>[] = [
     { key: 'n', header: 'שם', cell: (p) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.fullName}</Link> },
@@ -178,15 +188,39 @@ function ParticipantsTab({ c, canEdit }: Props) {
   return (
     <Card>
       <DataTable caption="משתתפים" columns={columns} rows={c.participants} rowKey={(p) => p.id} empty={<EmptyState title="אין עדיין משתתפים" text="משתתפים מתווספים כשמקבלים מועמדים." />} />
+      {rejected.length > 0 && (
+        <div className="border-t border-slate-200">
+          <h3 className="p-3 text-sm font-semibold text-slate-900">מועמדים שנדחו</h3>
+          <DataTable
+            caption="מועמדים שנדחו" rowKey={(x) => x.id} rows={rejected}
+            columns={[
+              { key: 'n', header: 'שם', cell: (x: Candidate) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${x.memberId}`}>{x.fullName}</Link> },
+              { key: 'r', header: 'סיבת הדחייה', cell: (x: Candidate) => x.rejectionReason ?? '—' },
+              { key: 'b', header: 'נדחה על ידי', cell: (x: Candidate) => x.decidedByName ?? '—' },
+            ]}
+          />
+        </div>
+      )}
       {open && (
         <Dialog
-          open onOpenChange={(o) => !o && setOpenId(null)} wide title={open.fullName} description={participationLabel[open.participation]}
+          open onOpenChange={(o) => { if (!o) { setOpenId(null); setShowIntake(false); } }} wide title={open.fullName} description={participationLabel[open.participation]}
           footer={<>
             {canEdit && <Button loading={update.isPending} onClick={() => update.mutate({ id: open.id, status: open.status === 'ACTIVE' ? 'LEFT' : 'ACTIVE' })}>{open.status === 'ACTIVE' ? 'הוצאה מהמחזור' : 'החזרה למחזור'}</Button>}
             <Button onClick={() => setOpenId(null)}>סגירה</Button>
           </>}
         >
           <div className="space-y-3 text-sm">
+            <p>סטטוס: {open.status === 'ACTIVE' ? 'משתתף כעת' : `יצא מהמחזור${open.leftAt ? ` ב-${fmtDate(open.leftAt)}` : ''}`}</p>
+            <button type="button" className="text-teal-700 hover:underline" aria-expanded={showIntake} onClick={() => setShowIntake(!showIntake)}>{showIntake ? 'הסתר פרטי קבלה' : 'הצג פרטי קבלה'}</button>
+            {showIntake && (
+              <div className="space-y-1 rounded-md bg-slate-50 p-3">
+                <p>התקבל ב-{fmtDate(open.acceptedAt)}{intake?.decidedByName ? ` (${intake.decidedByName})` : ''}</p>
+                {intake?.submittedAt && <p>מועמדות הוגשה ב-{fmtDate(intake.submittedAt)}</p>}
+                {intake?.interviewDate && <p>ראיון: {fmtDate(intake.interviewDate)}{intake.interviewer ? ` עם ${intake.interviewer}` : ''}</p>}
+                {intake?.interviewNote && <p>הערת המראיין: {intake.interviewNote}</p>}
+                <p className="whitespace-pre-wrap">{intake?.answers ?? <span className="text-slate-500">תשובות המועמד מהטופס באתר יוצגו כאן.</span>}</p>
+              </div>
+            )}
             <p>השתתף ב-{open.eligibility.attended} מפגשים מתוך {open.eligibility.held}, סה״כ {open.eligibility.percent}%.</p>
             <table className="w-full text-right">
               <caption className="sr-only">זכאות לפי חודש</caption>
@@ -197,8 +231,16 @@ function ParticipantsTab({ c, canEdit }: Props) {
                 ))}
               </tbody>
             </table>
-            {open.eligibility.taskBonuses.map((t) => <p key={t.name}>בונוס משימה "{t.name}": {fmtMoney(t.amount)}</p>)}
-            {open.eligibility.specialBonus > 0 && <p>בונוס מיוחד: {fmtMoney(open.eligibility.specialBonus)}</p>}
+            <div>
+              <h4 className="font-semibold">משימות</h4>
+              {c.tasks.length === 0 ? <p className="text-slate-500">עוד לא הוגדרו משימות.</p> : (
+                <ul className="mt-1 space-y-0.5">
+                  {c.tasks.map((t) => <li key={t.id}>{t.name}: {t.submittedIds.includes(open.id) ? 'הוגשה' : 'לא הוגשה'}{t.bonusAmount ? ` (בונוס ${fmtMoney(t.bonusAmount)})` : ''}</li>)}
+                </ul>
+              )}
+            </div>
+            <p>בונוס סוף תכנית: {c.bonusAmount && c.bonusMinPercent ? `${fmtMoney(c.bonusAmount)} ל-${c.bonusMinPercent}% השתתפות. ${open.eligibility.specialBonus > 0 ? `הוענק: ${fmtMoney(open.eligibility.specialBonus)}` : 'יחושב כשהמחזור יסומן כהסתיים.'}` : 'לא הוגדר במחזור.'}</p>
+            <p className="text-slate-500">משוב אמצע ומשוב סוף: יוצגו כאן כשיווצרו.</p>
             <p className="text-base font-semibold">סך המלגה עד עכשיו: {fmtMoney(open.eligibility.total)}</p>
           </div>
         </Dialog>
@@ -209,20 +251,23 @@ function ParticipantsTab({ c, canEdit }: Props) {
 
 /* ---------- מפגשים ונוכחות ---------- */
 
+/** מפגש עתידי שעוד לא סומן: מוצג באפור, בלי כפתור נוכחות */
+const notYet = (s: Session) => s.held === null && s.date > todayStr();
+
 function SessionsTab({ c, canEdit }: Props) {
   const [marking, setMarking] = useState<Session | null>(null);
   const [editing, setEditing] = useState<Session | null>(null);
   const [planning, setPlanning] = useState(false);
   const remove = useAction((id: number) => api.del(`/scholarships/sessions/${id}`), { success: 'המפגש נמחק' });
   const columns: Column<Session>[] = [
-    { key: 'd', header: 'תאריך', cell: (s) => `${fmtDate(s.date)}${s.startTime ? ` ${s.startTime}` : ''}` },
-    { key: 'k', header: 'סוג', cell: (s) => (s.kind === 'BONDING' ? `${sessionKindLabel.BONDING}${s.name ? `: ${s.name}` : ''}` : sessionKindLabel.STUDY) },
-    { key: 't', header: 'נושא', cell: (s) => s.topic ?? '—' },
-    { key: 'l', header: 'מרצה', cell: (s) => s.lecturerName ?? '—' },
-    { key: 'h', header: 'נוכחות', cell: (s) => (s.held === null ? <Badge tone="amber">טרם סומנה</Badge> : s.held ? <Badge tone="green">{s.presentIds.length} נכחו</Badge> : <Badge>לא התקיים</Badge>) },
+    { key: 'd', header: 'תאריך', cell: (s) => <span className={notYet(s) ? 'text-slate-400' : undefined}>{fmtDate(s.date)}{s.startTime ? ` ${s.startTime}${s.endTime ? `-${s.endTime}` : ''}` : ''}</span> },
+    { key: 'k', header: 'סוג', cell: (s) => <span className={notYet(s) ? 'text-slate-400' : undefined}>{s.kind === 'BONDING' ? `${sessionKindLabel.BONDING}${s.name ? `: ${s.name}` : ''}` : sessionKindLabel.STUDY}</span> },
+    { key: 't', header: 'נושא', cell: (s) => <span className={notYet(s) ? 'text-slate-400' : undefined}>{s.topic ?? '—'}</span> },
+    { key: 'l', header: 'מרצה', cell: (s) => <span className={notYet(s) ? 'text-slate-400' : undefined}>{s.lecturerName ?? '—'}</span> },
+    { key: 'h', header: 'נוכחות', cell: (s) => (notYet(s) ? <span className="text-slate-400">טרם התקיים</span> : s.held === null ? <Badge tone="amber">טרם סומנה</Badge> : s.held ? <Badge tone="green">{s.presentIds.length} נכחו</Badge> : <Badge>לא התקיים</Badge>) },
     ...(canEdit ? [{ key: 'o', header: 'פעולה', cell: (s: Session) => (
       <div className="flex gap-1">
-        <Button size="sm" onClick={() => setMarking(s)}>נוכחות</Button>
+        {!notYet(s) && <Button size="sm" onClick={() => setMarking(s)}>נוכחות</Button>}
         <Button size="sm" onClick={() => setEditing(s)}>עריכה</Button>
         {s.held === null && !s.paid && <Button size="sm" onClick={() => remove.mutate(s.id)}>מחיקה</Button>}
       </div>
@@ -232,8 +277,9 @@ function SessionsTab({ c, canEdit }: Props) {
     <div className="space-y-3">
       <InlineAlert tone="blue">הנוכחות מסומנת ידנית. החיבור לשעון טביעת האצבע עוד לא קיים. לפי האפיון, איחור של 10 דקות ומעלה נחשב חיסור.</InlineAlert>
       <Card>
-        {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מועדים'}</Button></div>}
-        {planning && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} startDate={c.startDate} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
+        {(c.weekday === null || !c.startDate) && <div className="border-b border-slate-200 p-3"><InlineAlert>רשימת המפגשים נוצרת אוטומטית כשמגדירים בפרטים הבסיסיים יום בשבוע ותאריך התחלה.</InlineAlert></div>}
+        {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מפגש'}</Button></div>}
+        {planning && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
         <DataTable caption="מפגשים וימי גיבוש" columns={columns} rows={c.sessions} rowKey={(s) => s.id} empty={<EmptyState title="עוד לא הוגדרו מפגשים" />} />
       </Card>
       {marking && <AttendanceDialog session={marking} participants={c.participants} onClose={() => setMarking(null)} />}
@@ -291,6 +337,7 @@ function TasksTab({ c, canEdit }: Props) {
   const [marking, setMarking] = useState<Task | null>(null);
   const columns: Column<Task>[] = [
     { key: 'n', header: 'שם המשימה', cell: (t) => <span className="font-medium">{t.name}</span> },
+    { key: 'dd', header: 'תאריך הגדרה', cell: (t) => (t.definedDate ? fmtDate(t.definedDate) : '—') },
     { key: 'd', header: 'תיאור', cell: (t) => t.description ?? '—' },
     { key: 'g', header: 'פרטי / קבוצתי', cell: (t) => (t.isGroup ? 'קבוצתי' : 'פרטי') },
     { key: 'b', header: 'בונוס', cell: (t) => (t.bonusAmount ? fmtMoney(t.bonusAmount) : 'ללא') },
@@ -346,10 +393,13 @@ export default function CyclePage() {
   const c = q.data;
   // בזמן רישום מוצגים רק הטאבים של התקופה. כל היתר נפתחים כשהמחזור מתקיים
   const running = c.status !== 'UPCOMING';
+  // כשהמחזור מתקיים לשונית המועמדים נעלמת, אלא אם עוד יש מי שממתין להחלטה
+  const showCandidates = !running || c.pendingCandidates > 0;
   const tabs = [
     { value: 'details', label: 'פרטים בסיסיים' },
+    { value: 'content', label: 'תוכן לאתר' },
     { value: 'lecturers', label: 'מרצים' },
-    { value: 'candidates', label: c.pendingCandidates ? `מועמדים (${c.pendingCandidates} ממתינים)` : 'מועמדים' },
+    ...(showCandidates ? [{ value: 'candidates', label: c.pendingCandidates ? `מועמדים (${c.pendingCandidates} ממתינים)` : 'מועמדים' }] : []),
     { value: 'participants', label: 'משתתפים' },
     { value: 'sessions', label: running ? 'מפגשים וימי גיבוש' : 'מפגשים' },
     ...(running ? [{ value: 'tasks', label: 'משימות' }, { value: 'costs', label: 'הוצאות' }, { value: 'feedback', label: 'משובים', future: true }] : []),
@@ -367,9 +417,10 @@ export default function CyclePage() {
           </>
         )}
       />
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tabs.some((t) => t.value === tab) ? tab : 'details'} onValueChange={setTab}>
         <TabsList tabs={tabs} />
         <TabsContent value="details"><DetailsTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="content"><InlineAlert>תוכן לאתר: הלשונית תיבנה בהמשך.</InlineAlert></TabsContent>
         <TabsContent value="lecturers">
           <Card className="space-y-4 p-4">
             <LecturersEditor cycleId={c.id} lecturers={c.lecturers} disabled={!canEdit} />

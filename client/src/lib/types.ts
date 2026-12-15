@@ -81,6 +81,8 @@ export interface Workshop {
   facilitatorIsMember: boolean;
   location: string | null;
   audienceNote: string | null;
+  uniqueTrait1: string | null;
+  uniqueTrait2: string | null;
   imageFileId: number | null;
   facilitatorImageFileId: number | null;
   cardImageFileId: number | null;

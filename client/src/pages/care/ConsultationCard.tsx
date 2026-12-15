@@ -33,22 +33,39 @@ export default function ConsultationCard() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'תכניות וייעוץ', to: '/plans' }, { label: `ייעוץ #${c.id}` }]}
+        breadcrumbs={[{ label: 'ייעוץ קצר', to: '/consultations' }, { label: `ייעוץ #${c.id}` }]}
         title={<>ייעוץ קצר: <Link className="text-teal-700 hover:underline" to={`/members/${c.memberId}`}>{c.memberName}</Link></>}
-        subtitle={<span className="flex flex-wrap items-center gap-x-3"><Badge tone={active ? 'green' : 'gray'}>{active ? 'פעיל' : 'הסתיים'}</Badge><span>עו״סית: {c.socialWorker}</span><span>{c.natures.map((x) => m.natures[x]).join(', ')}</span><span>מ-{fmtDate(c.startDate)}</span><span>{c.meetings} פגישות</span></span>}
         actions={<>
           {active && <Button variant="danger" disabled={readOnly} onClick={() => setFinishing(true)}>סיום ייעוץ</Button>}
-          <Button onClick={() => nav('/plans')}><ArrowRight className="size-4" aria-hidden /> חזרה לרשימה</Button>
+          <Button onClick={() => nav('/consultations')}><ArrowRight className="size-4" aria-hidden /> חזרה לרשימה</Button>
         </>}
       />
       <ReadOnlyBanner />
       <div className="space-y-4">
+        <Card className="p-4">
+          <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              ['סטטוס', <Badge key="s" tone={active ? 'green' : 'gray'}>{active ? 'פעיל' : 'הסתיים'}</Badge>],
+              ['עו״סית', c.socialWorker],
+              ['מהות', c.natures.map((x) => m.natures[x]).join(', ')],
+              ['תאריך התחלה', fmtDate(c.startDate)],
+              ['תאריך סיום', c.endDate ? fmtDate(c.endDate) : '—'],
+              ['פגישות', c.meetings],
+            ].map(([label, value]) => (
+              <div key={label as string}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{value}</dd></div>
+            ))}
+          </dl>
+        </Card>
         {c.meetings > 4 && active && <InlineAlert tone="amber"><span className="block">ייעוץ קצר כולל בדרך כלל עד 4 פגישות. כדאי לשקול תכנית אישית.</span></InlineAlert>}
         {c.endNotes && <Card className="p-4 text-sm">הערות בסיום: {c.endNotes}</Card>}
         <div className="flex flex-wrap gap-2">
           {['MEETING', 'CALL', 'CORRESPONDENCE', 'EXTERNAL', 'CANCELLED'].map((k) => <Button key={k} size="sm" disabled={readOnly || !active} onClick={() => setEntryKind(k)}><Plus className="size-4" aria-hidden /> {m.entryKinds[k]}</Button>)}
         </div>
-        <Card><h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תיעוד</h2><EntriesTable meta={m} title="תיעוד הייעוץ" entries={c.entries} /></Card>
+        <Card><h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">תיעוד</h2><EntriesTable compact meta={m} title="תיעוד הייעוץ" entries={c.entries.filter((e) => e.kind !== 'EXTERNAL')} /></Card>
+        <Card>
+          <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">אינטראקציות עם גורמים חיצוניים</h2>
+          <EntriesTable compact meta={m} title="אינטראקציות עם גורמים חיצוניים" entries={c.entries.filter((e) => e.kind === 'EXTERNAL')} />
+        </Card>
         <ReferralsCard meta={m} referrals={c.referrals} action={<Button size="sm" disabled={readOnly || !active} onClick={() => { setRefError(''); setReferral(''); }}><Plus className="size-4" aria-hidden /> הפניה חדשה</Button>} />
       </div>
       <EntryDialog meta={m} kind={entryKind} url={`/consultations/${c.id}/entries`} isPlan={false} needs={[]} responses={[]} openReferrals={c.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />

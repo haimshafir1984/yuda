@@ -161,7 +161,7 @@ export function EntryDialog({ meta, kind, url, isPlan, needs, responses, openRef
   );
 }
 
-export function EntriesTable({ meta, entries, title }: { meta: CareMeta; entries: CareEntry[]; title: string }) {
+export function EntriesTable({ meta, entries, title, compact }: { meta: CareMeta; entries: CareEntry[]; title: string; compact?: boolean }) {
   const cols: Column<CareEntry>[] = [
     { key: 'd', header: 'תאריך', cell: (e) => fmtDate(e.date) },
     { key: 'k', header: 'סוג', cell: (e) => <Badge tone={e.kind === 'CANCELLED' ? 'amber' : 'gray'}>{meta.entryKinds[e.kind]}</Badge> },
@@ -180,7 +180,7 @@ export function EntriesTable({ meta, entries, title }: { meta: CareMeta; entries
     { key: 's', header: 'פרטים', cell: (e) => <span className="block max-w-md whitespace-pre-line">{e.summary ?? '—'}</span> },
     { key: 'a', header: 'תיעד', cell: (e) => e.author ?? '—' },
   ];
-  return <DataTable caption={title} columns={cols} rows={entries} rowKey={(e) => e.id} empty={<EmptyState title="אין תיעוד" />} />;
+  return <DataTable caption={title} columns={compact ? (entries.some((e) => e.contactName) ? cols.map((c) => (c.key === 'i' ? { key: 'i', header: 'הגורם', cell: (e: CareEntry) => (e.contactName ? `${e.contactName}${e.contactRole ? `, ${e.contactRole}` : ''}` : '—') } : c)) : cols.filter((c) => c.key !== 'i')) : cols} rows={entries} rowKey={(e) => e.id} empty={<EmptyState title="אין תיעוד" />} />;
 }
 
 export function ReferralsCard({ meta, referrals, action }: { meta: CareMeta; referrals: CareReferral[]; action?: React.ReactNode }) {
@@ -189,7 +189,7 @@ export function ReferralsCard({ meta, referrals, action }: { meta: CareMeta; ref
   const cols: Column<CareReferral>[] = [
     { key: 'o', header: 'הגורם', cell: (r) => <span className="font-medium">{r.orgName}</span> },
     { key: 'd', header: 'תאריך ההפניה', cell: (r) => fmtDate(r.referredAt) },
-    { key: 'f', header: 'מצב', cell: (r) => <Badge tone={r.open ? 'amber' : r.status === 'STARTED' ? 'green' : 'gray'}>{r.open ? 'במעקב' : 'סגורה'}</Badge> },
+    { key: 'f', header: 'מצב', cell: (r) => (r.status === 'WAITLIST' || r.status === 'PAUSED' ? <Badge tone="gray">מושהה</Badge> : <Badge tone={r.open ? 'amber' : r.status === 'STARTED' ? 'green' : 'gray'}>{r.open ? 'במעקב' : 'סגורה'}</Badge>) },
     { key: 's', header: 'סטטוס', cell: (r) => <Select aria-label={`סטטוס ההפניה אל ${r.orgName}`} disabled={readOnly} value={r.status} onChange={(e) => update.mutate({ id: r.id, status: e.target.value })}>{Object.entries(meta.referralStatus).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select> },
   ];
   return (

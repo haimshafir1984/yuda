@@ -4,7 +4,7 @@ import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { priorityLabel, requestSourceLabel, requestTypeLabel, todayStr } from '../../lib/format';
+import { priorityLabel, requestTypeLabel, todayStr } from '../../lib/format';
 import type { ServiceRequest } from '../../lib/types';
 import { useStaff } from './RequestsList';
 
@@ -49,9 +49,6 @@ export default function RequestCreate() {
             <Field label="נושא קצר" required error={errors.subject} className="lg:col-span-2"><Input value={v.subject} onChange={(e) => set('subject', e.target.value)} /></Field>
             <Field label="תיאור הבקשה" className="sm:col-span-2 lg:col-span-3"><Textarea value={v.description} onChange={(e) => set('description', e.target.value)} /></Field>
             <Field label="תאריך פתיחה"><Input type="date" value={v.openedAt} onChange={(e) => set('openedAt', e.target.value)} /></Field>
-            <Field label="מקור הפנייה">
-              <Select value={v.source} onChange={(e) => set('source', e.target.value)}>{Object.entries(requestSourceLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-            </Field>
             <Field label="עדיפות">
               <Select value={v.priority} onChange={(e) => set('priority', e.target.value)}>{Object.entries(priorityLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
             </Field>

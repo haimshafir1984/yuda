@@ -51,6 +51,8 @@ function siteActivity(w: Row) {
     facilitatorIsMember: w.facilitatorIsMember,
     location: w.location,
     audienceNote: w.audienceNote,
+    uniqueTrait1: w.uniqueTrait1,
+    uniqueTrait2: w.uniqueTrait2,
     image: siteImagePath(w.id, 'main', w.imageFileId),
     facilitatorImage: siteImagePath(w.id, 'facilitator', w.facilitatorImageFileId),
     cardImage: siteImagePath(w.id, 'card', w.cardImageFileId),

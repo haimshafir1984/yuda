@@ -1,18 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { Archive, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
 import { useStaff } from '../requests/RequestsList';
 import { CheckList, ConsultationRow, PlanRow, planTone, useCareMeta } from './careShared';
 
-/** תכניות אישיות וייעוץ קצר. אפשר להגיע עם ?new=plan|consultation&member=&request= מכרטיס חבר או מפנייה */
-export default function CarePage() {
+/** תכניות אישיות (/plans) וייעוץ קצר (/consultations), כל אחד במסך משלו. אפשר להגיע עם ?new=plan|consultation&member=&request= מכרטיס חבר או מפנייה */
+export default function CarePage({ mode = 'plans' }: { mode?: 'plans' | 'consultations' }) {
+  const [redirectParams] = useSearchParams();
+  if (mode === 'plans' && redirectParams.get('new') === 'consultation') return <Navigate to={`/consultations?${redirectParams.toString()}`} replace />;
+  return <CareScreen mode={mode} />;
+}
+
+function CareScreen({ mode }: { mode: 'plans' | 'consultations' }) {
+  const consultMode = mode === 'consultations';
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const { me } = useAuth();
@@ -23,8 +30,8 @@ export default function CarePage() {
   const preset = params.get('new');
   const presetMember = Number(params.get('member')) || null;
   const presetRequest = Number(params.get('request')) || null;
-  const [creating, setCreating] = useState<'plan' | 'consultation' | null>(preset === 'plan' || preset === 'consultation' ? preset : null);
-  const [tab, setTab] = useState(preset === 'consultation' ? 'consultations' : 'plans');
+  const own = consultMode ? 'consultation' : 'plan';
+  const [creating, setCreating] = useState<'plan' | 'consultation' | null>(preset === own ? own : null);
   const [status, setStatus] = useState('');
   const [mine, setMine] = useState(false);
   const [member, setMember] = useState<PickedMember | null>(null);
@@ -36,8 +43,8 @@ export default function CarePage() {
   const [quotaDraft, setQuotaDraft] = useState<string | null>(null);
 
   const socialWorker = mine ? me?.user?.name : undefined;
-  const plans = useQuery({ queryKey: ['plans', status, socialWorker], queryFn: () => api.get<PlanRow[]>('/plans', { status, socialWorker }) });
-  const consultations = useQuery({ queryKey: ['consultations', socialWorker], queryFn: () => api.get<ConsultationRow[]>('/consultations', { socialWorker }) });
+  const plans = useQuery({ queryKey: ['plans', status, socialWorker], queryFn: () => api.get<PlanRow[]>('/plans', { status, socialWorker }), enabled: !consultMode });
+  const consultations = useQuery({ queryKey: ['consultations', socialWorker], queryFn: () => api.get<ConsultationRow[]>('/consultations', { socialWorker }), enabled: consultMode });
 
   const close = () => { setCreating(null); setParams({}, { replace: true }); setMember(null); setErrors({}); setWarning(null); setYehuda(false); };
   const create = useAction(
@@ -92,26 +99,25 @@ export default function CarePage() {
   return (
     <>
       <PageHeader
-        title="תכניות אישיות וייעוץ"
-        breadcrumbs={[{ label: 'תכניות וייעוץ' }]}
-        actions={
+        title={consultMode ? 'ייעוץ קצר' : 'תכניות אישיות'}
+        breadcrumbs={[{ label: consultMode ? 'ייעוץ קצר' : 'תכניות אישיות' }]}
+        actions={consultMode ? (
+          <Button variant="primary" disabled={readOnly} onClick={() => setCreating('consultation')}><Plus className="size-4" aria-hidden /> ייעוץ קצר חדש</Button>
+        ) : (
           <>
             <Button variant="primary" disabled={readOnly} onClick={() => setCreating('plan')}><Plus className="size-4" aria-hidden /> תכנית אישית חדשה</Button>
-            <Button disabled={readOnly} onClick={() => setCreating('consultation')}><Plus className="size-4" aria-hidden /> ייעוץ קצר חדש</Button>
             <Button onClick={() => nav('/social-work')}><Archive className="size-4" aria-hidden /> ארכיון ליווי (מבנה קודם)</Button>
           </>
-        }
+        )}
       />
-      <Card className="mb-4 flex flex-wrap items-center gap-3 p-4 text-sm">
+      {!consultMode && <Card className="mb-4 flex flex-wrap items-center gap-3 p-4 text-sm">
         <span>שיוכים לביטוח לאומי בשנת {m.quota.year}: <b>{m.quota.used}</b> מתוך <b>{m.quota.limit}</b></span>
         {m.quota.used >= m.quota.limit && <Badge tone="red">המכסה מלאה</Badge>}
         {quotaDraft === null ? <Button size="sm" disabled={readOnly} onClick={() => setQuotaDraft(String(m.quota.limit))}>עדכון מכסה</Button> : (
           <span className="flex items-center gap-2"><Input aria-label="מכסה שנתית" ltr type="number" min={0} className="w-24" value={quotaDraft} onChange={(e) => setQuotaDraft(e.target.value)} /><Button size="sm" variant="primary" loading={saveQuota.isPending} onClick={() => saveQuota.mutate(undefined)}>שמירה</Button><Button size="sm" onClick={() => setQuotaDraft(null)}>ביטול</Button></span>
         )}
-      </Card>
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList tabs={[{ value: 'plans', label: 'תכניות אישיות' }, { value: 'consultations', label: 'ייעוץ קצר' }]} />
-        <TabsContent value="plans">
+      </Card>}
+      {!consultMode && (
           <Card>
             <div className="flex flex-wrap items-center gap-4 border-b border-slate-200 p-3">
               <Select aria-label="סינון לפי סטטוס" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -122,14 +128,13 @@ export default function CarePage() {
             </div>
             {plans.isLoading ? <Spinner /> : plans.error ? <ErrorBlock error={plans.error} onRetry={() => plans.refetch()} /> : <DataTable caption="תכניות אישיות" columns={planCols} rows={plans.data ?? []} rowKey={(p) => p.id} onRowClick={(p) => nav(`/plans/${p.id}`)} empty={<EmptyState title="אין תכניות" />} />}
           </Card>
-        </TabsContent>
-        <TabsContent value="consultations">
+      )}
+      {consultMode && (
           <Card>
             <div className="border-b border-slate-200 p-3"><Checkbox label="המטופלים שלי" checked={mine} onChange={setMine} /></div>
             {consultations.isLoading ? <Spinner /> : consultations.error ? <ErrorBlock error={consultations.error} onRetry={() => consultations.refetch()} /> : <DataTable caption="ייעוץ קצר" columns={consCols} rows={consultations.data ?? []} rowKey={(c) => c.id} onRowClick={(c) => nav(`/consultations/${c.id}`)} empty={<EmptyState title="אין ייעוצים" />} />}
           </Card>
-        </TabsContent>
-      </Tabs>
+      )}
 
       <Dialog open={!!creating} onOpenChange={(o) => !o && !create.isPending && close()} title={creating === 'plan' ? 'תכנית אישית חדשה' : 'ייעוץ קצר חדש'} wide
         footer={

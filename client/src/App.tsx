@@ -160,6 +160,7 @@ export default function App() {
           <Route path="/requests/new" element={g('requests', <RequestCreate />)} />
           <Route path="/requests/:id" element={g('requests', <RequestCard />)} />
           <Route path="/plans" element={g('socialWork', <CarePage />)} />
+          <Route path="/consultations" element={g('socialWork', <CarePage mode="consultations" />)} />
           <Route path="/plans/:id" element={g('socialWork', <PlanCard />)} />
           <Route path="/consultations/:id" element={g('socialWork', <ConsultationCard />)} />
           <Route path="/social-work" element={g('socialWork', <ArchiveList />)} />

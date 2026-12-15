@@ -53,6 +53,31 @@ describe('מחזורים', () => {
     await api().get(`/api/scholarships/cycles/${(await cycle()).id}/session-suggestions`).expect(400);
   });
 
+  it('קביעת יום ותאריך התחלה יוצרת לבד מפגשים שבועיים, פעם אחת בלבד', async () => {
+    const c = await cycle();
+    await api().put(`/api/scholarships/cycles/${c.id}`).send({ weekday: 2 }).expect(200);
+    expect((await detail(c.id)).sessions).toHaveLength(0);
+    // 2026-10-13 הוא יום שלישי
+    const done = (await api().put(`/api/scholarships/cycles/${c.id}`).send({ startDate: '2026-10-13' }).expect(200)).body;
+    expect(done.sessions).toHaveLength(53);
+    expect(done.sessions.slice(0, 2).map((s: { date: string }) => s.date)).toEqual(['2026-10-13', '2026-10-20']);
+    // שינוי תאריך אחר כך לא משנה ולא מכפיל את המפגשים הקיימים
+    await api().put(`/api/scholarships/cycles/${c.id}`).send({ startDate: '2026-10-20' }).expect(200);
+    expect((await detail(c.id)).sessions).toHaveLength(53);
+  });
+
+  it('תאריך התחלה שאינו ביום שנבחר מתחיל ביום הנבחר הראשון אחריו', async () => {
+    const c = await cycle();
+    const done = (await api().put(`/api/scholarships/cycles/${c.id}`).send({ weekday: 4, startDate: '2026-10-13' }).expect(200)).body;
+    expect(done.sessions[0].date).toBe('2026-10-15');
+  });
+
+  it('משימה נרשמת עם תאריך הגדרה', async () => {
+    const c = await cycle();
+    const done = (await api().post(`/api/scholarships/cycles/${c.id}/tasks`).send({ name: 'סיכום', isGroup: false }).expect(200)).body;
+    expect(done.tasks[0].definedDate).toBe(todayDateOnly());
+  });
+
   it('מסך ראשי: רכז, מנהל תוכן וטבלת המחזורים', async () => {
     await api().put('/api/scholarships/settings').send({ coordinatorName: 'רכזת בדויה', contentManagerName: 'מנהל תוכן בדוי' }).expect(200);
     await cycle();
