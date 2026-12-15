@@ -7,6 +7,7 @@ import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, E
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
+import ContentTab from './ContentTab';
 import { ReminderNotice } from './Reminders';
 import SessionPlanner from './SessionPlanner';
 import {
@@ -92,7 +93,7 @@ function DetailsTab({ c, canEdit }: Props) {
   const [missing, setMissing] = useState<string[]>([]);
   // לפרסום באתר נדרשים הפרטים הבסיסיים. "תוכן לאתר" עוד לא נדרש, כי הלשונית ריקה
   const publish = () => {
-    const m = [!c.name.trim() && 'שם', !c.year && 'שנה', c.weekday === null && 'יום בשבוע', !c.startDate && 'תאריך התחלה'].filter(Boolean) as string[];
+    const m = [!c.name.trim() && 'שם', !c.year && 'שנה', c.weekday === null && 'יום בשבוע', !c.startDate && 'תאריך התחלה', !c.content.shortDescription && 'תיאור קצר (תוכן לאתר)', !c.content.richDescription && 'תיאור מעוצב (תוכן לאתר)'].filter(Boolean) as string[];
     setMissing(m);
     if (!m.length) registration.mutate(true);
   };
@@ -481,7 +482,7 @@ export default function CyclePage() {
       <Tabs value={tabs.some((t) => t.value === tab) ? tab : 'details'} onValueChange={setTab}>
         <TabsList tabs={tabs} />
         <TabsContent value="details"><DetailsTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
-        <TabsContent value="content"><InlineAlert>תוכן לאתר: הלשונית תיבנה בהמשך.</InlineAlert></TabsContent>
+        <TabsContent value="content"><ContentTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="lecturers">
           <Card className="space-y-4 p-4">
             <LecturersEditor cycleId={c.id} lecturers={c.lecturers} disabled={!canEdit} />

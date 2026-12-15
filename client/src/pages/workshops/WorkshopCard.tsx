@@ -51,6 +51,7 @@ function GeneralTab({ w }: { w: Workshop }) {
     startDate: w.format === 'SINGLE' ? w.startDate ?? '' : '', startTime: w.startTime ?? '', endTime: w.endTime ?? '',
     isPaid: w.isPaid, price: w.price == null ? '' : String(w.price), priceType: w.priceType as string, nationalInsurance: w.nationalInsurance,
     status: w.status, isInternal: w.isInternal,
+    activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary,
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -73,12 +74,13 @@ function GeneralTab({ w }: { w: Workshop }) {
     setErrors(e);
     if (Object.keys(e).length) return;
     const { startDate, coordinatorId, ...rest } = v;
-    mut.mutate({ ...rest, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
+    mut.mutate({ ...rest, socialType: rest.activityType === 'SOCIAL' ? rest.socialType : null, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
   };
 
   return (
     <Card className="p-5">
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
+        <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="סוג"><Input value={`${kindLabel[w.kind]} ${w.format === 'SINGLE' ? '(חד-פעמי)' : '(מרובה מפגשים)'}`} disabled readOnly /></Field>
           <Field label="שם" required error={errors.name} className="lg:col-span-2"><Input value={v.name} onChange={(e) => set('name', e.target.value)} /></Field>
@@ -160,7 +162,7 @@ function WorkshopSearch({ label, hint, options, value, onChange }: { label: stri
 function RegistrationSettingsTab({ w }: { w: Workshop }) {
   const all = useQuery({ queryKey: ['workshops', 'all'], queryFn: () => api.get<Workshop[]>('/workshops') });
   const init = () => ({
-    registrationMode: w.registrationMode as string, activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary, hasAcceptance: w.hasAcceptance, acceptanceMessage: w.acceptanceMessage ?? '', autoCloseRegistration: w.autoCloseRegistration,
+    registrationMode: w.registrationMode as string, hasAcceptance: w.hasAcceptance, acceptanceMessage: w.acceptanceMessage ?? '', autoCloseRegistration: w.autoCloseRegistration,
     genderRestriction: w.genderRestriction ?? '', minAge: w.minAge == null ? '' : String(w.minAge), maxAge: w.maxAge == null ? '' : String(w.maxAge),
     requireNationalInsurance: w.requireNationalInsurance, excludeId: w.excludeParticipantsOfWorkshopId == null ? '' : String(w.excludeParticipantsOfWorkshopId),
     rejectMessage: w.rejectMessage ?? '', closedMessage: w.closedMessage ?? '', completionMessage: w.completionMessage ?? '',
@@ -180,13 +182,12 @@ function RegistrationSettingsTab({ w }: { w: Workshop }) {
     setErrors(e);
     if (Object.keys(e).length) return;
     const { excludeId, ...rest } = v;
-    mut.mutate({ ...rest, minAge: v.minAge === '' ? null : Number(v.minAge), maxAge: v.maxAge === '' ? null : Number(v.maxAge), excludeParticipantsOfWorkshopId: excludeId === '' ? null : Number(excludeId), socialType: rest.activityType === 'SOCIAL' ? rest.socialType : null });
+    mut.mutate({ ...rest, minAge: v.minAge === '' ? null : Number(v.minAge), maxAge: v.maxAge === '' ? null : Number(v.maxAge), excludeParticipantsOfWorkshopId: excludeId === '' ? null : Number(excludeId) });
   };
   const isEvent = w.kind === 'EVENT';
   return (
     <Card className="max-w-3xl p-5">
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
-        <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
         <Field label="תהליך קבלה">
           <Checkbox label="יש תהליך קבלה (הרשמה מהאתר ממתינה לאישור)" checked={v.hasAcceptance} onChange={(c) => set('hasAcceptance', c)} />
         </Field>

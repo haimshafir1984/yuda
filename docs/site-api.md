@@ -238,8 +238,11 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 המחזורים שההרשמה אליהם פתוחה כרגע. הרשימה ריקה כשאין הרשמה פתוחה, ואז מציגים את טופס התזכורת במקום כפתור ההגשה.
 
 ```json
-{ "items": [ { "id": 3, "name": "…", "year": 2027, "startDate": "2027-10-12", "weekday": 2 } ] }
+{ "items": [ { "id": 3, "name": "…", "year": 2027, "startDate": "2027-10-12", "weekday": 2,
+  "subtitle": null, "shortDescription": "…", "richDescription": "## …", "audienceNote": null, "uniqueTrait1": null, "uniqueTrait2": null } ] }
 ```
+
+שדות התוכן נוספו ב-15.12 (תוספת בלבד). `shortDescription` ו-`richDescription` תמיד מלאים, כי אי אפשר לפתוח הרשמה בלי תוכן. `richDescription` הוא Markdown מצומצם, בדיוק כמו בסדנאות (ראו למעלה). לא להעביר HTML.
 
 `weekday`: 0 ראשון עד 6 שבת. `startDate` ו-`weekday` יכולים להיות `null`. את `id` רואים גם ב-CRM בכרטיס המחזור ("מספר המחזור לבונה האתר").
 

@@ -32,6 +32,12 @@ export const cycleUpdateSchema = z.object({
   marketingUrl: z.string().trim().max(500).regex(/^(https?:\/\/.+)?$/, 'קישור חייב להתחיל ב-http').nullish().transform((v) => (v === undefined ? undefined : v || null)),
   status: z.enum(['UPCOMING', 'RUNNING', 'FINISHED']),
   registrationOpen: z.boolean(),
+  subtitle: text(150),
+  shortDescription: text(400),
+  richDescription: text(8000),
+  audienceNote: text(150),
+  uniqueTrait1: text(150),
+  uniqueTrait2: text(150),
   bonusMinPercent: z.number().int().min(1).max(100).nullish(),
   bonusAmount: money.nullish(),
 }).partial();
@@ -123,6 +129,7 @@ function basics(c: Cycle) {
     id: c.id, name: c.name, year: c.year, weekday: c.weekday, startDate: c.startDate, endDate: c.endDate,
     status: statusOf(c), nationalInsurance: c.nationalInsurance, marketingUrl: c.marketingUrl,
     bonusMinPercent: c.bonusMinPercent, bonusAmount: c.bonusAmount, registrationOpen: c.registrationOpen,
+    content: { subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2 },
     studySessionsHeld: c.sessions.filter((s) => s.kind === 'STUDY' && s.held).length,
     participantCounts: {
       full: c.participants.filter((p) => p.status === 'ACTIVE' && p.participation === 'FULL').length,
@@ -208,6 +215,12 @@ export async function updateCycle(cycleId: number, input: z.infer<typeof cycleUp
   const c = await loadCycle(cycleId);
   const finishing = input.status === 'FINISHED' && c.status !== 'FINISHED';
   const reopening = input.status && input.status !== 'FINISHED' && c.status === 'FINISHED';
+  // לא מפרסמים מחזור בלי תוכן לאתר
+  if (input.registrationOpen === true && !c.registrationOpen) {
+    const short = input.shortDescription !== undefined ? input.shortDescription : c.shortDescription;
+    const rich = input.richDescription !== undefined ? input.richDescription : c.richDescription;
+    if (!short || !rich) throw new AppError(409, 'CONTENT_MISSING', 'לפני הפרסום יש להשלים בלשונית "תוכן לאתר" את התיאור הקצר ואת התיאור המעוצב');
+  }
   await prisma.scholarshipCycle.update({ where: { id: cycleId }, data: { ...input, ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(reopening ? { endDate: null } : {}) } });
   // כשנקבעים יום ותאריך התחלה ועדיין אין מפגשים, נוצרת רשימת מפגשים שבועית. מפגשים קיימים לא משתנים
   if ((input.weekday !== undefined || input.startDate !== undefined) && !c.sessions.length) await createWeeklySessions(cycleId);
@@ -387,7 +400,10 @@ const takesApplications = (c: { registrationOpen: boolean; status: string }) => 
 /** מה שמותר להציג לציבור */
 export async function openCycles() {
   const cycles = await prisma.scholarshipCycle.findMany({ where: { registrationOpen: true, status: { not: 'FINISHED' } }, orderBy: [{ year: 'asc' }, { id: 'asc' }] });
-  return cycles.map((c) => ({ id: c.id, name: c.name, year: c.year, startDate: c.startDate, weekday: c.weekday }));
+  return cycles.map((c) => ({
+    id: c.id, name: c.name, year: c.year, startDate: c.startDate, weekday: c.weekday,
+    subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2,
+  }));
 }
 
 /** האם המחזור מקבל כרגע מועמדויות. זורק אם לא */

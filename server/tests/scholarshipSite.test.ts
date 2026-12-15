@@ -23,18 +23,33 @@ async function cycle(update: object = {}) {
   if (Object.keys(update).length) await api().put(`/api/scholarships/cycles/${c.id}`).send(update).expect(200);
   return c.id as number;
 }
-const open = () => cycle({ registrationOpen: true });
+const CONTENT = { shortDescription: 'לימודים תמורת התנדבות', richDescription: '<p>על התכנית</p>' };
+const open = () => cycle({ registrationOpen: true, ...CONTENT });
 const apply = (cycleId: number, body: object) => api().post(`${SITE}/cycles/${cycleId}/apply`).send(body);
 const remind = (phone: string) => api().post(`${SITE}/reminder`).send({ phone });
 const main = async () => (await api().get('/api/scholarships').expect(200)).body;
+
+describe('תוכן לאתר', () => {
+  it('אי אפשר לפרסם מחזור בלי תיאור קצר ותיאור מעוצב, ואחרי שמילאו אפשר', async () => {
+    const id = await cycle();
+    const bad = await api().put(`/api/scholarships/cycles/${id}`).send({ registrationOpen: true }).expect(409);
+    expect(bad.body.error.code).toBe('CONTENT_MISSING');
+    await api().put(`/api/scholarships/cycles/${id}`).send({ shortDescription: 'קצר' }).expect(200);
+    await api().put(`/api/scholarships/cycles/${id}`).send({ registrationOpen: true }).expect(409);
+    await api().put(`/api/scholarships/cycles/${id}`).send({ richDescription: '<p>מלא</p>', uniqueTrait1: 'ייחודי' }).expect(200);
+    await api().put(`/api/scholarships/cycles/${id}`).send({ registrationOpen: true }).expect(200);
+    const listed = (await api().get(`${SITE}/cycles`).expect(200)).body.items;
+    expect(listed[0]).toMatchObject({ shortDescription: 'קצר', richDescription: '<p>מלא</p>', uniqueTrait1: 'ייחודי' });
+  });
+});
 
 describe('מחזורים פתוחים להרשמה', () => {
   it('רק מחזורים שהרישום אליהם פתוח, ורק שדות שמותר להציג לציבור', async () => {
     const id = await open();
     await cycle(); // רישום סגור
-    await cycle({ registrationOpen: true, status: 'FINISHED' });
+    await cycle({ registrationOpen: true, ...CONTENT, status: 'FINISHED' });
     const res = (await api().get(`${SITE}/cycles`).expect(200)).body;
-    expect(res.items).toEqual([{ id, name: 'נופל וקם', year: 2027, startDate: '2027-10-12', weekday: 2 }]);
+    expect(res.items).toEqual([{ id, name: 'נופל וקם', year: 2027, startDate: '2027-10-12', weekday: 2, subtitle: null, ...CONTENT, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null }]);
   });
 });
 
@@ -62,7 +77,7 @@ describe('הגשת מועמדות מהאתר', () => {
   it('רישום סגור, מחזור שהסתיים או לא קיים', async () => {
     const m = await member();
     expect((await apply(await cycle(), { phone: m.phone }).expect(409)).body.error.code).toBe('REGISTRATION_CLOSED');
-    expect((await apply(await cycle({ registrationOpen: true, status: 'FINISHED' }), { phone: m.phone }).expect(409)).body.error.code).toBe('REGISTRATION_CLOSED');
+    expect((await apply(await cycle({ registrationOpen: true, ...CONTENT, status: 'FINISHED' }), { phone: m.phone }).expect(409)).body.error.code).toBe('REGISTRATION_CLOSED');
     await apply(999999, { phone: m.phone }).expect(404);
     expect(await prisma.scholarshipCandidate.count()).toBe(0);
   });
@@ -96,7 +111,7 @@ describe('בקשת תזכורת להרשמה', () => {
     const a = await member(); const b = await member();
     await remind(a.phone).expect(201);
     await remind(b.phone).expect(201);
-    const id = await cycle({ registrationOpen: true, marketingUrl: 'https://example.org/students' });
+    const id = await cycle({ registrationOpen: true, ...CONTENT, marketingUrl: 'https://example.org/students' });
     expect((await api().post(`/api/scholarships/cycles/${id}/send-reminders`).expect(200)).body).toEqual({ sent: 2 });
     const msgs = await prisma.outboxMessage.findMany({ where: { templateKey: 'scholarship.reminder' } });
     expect(msgs).toHaveLength(2);
