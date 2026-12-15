@@ -134,22 +134,6 @@ export async function updateReason(id: number, input: z.infer<typeof reasonSchem
   return clubOverview();
 }
 
-export const reminderSchema = z.object({ audience: z.enum(['NONE', 'ONE']), year: z.number().int().min(2000).max(2100).optional() });
-
-/** "שלח תזכורת": חברי מועדון פעילים שלא השתתפו בשום סדרה השנה, או רק בסדרה אחת */
-export async function sendClubReminders(input: z.infer<typeof reminderSchema>) {
-  const year = input.year ?? new Date().getFullYear();
-  const counts = await seriesInYear(year);
-  const members = await prisma.studyClubMember.findMany({ where: { status: 'ACTIVE' } });
-  const target = members.filter((m) => (counts.get(m.memberId) ?? 0) === (input.audience === 'NONE' ? 0 : 1));
-  let sent = 0;
-  for (const m of target) {
-    const r = await notify(m.memberId, 'study.club.reminder', { שנה: String(year), מינימום: String(MIN_SERIES_PER_YEAR) });
-    if (r) sent += 1;
-  }
-  return { sent, audience: input.audience };
-}
-
 /* ============================== סדרות ============================== */
 
 const seriesFields = {

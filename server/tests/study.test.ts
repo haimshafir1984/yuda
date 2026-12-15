@@ -74,15 +74,11 @@ describe('מועדון: מועמדות והחלטה', () => {
     expect(items.find((i) => i.key === 'study-candidates')?.count).toBe(1);
   });
 
-  it('סימון לא פעיל ממלא תאריך עזיבה, ואפשר להחזיר. תזכורת נשלחת רק למי שלפי הסינון', async () => {
-    const [none, one, two] = [await clubMember(), await clubMember(), await clubMember()];
+  it('סימון לא פעיל ממלא תאריך עזיבה, ואפשר להחזיר. מי שמתחת למינימום סדרות מסומן', async () => {
+    const [, one, two] = [await clubMember(), await clubMember(), await clubMember()];
     const s1 = await series({ year: new Date().getFullYear() });
     const s2 = await series({ year: new Date().getFullYear(), name: 'אחרת', startDate: addDays(todayDateOnly(), 200) });
     for (const [m, sid] of [[one, s1], [two, s1], [two, s2]] as const) await prisma.studySeriesRegistration.create({ data: { seriesId: sid, memberId: m.id, status: 'APPROVED' } });
-    expect((await api().post('/api/study/club/reminders').send({ audience: 'NONE' }).expect(200)).body.sent).toBe(1);
-    expect((await api().post('/api/study/club/reminders').send({ audience: 'ONE' }).expect(200)).body.sent).toBe(1);
-    expect((await outbox(none.id)).map((x) => x.templateKey)).toContain('study.club.reminder');
-    expect((await outbox(two.id)).filter((x) => x.templateKey === 'study.club.reminder')).toHaveLength(0);
     const row = (await club()).members.find((x: { memberId: number }) => x.memberId === two.id);
     expect(row.belowMinimum).toBe(false);
     expect((await club()).members.find((x: { memberId: number }) => x.memberId === one.id).belowMinimum).toBe(true);

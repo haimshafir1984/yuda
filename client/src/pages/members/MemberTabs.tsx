@@ -136,9 +136,10 @@ export function ActivityTab({ memberId }: { memberId: number }) {
         )}
       </Dialog>
       <ScholarshipSection memberId={memberId} />
+      <StudySection memberId={memberId} />
       <InlineAlert tone="red">
-        <strong className="block">השתתפות בצא ולמד ובאלו לאלו עוד לא מוצגת כאן.</strong>
-        התכניות האלה עוד לא נבנו, ובנייתן תוסיף לכאן את ההשתתפות של החבר. לבדוק בהמשך.
+        <strong className="block">השתתפות באלו לאלו עוד לא מוצגת כאן.</strong>
+        התכנית הזאת עוד לא נבנתה, ובנייתה תוסיף לכאן את ההשתתפות של החבר. לבדוק בהמשך.
       </InlineAlert>
       <ShabbatSection memberId={memberId} />
     </div>
@@ -526,6 +527,32 @@ function CopaySection({ memberId }: { memberId: number }) {
 interface MemberScholarship { cycleId: number; cycleName: string; year: number; participation: 'FULL' | 'WINTER' | 'SUMMER'; status: string; attended: number; held: number; percent: number; total: number }
 
 /** השתתפות בתכנית המלגות לסטודנטים, כולל סכום הזכאות */
+interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number }[] }
+
+/** צא ולמד: מצב המועדון והסדרות של החבר */
+function StudySection({ memberId }: { memberId: number }) {
+  const can = useCan('workshops', 1);
+  const q = useQuery({ queryKey: ['study', 'member', memberId], queryFn: () => api.get<MemberStudy>(`/members/${memberId}/study`), enabled: can });
+  if (!can) return null;
+  const columns: Column<MemberStudy['series'][number]>[] = [
+    { key: 'n', header: 'סדרה', cell: (r) => `${r.name} (${r.seasonLabel} ${r.year})` },
+    { key: 'a', header: 'נוכחות', cell: (r) => `${r.attended} מתוך ${r.held}` },
+    { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'APPROVED' ? 'משתתף' : 'ממתין לאישור') },
+  ];
+  const d = q.data;
+  return (
+    <div>
+      <h3 className="border-y border-slate-200 p-3 text-sm font-semibold text-slate-900">צא ולמד</h3>
+      {q.isLoading ? <Spinner /> : q.error || !d ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
+        <>
+          <p className="px-3 py-2 text-sm">{d.club ? (d.club.status === 'ACTIVE' ? `חבר/ת מועדון מ-${fmtDate(d.club.joinedAt)}` : 'חבר/ת מועדון לא פעיל/ה') : d.pendingCandidacy ? 'מועמדות למועדון ממתינה להחלטה' : 'לא חבר/ת מועדון'}</p>
+          <DataTable caption="סדרות צא ולמד" columns={columns} rows={d.series} rowKey={(r) => r.registrationId} empty={<EmptyState title="לא נרשם לסדרות" />} />
+        </>
+      )}
+    </div>
+  );
+}
+
 function ScholarshipSection({ memberId }: { memberId: number }) {
   const nav = useNavigate();
   const can = useCan('workshops', 1);

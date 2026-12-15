@@ -1,0 +1,259 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import MemberPicker, { PickedMember } from '../../components/MemberPicker';
+import { useAction } from '../../components/toast';
+import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { api } from '../../lib/api';
+import { useCan } from '../../lib/auth';
+import { fmtDate } from '../../lib/format';
+
+const weekdayLabel = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const seriesStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'blue' | 'amber' }> = {
+  DRAFT: { text: 'טיוטה', tone: 'gray' }, OPEN: { text: 'פתוחה להרשמה', tone: 'green' }, RUNNING: { text: 'מתקיימת כעת', tone: 'blue' }, FINISHED: { text: 'הסתיימה', tone: 'gray' },
+};
+const regStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'red' | 'amber' }> = {
+  PENDING: { text: 'ממתין לאישור', tone: 'amber' }, APPROVED: { text: 'משתתף', tone: 'green' }, REJECTED: { text: 'לא אושר', tone: 'red' }, LEFT: { text: 'עזב', tone: 'gray' },
+};
+
+interface Club {
+  year: number; minSeries: number;
+  reasons: { id: number; label: string; messageText: string | null; isDefault: boolean; active: boolean }[];
+  members: { id: number; memberId: number; name: string; phone: string; status: string; joinedAt: string; leftAt: string | null; seriesThisYear: number; belowMinimum: boolean }[];
+  candidates: { id: number; memberId: number; name: string; phone: string; answers: string | null; status: string; submittedAt: string; decidedByName: string | null; rejectionReason: string | null; stale: boolean }[];
+}
+interface SeriesRow { id: number; name: string; year: number; seasonLabel: string; status: string; startDate: string | null; participantsCount: number; registrantsPending: number; sessionsHeld: number; sessionsCount: number | null; lecturerName: string | null }
+interface SeriesDetail extends SeriesRow {
+  season: string; weekday: number | null; minAge: number | null; maxAge: number | null; pageUrl: string | null;
+  sessions: { id: number; n: number; date: string; held: boolean; presentIds: number[] }[];
+  registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null }[];
+}
+interface VoteItem { id: number; kind: string; name: string; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
+interface Votes { options: VoteItem[]; topics: VoteItem[]; freeTexts: { unitId: number; date: string; title: string | null; text: string }[] }
+
+/* ---------- מועדון ---------- */
+
+function CandidateDialog({ c, club, onClose }: { c: Club['candidates'][number]; club: Club; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [reasonId, setReasonId] = useState<string>('');
+  const decide = useAction((decision: 'APPROVE' | 'REJECT') => api.post(`/study/candidates/${c.id}/decide`, { decision, reasonId: reasonId ? Number(reasonId) : null }), {
+    success: 'נשמר', onSuccess: () => { qc.invalidateQueries({ queryKey: ['study'] }); onClose(); },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`מועמדות: ${c.name}`} footer={<><Button onClick={onClose}>סגירה</Button>
+      {c.status === 'PENDING' && <><Button disabled={decide.isPending} onClick={() => decide.mutate('REJECT')}>דחייה</Button><Button variant="primary" loading={decide.isPending} onClick={() => decide.mutate('APPROVE')}>קבלה למועדון</Button></>}</>}>
+      <div className="space-y-3 text-sm">
+        <p><Link className="text-teal-700 hover:underline" to={`/members/${c.memberId}`}>כרטיס החבר</Link> · {c.phone} · הוגשה {fmtDate(c.submittedAt.slice(0, 10))}</p>
+        {c.answers && <p className="whitespace-pre-wrap rounded-md bg-slate-50 p-3">{c.answers}</p>}
+        {c.status === 'PENDING'
+          ? <Field label="סיבת דחייה (אם דוחים)" hint="הסיבה נכנסת להודעה למועמד. בלי בחירה: ברירת המחדל."><Select value={reasonId} onChange={(e) => setReasonId(e.target.value)}><option value="">ברירת מחדל</option>{club.reasons.filter((r) => r.active).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</Select></Field>
+          : <p>{c.status === 'APPROVED' ? 'התקבל/ה' : `נדחתה: ${c.rejectionReason ?? ''}`} {c.decidedByName ? `(${c.decidedByName})` : ''}</p>}
+      </div>
+    </Dialog>
+  );
+}
+
+function ReasonsDialog({ club, onClose }: { club: Club; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [v, setV] = useState({ label: '', messageText: '' });
+  const add = useAction(() => api.post('/study/club/reasons', { label: v.label, messageText: v.messageText || null }), { success: 'נוסף', onSuccess: () => { qc.invalidateQueries({ queryKey: ['study'] }); setV({ label: '', messageText: '' }); } });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="סיבות דחייה למועדון" footer={<Button onClick={onClose}>סגירה</Button>}>
+      <ul className="mb-4 space-y-1 text-sm">{club.reasons.map((r) => <li key={r.id}><strong>{r.label}</strong>{r.isDefault && ' (ברירת מחדל)'}{r.messageText && <span className="text-slate-500">: {r.messageText}</span>}</li>)}</ul>
+      <div className="space-y-2"><Field label="סיבה חדשה"><Input value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })} /></Field>
+        <Field label="נוסח להודעה"><Textarea value={v.messageText} onChange={(e) => setV({ ...v, messageText: e.target.value })} /></Field>
+        <Button variant="primary" disabled={!v.label.trim()} loading={add.isPending} onClick={() => add.mutate(undefined)}>הוספה</Button></div>
+    </Dialog>
+  );
+}
+
+function ClubTab({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['study', 'club'], queryFn: () => api.get<Club>('/study/club') });
+  const [open, setOpen] = useState<Club['candidates'][number] | null>(null);
+  const [reasons, setReasons] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<PickedMember | null>(null);
+  const toggle = useAction((a: { id: number; on: boolean }) => api.post(`/study/club/members/${a.id}/${a.on ? 'activate' : 'deactivate'}`, {}), { success: 'נשמר', onSuccess: () => qc.invalidateQueries({ queryKey: ['study'] }) });
+  const addCandidate = useAction(() => api.post('/study/club/candidates', { memberId: picked!.id }), { success: 'המועמדות נוספה', onSuccess: () => { setAdding(false); setPicked(null); qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['home'] }); } });
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  const club = q.data;
+  const pending = club.candidates.filter((c) => c.status === 'PENDING');
+  const cand: Column<Club['candidates'][number]>[] = [
+    { key: 'n', header: 'שם', cell: (c) => <button type="button" className="font-medium text-teal-700 hover:underline" onClick={() => setOpen(c)}>{c.name}</button> },
+    { key: 'd', header: 'הוגשה', cell: (c) => <span className={c.stale ? 'font-semibold text-red-700' : ''}>{fmtDate(c.submittedAt.slice(0, 10))}{c.stale && ' (מעל 3 ימים)'}</span> },
+    { key: 's', header: 'סטטוס', cell: (c) => c.status === 'PENDING' ? <Badge tone="amber">ממתינה</Badge> : c.status === 'APPROVED' ? <Badge tone="green">התקבל/ה</Badge> : <Badge tone="red">נדחתה{c.rejectionReason ? `: ${c.rejectionReason}` : ''}</Badge> },
+  ];
+  const mem: Column<Club['members'][number]>[] = [
+    { key: 'n', header: 'שם', cell: (m) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${m.memberId}`}>{m.name}</Link> },
+    { key: 'j', header: 'הצטרף/ה', cell: (m) => fmtDate(m.joinedAt) },
+    { key: 'y', header: `סדרות ב-${club.year}`, cell: (m) => <span className={m.belowMinimum ? 'text-amber-700' : ''}>{m.seriesThisYear}{m.belowMinimum && ` (פחות מ-${club.minSeries})`}</span> },
+    { key: 's', header: 'סטטוס', cell: (m) => m.status === 'ACTIVE' ? <Badge tone="green">פעיל</Badge> : <Badge tone="gray">לא פעיל{m.leftAt ? ` מ-${fmtDate(m.leftAt)}` : ''}</Badge> },
+    ...(canEdit ? [{ key: 'a', header: '', cell: (m: Club['members'][number]) => <Button onClick={() => toggle.mutate({ id: m.id, on: m.status !== 'ACTIVE' })}>{m.status === 'ACTIVE' ? 'סימון כלא פעיל' : 'החזרה לפעיל'}</Button> }] : []),
+  ];
+  return (
+    <div className="space-y-4">
+      {canEdit && <div className="flex flex-wrap gap-2"><Button onClick={() => setAdding(true)}>הוספת מועמדות ידנית</Button><Button onClick={() => setReasons(true)}>סיבות דחייה</Button></div>}
+      {pending.length > 0 && <InlineAlert>{pending.length} מועמדויות ממתינות להחלטה.</InlineAlert>}
+      <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">מועמדויות</h3><DataTable caption="מועמדויות למועדון" columns={cand} rows={club.candidates} rowKey={(c) => c.id} empty={<EmptyState title="אין מועמדויות" text="מועמדויות מהאתר יופיעו כאן." />} /></Card>
+      <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">חברי המועדון</h3><DataTable caption="חברי המועדון" columns={mem} rows={club.members} rowKey={(m) => m.id} empty={<EmptyState title="עוד אין חברי מועדון" text="חבר נכנס למועדון אחרי אישור מועמדות." />} /></Card>
+      {open && <CandidateDialog c={open} club={club} onClose={() => setOpen(null)} />}
+      {reasons && <ReasonsDialog club={club} onClose={() => setReasons(false)} />}
+      {adding && <Dialog open onOpenChange={(o) => !o && setAdding(false)} title="הוספת מועמדות" footer={<><Button onClick={() => setAdding(false)}>ביטול</Button><Button variant="primary" disabled={!picked} loading={addCandidate.isPending} onClick={() => addCandidate.mutate(undefined)}>שמירה</Button></>}><MemberPicker value={picked} onChange={setPicked} selectable /></Dialog>}
+    </div>
+  );
+}
+
+/* ---------- סדרות ---------- */
+
+function NewSeriesDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+  const [v, setV] = useState({ name: '', year: String(new Date().getFullYear()), season: 'WINTER', weekday: '', startDate: '', sessionsCount: '' });
+  const save = useAction(() => api.post<{ id: number }>('/study/series', {
+    name: v.name, year: Number(v.year), season: v.season, weekday: v.weekday === '' ? null : Number(v.weekday), startDate: v.startDate || null, sessionsCount: v.sessionsCount ? Number(v.sessionsCount) : null,
+  }), { onSuccess: (s) => onCreated(s.id) });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="סדרה חדשה" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>יצירה</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="שם" required><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+        <Field label="שנה" required><Input type="number" value={v.year} onChange={(e) => setV({ ...v, year: e.target.value })} /></Field>
+        <Field label="עונה" required><Select value={v.season} onChange={(e) => setV({ ...v, season: e.target.value })}><option value="SUMMER">קיץ</option><option value="WINTER">חורף</option><option value="ELUL">אלול</option></Select></Field>
+        <Field label="יום בשבוע"><Select value={v.weekday} onChange={(e) => setV({ ...v, weekday: e.target.value })}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
+        <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={(e) => setV({ ...v, startDate: e.target.value })} /></Field>
+        <Field label="מספר מפגשים"><Input type="number" value={v.sessionsCount} onChange={(e) => setV({ ...v, sessionsCount: e.target.value })} /></Field>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">עם יום, תאריך ומספר מפגשים נוצרת לבד רשימת מפגשים שבועית.</p>
+    </Dialog>
+  );
+}
+
+function SeriesDialog({ id, canEdit, onClose }: { id: number; canEdit: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['study', 'series', id], queryFn: () => api.get<SeriesDetail>(`/study/series/${id}`) });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['home'] }); };
+  const status = useAction((s: string) => api.put(`/study/series/${id}`, { status: s }), { success: 'נשמר', onSuccess: refresh });
+  const decide = useAction((a: { rid: number; decision: 'APPROVE' | 'REJECT' }) => api.post(`/study/registrations/${a.rid}/decide`, { decision: a.decision }), { success: 'נשמר', onSuccess: refresh });
+  const [adding, setAdding] = useState<PickedMember | null>(null);
+  const addReg = useAction(() => api.post(`/study/series/${id}/registrations`, { memberId: adding!.id }), { success: 'ההרשמה נוספה', onSuccess: () => { setAdding(null); refresh(); } });
+  const attend = useAction((a: { sid: number; held: boolean; ids: number[] }) => api.put(`/study/sessions/${a.sid}/attendance`, { held: a.held, presentRegistrationIds: a.ids }), { success: 'נוכחות נשמרה', onSuccess: refresh });
+  const s = q.data;
+  const today = new Date().toISOString().slice(0, 10);
+  const approved = s?.registrations.filter((r) => r.status === 'APPROVED') ?? [];
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title={s ? `${s.name} (${s.seasonLabel} ${s.year})` : 'סדרה'} footer={<Button onClick={onClose}>סגירה</Button>}>
+      {!s ? <Spinner /> : (
+        <div className="space-y-4 text-sm">
+          <div className="flex flex-wrap items-center gap-2"><Badge tone={seriesStatus[s.status].tone}>{seriesStatus[s.status].text}</Badge>
+            {s.weekday !== null && <span>יום {weekdayLabel[s.weekday]}</span>}{s.startDate && <span>מ-{fmtDate(s.startDate)}</span>}
+            {canEdit && s.status === 'DRAFT' && <Button variant="primary" onClick={() => status.mutate('OPEN')}>פתיחה להרשמה</Button>}
+            {canEdit && (s.status === 'OPEN' || s.status === 'RUNNING') && <Button onClick={() => status.mutate('FINISHED')}>סימון כהסתיימה</Button>}</div>
+          <section><h4 className="mb-1 font-semibold">נרשמים</h4>
+            <table className="w-full"><tbody>{s.registrations.map((r) => (
+              <tr key={r.id} className="border-b border-slate-100"><td className="py-1">{r.name}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
+                <td>{r.status === 'APPROVED' ? `נוכחות: ${r.attended}` : ''}</td>
+                <td className="text-end">{canEdit && r.status === 'PENDING' && <><Button variant="primary" onClick={() => decide.mutate({ rid: r.id, decision: 'APPROVE' })}>אישור</Button> <Button onClick={() => decide.mutate({ rid: r.id, decision: 'REJECT' })}>דחייה</Button></>}</td></tr>
+            ))}</tbody></table>
+            {!s.registrations.length && <p className="text-slate-500">עוד אין נרשמים.</p>}
+            {canEdit && <div className="mt-2 flex items-end gap-2"><div className="flex-1"><MemberPicker value={adding} onChange={setAdding} selectable /></div><Button disabled={!adding} loading={addReg.isPending} onClick={() => addReg.mutate(undefined)}>רישום ידני</Button></div>}
+          </section>
+          <section><h4 className="mb-1 font-semibold">מפגשים ונוכחות</h4>
+            {s.sessions.map((x) => (
+              <details key={x.id} className="border-b border-slate-100 py-1"><summary className="cursor-pointer">מפגש {x.n}, {fmtDate(x.date)} {x.held ? '· התקיים' : ''}</summary>
+                {x.date <= today && canEdit ? <SessionAttendance session={x} participants={approved} onSave={(held, ids) => attend.mutate({ sid: x.id, held, ids })} /> : <p className="py-1 text-slate-500">{x.date > today ? 'טרם התקיים' : ''}</p>}</details>
+            ))}{!s.sessions.length && <p className="text-slate-500">אין מפגשים. הגדירו יום, תאריך ומספר מפגשים.</p>}
+          </section>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function SessionAttendance({ session, participants, onSave }: { session: SeriesDetail['sessions'][number]; participants: SeriesDetail['registrations']; onSave: (held: boolean, ids: number[]) => void }) {
+  const [ids, setIds] = useState<number[]>(session.presentIds);
+  const [held, setHeld] = useState(session.held);
+  return (
+    <div className="space-y-1 py-2">
+      <label className="flex items-center gap-2"><input type="checkbox" checked={held} onChange={(e) => setHeld(e.target.checked)} />המפגש התקיים</label>
+      {held && participants.map((p) => <label key={p.id} className="flex items-center gap-2"><input type="checkbox" checked={ids.includes(p.id)} onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id))} />{p.name}</label>)}
+      <Button variant="primary" onClick={() => onSave(held, held ? ids : [])}>שמירה</Button>
+    </div>
+  );
+}
+
+function SeriesTab({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['study', 'series'], queryFn: () => api.get<SeriesRow[]>('/study/series') });
+  const [creating, setCreating] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  const cols: Column<SeriesRow>[] = [
+    { key: 'n', header: 'שם', cell: (s) => <button type="button" className="font-medium text-teal-700 hover:underline" onClick={() => setOpen(s.id)}>{s.name}</button> },
+    { key: 'y', header: 'עונה', cell: (s) => `${s.seasonLabel} ${s.year}` },
+    { key: 's', header: 'סטטוס', cell: (s) => <Badge tone={seriesStatus[s.status].tone}>{seriesStatus[s.status].text}</Badge> },
+    { key: 'p', header: 'משתתפים', cell: (s) => s.participantsCount },
+    { key: 'w', header: 'ממתינים לאישור', cell: (s) => s.registrantsPending || '' },
+    { key: 'h', header: 'מפגשים שהתקיימו', cell: (s) => s.sessionsHeld },
+  ];
+  return (
+    <div className="space-y-3">
+      {canEdit && <Button variant="primary" onClick={() => setCreating(true)}>סדרה חדשה</Button>}
+      <DataTable caption="סדרות צא ולמד" columns={cols} rows={q.data} rowKey={(s) => s.id} empty={<EmptyState title="עוד אין סדרות" text="סדרה נפתחת להרשמה לחברי המועדון אחרי פרסום." />} />
+      {creating && <NewSeriesDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); qc.invalidateQueries({ queryKey: ['study'] }); setOpen(id); }} />}
+      {open !== null && <SeriesDialog id={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/* ---------- הצבעות ---------- */
+
+function VotesTab({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [sort, setSort] = useState('votes');
+  const q = useQuery({ queryKey: ['study', 'votes', sort], queryFn: () => api.get<Votes>(`/study/votes?sort=${sort}`) });
+  const [add, setAdd] = useState({ kind: 'TOPIC', name: '' });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['study'] });
+  const create = useAction(() => api.post('/study/votes/items', add), { success: 'נוסף', onSuccess: () => { setAdd({ ...add, name: '' }); refresh(); } });
+  const open = useAction((a: { id: number; on: boolean }) => api.put(`/study/votes/items/${a.id}`, { openNow: a.on }), { success: 'נשמר', onSuccess: refresh });
+  const del = useAction((id: number) => api.del(`/study/votes/items/${id}`), { success: 'נמחק', onSuccess: refresh });
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  const table = (title: string, rows: VoteItem[]) => (
+    <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">{title}</h3>
+      <DataTable caption={title} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title="אין פריטים" text="" />} columns={[
+        { key: 'n', header: 'שם', cell: (r) => r.name },
+        { key: 'v', header: 'הצבעות', cell: (r) => r.votes },
+        { key: 'o', header: 'פתוח להצבעה', cell: (r) => r.openNow ? <Badge tone="green">פתוח</Badge> : <Badge>סגור</Badge> },
+        ...(canEdit ? [{ key: 'a', header: '', cell: (r: VoteItem) => <span className="flex gap-2"><Button onClick={() => open.mutate({ id: r.id, on: !r.openNow })}>{r.openNow ? 'סגירה' : 'פתיחה'}</Button>{r.canDelete && <Button onClick={() => del.mutate(r.id)}>מחיקה</Button>}</span> }] : []),
+      ] as Column<VoteItem>[]} /></Card>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="מיון"><Select value={sort} onChange={(e) => setSort(e.target.value)}><option value="votes">לפי מספר הצבעות</option><option value="open">פתוחים קודם</option><option value="last">הצבעה אחרונה</option></Select></Field>
+        {canEdit && <><Field label="סוג"><Select value={add.kind} onChange={(e) => setAdd({ ...add, kind: e.target.value })}><option value="TOPIC">נושא</option><option value="OPTION">אפשרות</option></Select></Field>
+          <Field label="שם"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
+          <Button variant="primary" disabled={!add.name.trim()} loading={create.isPending} onClick={() => create.mutate(undefined)}>הוספה</Button></>}
+      </div>
+      {table('אפשרויות', q.data.options)}
+      {table('נושאים', q.data.topics)}
+      <Card className="p-4"><h3 className="mb-2 text-sm font-semibold">הצעות חופשיות</h3>
+        {q.data.freeTexts.length ? <ul className="space-y-2 text-sm">{q.data.freeTexts.map((f) => <li key={f.unitId}><strong>{f.title ?? ''}</strong> {f.text} <span className="text-slate-400">{fmtDate(f.date.slice(0, 10))}</span></li>)}</ul> : <p className="text-sm text-slate-500">אין הצעות.</p>}</Card>
+    </div>
+  );
+}
+
+export default function StudyPage() {
+  const canEdit = useCan('workshops');
+  return (
+    <div>
+      <PageHeader title="צא ולמד" subtitle="מועדון סגור, סדרות והצבעות. נקודות ושוברים עוד לא נבנו." />
+      <Tabs defaultValue="club">
+        <TabsList tabs={[{ value: 'club', label: 'המועדון' }, { value: 'series', label: 'סדרות' }, { value: 'votes', label: 'הצבעות' }]} />
+        <TabsContent value="club"><ClubTab canEdit={canEdit} /></TabsContent>
+        <TabsContent value="series"><SeriesTab canEdit={canEdit} /></TabsContent>
+        <TabsContent value="votes"><VotesTab canEdit={canEdit} /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}

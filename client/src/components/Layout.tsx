@@ -23,7 +23,7 @@ const NAV: NavGroup[] = [
     { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
     { to: '/shabbat-meals', label: 'סעודות שבת', icon: Utensils, area: 'workshops' },
     { to: '/scholarships', label: 'תכנית מלגות', icon: GraduationCap, area: 'workshops' },
-    { to: '/soon/club', label: 'צא ולמד', icon: BookOpen, area: 'workshops', soon: true },
+    { to: '/study', label: 'צא ולמד', icon: BookOpen, area: 'workshops' },
     { to: '/series-programs', label: 'תכניות סדרה', icon: Repeat, area: 'workshops' },
     { to: '/soon/mutual', label: 'אלו לאלו', icon: HandHeart, area: 'workshops', soon: true },
   ] },
