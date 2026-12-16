@@ -42,6 +42,7 @@ export interface Workshop {
   fixedType: string | null;
   seriesName: string | null;
   socialType: string | null;
+  isSocial: boolean;
   isHoliday: boolean;
   isAnniversary: boolean;
   dayBeforeReminder: boolean;

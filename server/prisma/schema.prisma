@@ -97,6 +97,7 @@ model Workshop {
   activityType                    String   @default("REGULAR") // REGULAR | FIXED | SERIES | SOCIAL
   fixedType                       String? // לאירוע קבוע, למשל חמישי בחצר
   seriesName                      String? // לתכנית סדרה, למשל החצר של יודית
+  isSocial                        Boolean  @default(false) // סדנה או אירוע סוציאלי, בנוסף לסוג
   socialType                      String? // GENERAL | STUDENT_DAY | SCHOLARSHIP_FAIR | BUREAUCRACY_HAPPENING | BUREAUCRACY_SMALL | OTHER
   isHoliday                       Boolean  @default(false)
   isAnniversary                   Boolean  @default(false)

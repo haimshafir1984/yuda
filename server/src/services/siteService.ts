@@ -67,6 +67,7 @@ function siteActivity(w: Row) {
     fixedType: w.fixedType,
     seriesName: w.seriesName,
     socialType: w.socialType,
+    isSocial: w.isSocial,
     isHoliday: w.isHoliday,
     isBirthday: w.isAnniversary,
     isParentsEvening: w.familyType === 'PARENTS_EVENING',

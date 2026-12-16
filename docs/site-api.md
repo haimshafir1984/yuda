@@ -55,7 +55,7 @@ x-api-key: <המפתח>
 { "items": [ {
   "id": 12, "kind": "EVENT", "name": "…", "subtitle": null, "description": "…", "facilitator": "…",
   "status": "UPCOMING",
-  "activityType": "REGULAR", "fixedType": null, "seriesName": null, "socialType": null,
+  "activityType": "REGULAR", "fixedType": null, "seriesName": null, "socialType": null, "isSocial": false,
   "isHoliday": false, "isBirthday": false,
   "isPaid": true, "price": 50, "priceType": "FIXED",
   "registrationMode": "REQUIRED", "registrationOpen": true,
@@ -86,7 +86,8 @@ x-api-key: <המפתח>
 | `isPaid`, `price` | כן/לא, מספר או `null` | מחיר בשקלים |
 | `registrationOpen` | כן/לא | להציג כפתור הרשמה |
 | `activityType` | `REGULAR`, `FIXED`, `SERIES`, `SOCIAL` | סוג |
-| `fixedType`, `seriesName`, `socialType` | טקסט או `null` | לפי `activityType` |
+| `fixedType`, `seriesName`, `socialType` | טקסט או `null` | לפי `activityType` ו-`isSocial` |
+| `isSocial` | כן/לא | פעילות סוציאלית. יכולה להיות גם אירוע קבוע או חלק מתכנית סדרה, ולכן עדיף להסתמך על השדה הזה ולא על `activityType` |
 | `isHoliday`, `isBirthday` | כן/לא | אירוע חג, יומולדת לחצר |
 | `startDate`, `endDate` | תאריך או `null` | המפגש הראשון והאחרון |
 | `sessions`, `sessionCount`, `nextSession` | | המפגשים שנקבעו. `startTime` ו-`endTime` יכולים להיות `null` |

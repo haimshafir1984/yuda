@@ -40,7 +40,7 @@ export async function setThreshold(value: number | null) {
 
 /** תאריכי ההפנינג שכבר התקיימו או מתוכננים, לפי פעילויות מסוג "הפנינג בירוקרטיה" */
 async function happenings() {
-  const rows = await prisma.workshop.findMany({ where: { activityType: 'SOCIAL', socialType: 'BUREAUCRACY_HAPPENING', status: { not: 'CANCELLED' } }, include: { sessions: true } });
+  const rows = await prisma.workshop.findMany({ where: { isSocial: true, socialType: 'BUREAUCRACY_HAPPENING', status: { not: 'CANCELLED' } }, include: { sessions: true } });
   return rows
     .flatMap((w) => w.sessions.map((s) => ({ workshopId: w.id, name: w.name, date: toDateOnly(s.date)! })))
     .sort((a, b) => b.date.localeCompare(a.date));

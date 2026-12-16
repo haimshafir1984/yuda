@@ -45,7 +45,7 @@ export async function updatePartnership(id: number, input: Input) {
 /** כל הסדנאות והאירועים שסוגם "סדנה / אירוע סוציאלי" */
 export async function socialEvents() {
   const rows = await prisma.workshop.findMany({
-    where: { activityType: 'SOCIAL' },
+    where: { isSocial: true },
     include: { sessions: { orderBy: { date: 'asc' } }, _count: { select: { registrations: { where: { status: 'ACTIVE' } } } } },
     orderBy: { id: 'desc' },
   });

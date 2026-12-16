@@ -52,6 +52,7 @@ export const SOCIAL_TYPES = ['GENERAL', 'STUDENT_DAY', 'SCHOLARSHIP_FAIR', 'BURE
 const activityFields = {
   fixedType: optStr(80),
   seriesName: optStr(120),
+  isSocial: z.boolean().optional(),
   socialType: z.preprocess(emptyToNull, z.enum(SOCIAL_TYPES).nullable().optional()),
 };
 

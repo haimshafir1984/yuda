@@ -63,11 +63,12 @@ export interface ReportRow { key: string; label: string; group: 'activity' | 'se
 const WORKSHOP_STATUSES = ['PUBLISHED', 'ONGOING', 'FINISHED'];
 const STARTED_TREATMENT = ['ACTIVE', 'ACTIVE_EXTENSION', 'PENDING_EXTENSION_SIGNATURE', 'PAUSED', 'FROZEN', 'FINISHED'];
 
-function typeOf(w: { kind: string; activityType: string; fixedType: string | null; seriesName: string | null }) {
+function typeOf(w: { kind: string; activityType: string; isSocial: boolean; fixedType: string | null; seriesName: string | null }) {
   if (w.kind === 'WORKSHOP') return { key: 'WORKSHOP', label: 'סדנאות' };
+  // סוציאלי קודם: שורות כאלה מסוננות לפי הרשאת העו"ס
+  if (w.isSocial) return { key: 'SOCIAL', label: 'אירועים סוציאליים' };
   if (w.activityType === 'FIXED') return { key: `FIXED:${w.fixedType ?? ''}`, label: `אירוע קבוע: ${w.fixedType || 'לא צוין'}` };
   if (w.activityType === 'SERIES') return { key: `SERIES:${w.seriesName ?? ''}`, label: `תכנית סדרה: ${w.seriesName || 'לא צוין'}` };
-  if (w.activityType === 'SOCIAL') return { key: 'SOCIAL', label: 'אירועים סוציאליים' };
   return { key: 'EVENT', label: 'אירועים' };
 }
 
@@ -83,7 +84,7 @@ async function participation(p: Period) {
   if (levelOf('workshops') > 0) {
     const sessions = await prisma.workshopSession.findMany({
       where: { date: range(p), workshop: { isInternal: false, status: { in: WORKSHOP_STATUSES } } },
-      select: { id: true, workshop: { select: { id: true, kind: true, activityType: true, fixedType: true, seriesName: true, attendanceRequired: true } } },
+      select: { id: true, workshop: { select: { id: true, kind: true, activityType: true, isSocial: true, fixedType: true, seriesName: true, attendanceRequired: true } } },
     });
     const social = levelOf('socialWork') > 0;
     const groups = new Map<string, { label: string; workshops: Map<number, boolean>; sessionIds: number[] }>();

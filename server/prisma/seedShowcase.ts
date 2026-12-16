@@ -39,7 +39,7 @@ async function activity(
     data: {
       kind: a.kind, name: a.name, subtitle: a.subtitle, description: `${a.subtitle}. נתונים בדויים להדגמה.`, facilitator: 'צוות החצר',
       format: 'SINGLE', status: a.status, registrationOpen: a.open ?? false, startTime: '18:00', endTime: '20:30',
-      familyType: a.familyType ?? null, activityType: a.socialType ? 'SOCIAL' : 'REGULAR', socialType: a.socialType ?? null,
+      familyType: a.familyType ?? null, activityType: a.socialType ? 'SOCIAL' : 'REGULAR', socialType: a.socialType ?? null, isSocial: !!a.socialType,
       sessions: { create: [{ date: day(a.offset), startTime: '18:00', endTime: '20:30' }] },
     },
     include: { sessions: true },

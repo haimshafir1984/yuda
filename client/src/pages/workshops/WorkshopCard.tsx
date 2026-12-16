@@ -51,7 +51,7 @@ function GeneralTab({ w }: { w: Workshop }) {
     startDate: w.format === 'SINGLE' ? w.startDate ?? '' : '', startTime: w.startTime ?? '', endTime: w.endTime ?? '',
     isPaid: w.isPaid, price: w.price == null ? '' : String(w.price), priceType: w.priceType as string, nationalInsurance: w.nationalInsurance,
     status: w.status, isInternal: w.isInternal,
-    activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isHoliday: w.isHoliday, isAnniversary: w.isAnniversary,
+    activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isSocial: w.isSocial, isHoliday: w.isHoliday, isAnniversary: w.isAnniversary,
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -74,13 +74,13 @@ function GeneralTab({ w }: { w: Workshop }) {
     setErrors(e);
     if (Object.keys(e).length) return;
     const { startDate, coordinatorId, ...rest } = v;
-    mut.mutate({ ...rest, socialType: rest.activityType === 'SOCIAL' ? rest.socialType : null, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
+    mut.mutate({ ...rest, socialType: rest.isSocial ? rest.socialType : null, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
   };
 
   return (
     <Card className="p-5">
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
-        <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
+        <ActivityTypeFields kind={w.kind} v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="סוג"><Input value={`${kindLabel[w.kind]} ${w.format === 'SINGLE' ? '(חד-פעמי)' : '(מרובה מפגשים)'}`} disabled readOnly /></Field>
           <Field label="שם" required error={errors.name} className="lg:col-span-2"><Input value={v.name} onChange={(e) => set('name', e.target.value)} /></Field>
@@ -121,10 +121,6 @@ function GeneralTab({ w }: { w: Workshop }) {
             מרצים ומנחים מרשימת הספקים: {w.lecturers.map((l, i) => <span key={l.vendorId}>{i > 0 && ', '}{canVendors ? <Link className="text-teal-700 underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link> : l.name}</span>)}
           </p>
         )}
-        <div className="flex flex-wrap gap-6">
-          <Checkbox label="אירוע פנימי: לא מתפרסם באתר, ועובר סטטוסים לפי המועד" checked={v.isInternal} onChange={(c) => set('isInternal', c)} />
-          <Checkbox label="משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
-        </div>
         <Button type="submit" variant="primary" loading={mut.isPending}>שמירת שינויים</Button>
       </form>
     </Card>
@@ -300,6 +296,7 @@ export default function WorkshopCard() {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <Badge tone="teal">{kindLabel[w.kind]}</Badge>
             {activityText(w) && <Badge>{activityText(w)}</Badge>}
+            {w.isSocial && <Badge>סוציאלי</Badge>}
             {w.isHoliday && <Badge>חג</Badge>}
             {w.isAnniversary && <Badge>יומולדת לחצר</Badge>}
             {w.isInternal && <Badge tone="amber">אירוע פנימי</Badge>}

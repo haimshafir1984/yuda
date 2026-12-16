@@ -30,16 +30,27 @@ function assertMayPublish(from: string, to: string, wasInternal: boolean, isInte
 const weeklySessions = (workshopId: number, startDate: string, count: number, startTime: string | null, endTime: string | null) =>
   Array.from({ length: count }, (_, i) => ({ workshopId, date: parseDateOnly(addDays(startDate, i * 7)), startTime, endTime }));
 
-/** שומר רק את הפרטים ששייכים לסוג שנבחר, ומחייב אותם */
-function activityData(type: string, v: { fixedType?: string | null; seriesName?: string | null; socialType?: string | null }) {
+/**
+ * שומר רק את הפרטים ששייכים לסוג שנבחר, ומחייב אותם.
+ * "סוציאלי" הוא סימון נפרד (isSocial) שמצטרף לכל סוג. activityType='SOCIAL' נשאר לפעילות שאין לה סוג אחר.
+ */
+function activityData(type: string, v: { fixedType?: string | null; seriesName?: string | null; socialType?: string | null; isSocial?: boolean }) {
+  const social = v.isSocial ?? type === 'SOCIAL';
   if (type === 'FIXED' && !v.fixedType) throw new AppError(400, 'VALIDATION', 'יש לבחור את האירוע הקבוע', { fields: { fixedType: 'יש לבחור את האירוע הקבוע' } });
   if (type === 'SERIES' && !v.seriesName) throw new AppError(400, 'VALIDATION', 'יש לבחור את תכנית הסדרה', { fields: { seriesName: 'יש לבחור את תכנית הסדרה' } });
   return {
-    activityType: type,
+    activityType: type === 'REGULAR' || type === 'SOCIAL' ? (social ? 'SOCIAL' : 'REGULAR') : type,
+    isSocial: social,
     fixedType: type === 'FIXED' ? v.fixedType ?? null : null,
     seriesName: type === 'SERIES' ? v.seriesName ?? null : null,
-    socialType: type === 'SOCIAL' ? v.socialType ?? 'GENERAL' : null,
+    socialType: social ? v.socialType ?? 'GENERAL' : null,
   };
+}
+
+/** לפי האפיון אירוע יכול להיות רק דבר אחד: רגיל, קבוע, של חג או יומולדת לחצר */
+function assertOneEventType(kind: string, type: string, holiday: boolean, anniversary: boolean) {
+  if (kind === 'EVENT' && [type === 'FIXED', holiday, anniversary].filter(Boolean).length > 1)
+    throw new AppError(400, 'VALIDATION', 'אירוע יכול להיות מסוג אחד בלבד', { fields: { activityType: 'אירוע יכול להיות מסוג אחד בלבד' } });
 }
 
 export const workshopDto = (w: WorkshopWithSessions) => {
@@ -52,6 +63,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     fixedType: w.fixedType,
     seriesName: w.seriesName,
     socialType: w.socialType,
+    isSocial: w.isSocial,
     isHoliday: w.isHoliday,
     isAnniversary: w.isAnniversary,
     dayBeforeReminder: w.dayBeforeReminder,
@@ -178,6 +190,7 @@ export async function getWorkshop(id: number) {
 export async function createWorkshop(input: z.infer<typeof workshopCreateSchema>) {
   const format = input.kind === 'EVENT' ? 'SINGLE' : input.format;
   const count = format === 'MULTI' ? (input.sessionCount ?? 1) : 1;
+  assertOneEventType(input.kind, input.activityType, input.isHoliday, input.isAnniversary);
   const created = await prisma.$transaction(async (tx) => {
     const w = await tx.workshop.create({
       data: {
@@ -230,16 +243,19 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
     if (input.excludeParticipantsOfWorkshopId === id) throw new AppError(422, 'VALIDATION', 'לא ניתן להגביל לפי הסדנה עצמה');
     if (!(await prisma.workshop.findUnique({ where: { id: input.excludeParticipantsOfWorkshopId } }))) throw new AppError(404, 'WORKSHOP_NOT_FOUND', 'הסדנה שנבחרה להגבלה לא נמצאה');
   }
+  if (input.activityType !== undefined || input.isHoliday !== undefined || input.isAnniversary !== undefined)
+    assertOneEventType(existing.kind, input.activityType ?? existing.activityType, input.isHoliday ?? existing.isHoliday, input.isAnniversary ?? existing.isAnniversary);
   await prisma.$transaction(async (tx) => {
     await tx.workshop.update({
       where: { id },
       data: {
         ...(input.name !== undefined && { name: input.name }),
-        ...((input.activityType !== undefined || input.fixedType !== undefined || input.seriesName !== undefined || input.socialType !== undefined) &&
+        ...((input.activityType !== undefined || input.fixedType !== undefined || input.seriesName !== undefined || input.socialType !== undefined || input.isSocial !== undefined) &&
           activityData(input.activityType ?? existing.activityType, {
             fixedType: input.fixedType !== undefined ? input.fixedType : existing.fixedType,
             seriesName: input.seriesName !== undefined ? input.seriesName : existing.seriesName,
             socialType: input.socialType !== undefined ? input.socialType : existing.socialType,
+            isSocial: input.isSocial ?? (input.activityType !== undefined ? input.activityType === 'SOCIAL' : existing.isSocial),
           })),
         ...(input.isInternal !== undefined && { isInternal: input.isInternal }),
         ...(input.isHoliday !== undefined && { isHoliday: input.isHoliday }),

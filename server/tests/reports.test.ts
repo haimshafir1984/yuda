@@ -80,7 +80,7 @@ describe('דוח פעילות ושירות', () => {
   it('מחלק אירועים לפי סוג: קבוע, סדרה, סוציאלי וחג', async () => {
     await activity('2026-12-10', { kind: 'EVENT', activityType: 'FIXED', fixedType: 'חמישי בחצר' });
     await activity('2026-12-11', { kind: 'EVENT', activityType: 'SERIES', seriesName: 'תכנית בדויה' });
-    await activity('2026-12-12', { kind: 'EVENT', activityType: 'SOCIAL', socialType: 'GENERAL' });
+    await activity('2026-12-12', { kind: 'EVENT', activityType: 'SOCIAL', isSocial: true, socialType: 'GENERAL' });
     await activity('2026-12-13', { kind: 'EVENT', activityType: 'REGULAR' });
     const labels = (await activityReport('mode=all')).rows.map((x: { label: string }) => x.label);
     expect(labels).toEqual(expect.arrayContaining(['אירוע קבוע: חמישי בחצר', 'תכנית סדרה: תכנית בדויה', 'אירועים סוציאליים', 'אירועים']));

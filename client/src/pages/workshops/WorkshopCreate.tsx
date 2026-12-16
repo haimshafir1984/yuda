@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction, useToast } from '../../components/toast';
-import { Button, Card, Checkbox, Field, Input, PageHeader, Select } from '../../components/ui';
+import { Button, Card, Field, Input, PageHeader, Select } from '../../components/ui';
 import ActivityTypeFields from '../../components/ActivityTypeFields';
 import { priceTypeLabel, registrationModeLabel } from '../../lib/format';
 import { api, ApiError } from '../../lib/api';
@@ -16,7 +16,7 @@ export default function WorkshopCreate() {
 
   const [v, setV] = useState({
     name: '', facilitator: '', format: 'SINGLE', startDate: '', startTime: '', endTime: '',
-    sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isHoliday: false, isAnniversary: false, nationalInsurance: false, isInternal: false,
+    sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isSocial: false, isHoliday: false, isAnniversary: false, nationalInsurance: false, isInternal: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [familyType, setFamilyType] = useState(params.get('family') ?? '');
@@ -61,7 +61,7 @@ export default function WorkshopCreate() {
       price: v.isPaid ? Number(v.price) : null,
       priceType: v.priceType,
       registrationMode: kind === 'EVENT' ? v.registrationMode : 'REQUIRED',
-      activityType: v.activityType, fixedType: v.fixedType, seriesName: v.seriesName, socialType: v.activityType === 'SOCIAL' ? v.socialType : null, isHoliday: v.isHoliday, isAnniversary: v.isAnniversary,
+      activityType: v.activityType, fixedType: v.fixedType, seriesName: v.seriesName, socialType: v.isSocial ? v.socialType : null, isSocial: v.isSocial, isHoliday: v.isHoliday, isAnniversary: v.isAnniversary,
       nationalInsurance: v.nationalInsurance,
       isInternal: v.isInternal,
     });
@@ -135,9 +135,7 @@ export default function WorkshopCreate() {
               </Select>
             </Field>
           )}
-          <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
-          <Checkbox label={`ה${label} ${kind === 'EVENT' ? 'משויך' : 'משויכת'} לביטוח לאומי`} checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
-          <div><Checkbox label="אירוע פנימי: לא מתפרסם באתר (למשל חמישי בחצר)" checked={v.isInternal} onChange={(c) => set('isInternal', c)} /></div>
+          <ActivityTypeFields kind={kind} v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
           <div className="flex gap-2">
             <Button type="submit" variant="primary" loading={create.isPending}>שמירה ומעבר לכרטיס</Button>
             <Button onClick={() => nav('/workshops')} disabled={create.isPending}>ביטול</Button>

@@ -19,7 +19,7 @@ const mkMember = async (phone?: string) => {
 
 /** אירוע עם מפגש אחד, והרשמות עם נוכחות */
 const mkEvent = async (marks: { memberId: number; attended: boolean }[]) => {
-  const w = await prisma.workshop.create({ data: { kind: 'EVENT', name: 'ערב פתיחה', format: 'SINGLE', status: 'FINISHED', activityType: 'SOCIAL', socialType: 'GENERAL' } });
+  const w = await prisma.workshop.create({ data: { kind: 'EVENT', name: 'ערב פתיחה', format: 'SINGLE', status: 'FINISHED', activityType: 'SOCIAL', isSocial: true, socialType: 'GENERAL' } });
   const s = await prisma.workshopSession.create({ data: { workshopId: w.id, date: parseDateOnly(addDays(todayDateOnly(), -1)) } });
   for (const m of marks) {
     const reg = await prisma.registration.create({ data: { memberId: m.memberId, workshopId: w.id } });
