@@ -12,7 +12,7 @@ export interface PickedMember { id: number; name: string }
  * בחירת חבר קיים בלבד (לא יוצרים חבר חדש מתוך טפסי השירות). presetId: חבר שנבחר מראש מכרטיס החבר.
  * selectable: לבחירה להשתתפות בפעילות, ואז רק חברים פעילים. בטפסי שירות סוציאלי ותלונות בוחרים מכולם
  */
-export default function MemberPicker({ value, onChange, presetId, error, selectable }: { value: PickedMember | null; onChange: (m: PickedMember | null) => void; presetId?: number | null; error?: string; selectable?: boolean }) {
+export default function MemberPicker({ value, onChange, presetId, error, selectable, label = 'חבר' }: { label?: string; value: PickedMember | null; onChange: (m: PickedMember | null) => void; presetId?: number | null; error?: string; selectable?: boolean }) {
   const [search, setSearch] = useState('');
   const dq = useDebounced(search);
 
@@ -36,7 +36,7 @@ export default function MemberPicker({ value, onChange, presetId, error, selecta
 
   return (
     <div>
-      <p className="mb-1 text-sm font-medium text-slate-700">חבר <span className="text-red-600" aria-hidden>*</span></p>
+      <p className="mb-1 text-sm font-medium text-slate-700">{label} <span className="text-red-600" aria-hidden>*</span></p>
       {value ? (
         <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
           <span className="font-medium">{value.name}</span>

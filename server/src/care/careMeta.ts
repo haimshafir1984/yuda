@@ -46,6 +46,11 @@ export const CLAIM_TYPES: Record<string, string> = {
 };
 export const FORMATS: Record<string, string> = { FRONTAL: 'פרונטלי', ZOOM: 'זום' };
 export const DURATIONS: Record<string, string> = { UP_TO_30: 'עד חצי שעה', HALF_TO_HOUR: 'חצי שעה עד שעה', HOUR: 'שעה', OVER_HOUR: 'מעל שעה' };
+/** השתתפות בפעילות לא מתועדת: סוג הפעילות. בשלושה האחרונים מוזן גם פירוט קצר */
+export const ACTIVITY_TYPES: Record<string, string> = {
+  DINNER: 'ארוחת ערב בחצר', THURSDAY: 'חמישי בחצר', COMMUNITY_EVENT: 'אירוע קהילתי', YARD_ACTIVITY: 'פעילות בחצר', VOLUNTEERING: 'התנדבות בחצר',
+};
+export const ACTIVITY_NEEDS_DETAIL = ['COMMUNITY_EVENT', 'YARD_ACTIVITY', 'VOLUNTEERING'];
 export const ENTRY_KINDS: Record<string, string> = {
   MEETING: 'פגישה', CALL: 'שיחת טלפון', CORRESPONDENCE: 'התכתבות', EXTERNAL: 'אינטראקציה עם גורם חיצוני', CANCELLED: 'פגישה שבוטלה', ACTIVITY: 'השתתפות בפעילות לא מתועדת',
 };
@@ -67,5 +72,5 @@ export const NATURES: Record<string, string> = { SUPPORT: 'תמיכה וליוו
 export const careMeta = {
   needGroups: NEED_GROUPS, externalTypes: EXTERNAL_TYPES, externalProviders: EXTERNAL_PROVIDERS, responseGroups: RESPONSE_GROUPS, alwaysResponse: ALWAYS_RESPONSE,
   supportTopics: SUPPORT_TOPICS, rightsTopics: RIGHTS_TOPICS, interventions: INTERVENTIONS, claimTypes: CLAIM_TYPES, formats: FORMATS, durations: DURATIONS,
-  entryKinds: ENTRY_KINDS, referralStatus: REFERRAL_STATUS, closedReferrals: CLOSED_REFERRALS, planStatus: PLAN_STATUS, planEndReasons: PLAN_END_REASONS, natures: NATURES,
+  entryKinds: ENTRY_KINDS, activityTypes: ACTIVITY_TYPES, activityDetailTypes: ACTIVITY_NEEDS_DETAIL, referralStatus: REFERRAL_STATUS, closedReferrals: CLOSED_REFERRALS, planStatus: PLAN_STATUS, planEndReasons: PLAN_END_REASONS, natures: NATURES,
 };

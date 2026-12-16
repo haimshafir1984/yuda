@@ -194,6 +194,7 @@ function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candid
         {decided ? (
           <InlineAlert tone={x.status === 'ACCEPTED' ? 'green' : 'amber'}>
             {candidateStatusLabel[x.status].text}{x.rejectionReason ? `: ${x.rejectionReason}` : ''}{x.decidedByName ? ` (${x.decidedByName})` : ''}
+            {(x.interviewDate || x.interviewer) ? <span className="mt-1 block">ראיון{x.interviewDate ? ` ב-${fmtDate(x.interviewDate)}` : ''}{x.interviewer ? `, מראיין: ${x.interviewer}` : ''}</span> : <span className="mt-1 block">לא התקיים ראיון</span>}
             {x.interviewNote && <span className="mt-1 block">הערת המראיין: {x.interviewNote}</span>}
           </InlineAlert>
         ) : canEdit && (
@@ -230,6 +231,7 @@ function ParticipantsTab({ c, canEdit }: Props) {
   const [showIntake, setShowIntake] = useState(false);
   const intake = open ? c.candidates.find((x) => x.memberId === open.memberId) : undefined;
   const rejected = c.candidates.filter((x) => x.status === 'REJECTED');
+  const [openRejected, setOpenRejected] = useState<Candidate | null>(null);
   const update = useAction((v: { id: number; status: 'ACTIVE' | 'LEFT' }) => api.put(`/scholarships/participants/${v.id}`, { status: v.status }), { success: 'נשמר' });
   const columns: Column<Participant>[] = [
     { key: 'n', header: 'שם', cell: (p) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.fullName}</Link> },
@@ -251,8 +253,10 @@ function ParticipantsTab({ c, canEdit }: Props) {
               { key: 'n', header: 'שם', cell: (x: Candidate) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${x.memberId}`}>{x.fullName}</Link> },
               { key: 'r', header: 'סיבת הדחייה', cell: (x: Candidate) => x.rejectionReason ?? '—' },
               { key: 'b', header: 'נדחה על ידי', cell: (x: Candidate) => x.decidedByName ?? '—' },
+              { key: 'o', header: 'כרטיס מועמדות', cell: (x: Candidate) => <Button size="sm" onClick={() => setOpenRejected(x)}>פתיחה</Button> },
             ]}
           />
+          {openRejected && <CandidateDialog candidate={openRejected} canEdit={false} onClose={() => setOpenRejected(null)} />}
         </div>
       )}
       {open && (

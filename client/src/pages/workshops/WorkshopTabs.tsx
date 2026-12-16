@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import {
   Badge, Button, Card, Checkbox, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, Select, Spinner,
@@ -272,7 +272,7 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
   });
 
   const columns: Column<RegistrantRow>[] = [
-    { key: 'n', header: 'שם חבר', cell: (r) => <span className="font-medium">{r.memberName} {r.approval === 'PENDING' && r.status === 'ACTIVE' && <Badge tone="amber">ממתין לאישור</Badge>}</span> },
+    { key: 'n', header: 'שם חבר', cell: (r) => <span className="font-medium"><Link className="text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link> {r.approval === 'PENDING' && r.status === 'ACTIVE' && <Badge tone="amber">ממתין לאישור</Badge>}</span> },
     { key: 'p', header: 'טלפון', cell: (r) => <Ltr>{r.phone}</Ltr> },
     { key: 'd', header: 'תאריך ושעת הרשמה', cell: (r) => fmtDateTime(r.registeredAt) },
     {

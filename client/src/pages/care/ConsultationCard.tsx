@@ -68,7 +68,7 @@ export default function ConsultationCard() {
         </Card>
         <ReferralsCard meta={m} referrals={c.referrals} action={<Button size="sm" disabled={readOnly || !active} onClick={() => { setRefError(''); setReferral(''); }}><Plus className="size-4" aria-hidden /> הפניה חדשה</Button>} />
       </div>
-      <EntryDialog meta={m} kind={entryKind} url={`/consultations/${c.id}/entries`} isPlan={false} needs={[]} responses={[]} openReferrals={c.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />
+      <EntryDialog meta={m} kind={entryKind} url={`/consultations/${c.id}/entries`} isPlan={false} needs={[]} openReferrals={c.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />
       <Dialog open={referral !== null} onOpenChange={(o) => !o && setReferral(null)} title="הפניה לגורם חיצוני"
         footer={<><Button variant="primary" loading={addReferral.isPending} onClick={() => addReferral.mutate(undefined)}>שמירה</Button><Button onClick={() => setReferral(null)}>ביטול</Button></>}>
         <Field label="שם הגורם" required error={refError}><Input value={referral ?? ''} onChange={(e) => { setReferral(e.target.value); setRefError(''); }} /></Field>

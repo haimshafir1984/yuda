@@ -5,7 +5,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, ageFromBirthYear, parseDateOnly, toDateOnly, todayDateOnly } from '../lib/dates';
 import {
-  ALWAYS_RESPONSE, CLAIM_TYPES, CLOSED_REFERRALS, DURATIONS, ENTRY_KINDS, EXTERNAL_PROVIDERS, EXTERNAL_TYPES, FORMATS, INTERVENTIONS, NATURES, NEED_GROUPS,
+  ACTIVITY_NEEDS_DETAIL, ACTIVITY_TYPES, ALWAYS_RESPONSE, CLAIM_TYPES, CLOSED_REFERRALS, DURATIONS, ENTRY_KINDS, EXTERNAL_PROVIDERS, EXTERNAL_TYPES, FORMATS, INTERVENTIONS, NATURES, NEED_GROUPS,
   PLAN_END_REASONS, REFERRAL_STATUS, RESPONSE_GROUPS, RIGHTS_TOPICS, SUPPORT_TOPICS,
 } from './careMeta';
 
@@ -147,17 +147,29 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
   const from = p.startedAt;
   const to = p.endedAt ?? new Date();
   const items: Record<string, { date: string; text: string }[]> = Object.fromEntries(planned.map((r) => [r.code, []]));
-  const push = (code: string, date: Date, text: string) => items[code]?.push({ date: toDateOnly(date)!, text });
+  // מענה שלא תוכנן אבל קרה בפועל (למשל סדנה שנרשם אליה) מוצג גם הוא במימוש
+  const push = (code: string, date: Date, text: string) => { (items[code] ??= []).push({ date: toDateOnly(date)!, text }); };
+  const activities: { date: string; type: string; text: string }[] = [];
+  const codeOf = (w: { activityType: string; socialType: string | null; kind: string }) =>
+    w.activityType === 'SERIES' ? 'SERIES' : w.socialType === 'BUREAUCRACY_HAPPENING' ? 'HAPPENING' : w.kind === 'EVENT' ? 'COMMUNITY_EVENTS' : 'WORKSHOPS';
 
   if (from) {
     const attended = await prisma.attendance.findMany({
       where: { status: 'PRESENT', registration: { memberId: p.memberId }, session: { date: { gte: parseDateOnly(toDateOnly(from)!), lte: to } } },
       include: { session: { include: { workshop: true } } },
     });
-    for (const a of attended) {
-      const w = a.session.workshop;
-      const code = w.activityType === 'SERIES' ? 'SERIES' : w.socialType === 'BUREAUCRACY_HAPPENING' ? 'HAPPENING' : w.kind === 'EVENT' ? 'COMMUNITY_EVENTS' : 'WORKSHOPS';
-      push(code, a.session.date, w.name);
+    for (const a of attended) push(codeOf(a.session.workshop), a.session.date, a.session.workshop.name);
+    // נרשם לפעילות שעוד לא נרשמה בה נוכחות: מופיע כהרשמה
+    const attendedWorkshops = new Set(attended.map((a) => a.session.workshopId));
+    const registered = await prisma.registration.findMany({
+      where: { memberId: p.memberId, status: 'ACTIVE', workshop: { status: { in: ['PUBLISHED', 'ONGOING', 'FINISHED'] } } },
+      include: { workshop: { include: { sessions: { orderBy: { date: 'asc' } } } } },
+    });
+    for (const r of registered) {
+      if (attendedWorkshops.has(r.workshopId)) continue;
+      const last = r.workshop.sessions.at(-1);
+      if (last && last.date < from) continue; // הסתיימה לפני תחילת התכנית
+      push(codeOf(r.workshop), r.workshop.sessions[0]?.date ?? r.registeredAt, `${r.workshop.name} (נרשם)`);
     }
     const reports = await prisma.treatmentMonthlyReport.findMany({ where: { treatment: { memberId: p.memberId }, sessionsHeld: { gt: 0 } } });
     for (const r of reports) {
@@ -168,8 +180,13 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
     for (const c of mediation) push('FAMILY_MEDIATION', c.date, c.summary ?? 'מגע בגישור');
   }
   for (const e of p.entries) {
-    if (e.kind === 'ACTIVITY' && e.responseCode) push(e.responseCode, e.date, e.summary ?? 'פעילות לא מתועדת');
-    else if (e.kind === 'MEETING' || e.kind === 'CALL') push(ALWAYS_RESPONSE, e.date, ENTRY_KINDS[e.kind]);
+    if (e.kind === 'ACTIVITY' && e.responseCode?.startsWith('ACT:')) activities.push({ date: toDateOnly(e.date)!, type: e.responseCode.slice(4), text: e.summary ?? '' });
+    else if (e.kind === 'ACTIVITY' && e.responseCode) push(e.responseCode, e.date, e.summary ?? 'פעילות לא מתועדת');
+    else if (e.kind === 'MEETING' || e.kind === 'CALL') {
+      push(ALWAYS_RESPONSE, e.date, ENTRY_KINDS[e.kind]);
+      // קישור לגורם חיצוני בפגישה מתועד מול סוג המענה שנבחר
+      if (e.kind === 'MEETING' && e.responseCode?.startsWith('REF:')) push(e.responseCode, e.date, e.partnerName ?? 'גורם חיצוני');
+    }
   }
 
   // כל פעם שצורך שהוגדר עלה בפגישה או בשיחה: +1 מולו
@@ -185,8 +202,10 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
     timeline = { totalDays, elapsedDays, percent: Math.min(100, Math.round((elapsedDays / totalDays) * 100)) };
   }
   for (const list of Object.values(items)) list.sort((a, b) => b.date.localeCompare(a.date));
+  activities.sort((a, b) => b.date.localeCompare(a.date));
   return {
     byResponse: items,
+    activities,
     needCounts,
     interventionCounts,
     meetings: p.entries.filter((e) => e.kind === 'MEETING').length,
@@ -200,6 +219,8 @@ export async function getPlan(id: number) {
   return {
     ...planBase(p),
     eligibility: eligibility(p.member),
+    memberAge: ageFromBirthYear(p.member.birthYear),
+    memberMaritalStatus: p.member.maritalStatus,
     background: p.background,
     needs: json<{ code: string; detail: string }>(p.needs),
     externalCurrent: json<{ type: string; provider: string; detail: string }>(p.externalCurrent),
@@ -342,17 +363,24 @@ export const entrySchema = z.object({
 });
 type EntryInput = z.infer<typeof entrySchema>;
 
-function validateEntry(e: EntryInput, target: 'plan' | 'consultation') {
+function validateEntry(e: EntryInput, target: 'plan' | 'consultation', planStatus?: string) {
   if (e.kind === 'ACTIVITY') {
     if (target !== 'plan') throw fieldError('kind', 'תיעוד פעילות שייך לתכנית אישית בלבד');
-    if (!e.responseCode || !isResponse(e.responseCode)) throw fieldError('responseCode', 'יש לבחור את המענה שאליו הפעילות משתבצת');
+    const type = e.responseCode?.startsWith('ACT:') ? e.responseCode.slice(4) : '';
+    if (!(type in ACTIVITY_TYPES)) throw fieldError('responseCode', 'יש לבחור את סוג הפעילות');
+    if (type === 'THURSDAY' && new Date(`${e.date}T00:00:00Z`).getUTCDay() !== 4) throw fieldError('date', 'חמישי בחצר מתקיים ביום חמישי. יש לתקן את התאריך');
+    if (ACTIVITY_NEEDS_DETAIL.includes(type) && !e.summary) throw fieldError('summary', 'יש להזין פירוט קצר');
   }
   if (e.kind === 'EXTERNAL' && !e.contactName) throw fieldError('contactName', 'יש להזין את שם הגורם');
-  if (!e.summary) throw fieldError('summary', e.kind === 'MEETING' && target === 'plan' ? 'סיכום פגישה הוא שדה חובה' : 'יש להזין פרטים');
+  if (!e.summary && e.kind !== 'ACTIVITY') throw fieldError('summary', e.kind === 'MEETING' && target === 'plan' ? 'סיכום פגישה הוא שדה חובה' : 'יש להזין פרטים');
   if (e.kind === 'MEETING' && target === 'plan') {
     if (!e.topics.some((t) => t in SUPPORT_TOPICS)) throw fieldError('topics', 'חובה לבחור בניית תוכנית אישית או מעקב וליווי שוטף');
+    // לפני התנעה רק בניית תכנית, אחרי התנעה רק מעקב וליווי שוטף
+    if (planStatus === 'DRAFT' && !e.topics.includes('BUILD_PLAN')) throw fieldError('topics', 'לפני התנעת התכנית יש לבחור בניית תוכנית אישית');
+    if (planStatus === 'ACTIVE' && !e.topics.includes('ONGOING_FOLLOWUP')) throw fieldError('topics', 'אחרי התנעת התכנית יש לבחור מעקב וליווי שוטף');
     if (e.interventions.includes('CLAIM') && !e.claimTypes.length) throw fieldError('claimTypes', 'יש לבחור את סוג התביעה');
     if (e.interventions.includes('EXTERNAL_PARTNER') && !e.partnerName) throw fieldError('partnerName', 'יש להזין את שם הגורם');
+    if (e.interventions.includes('EXTERNAL_PARTNER') && !(e.responseCode?.startsWith('REF:') && e.responseCode.slice(4) in EXTERNAL_TYPES)) throw fieldError('responseCode', 'יש לבחור את סוג המענה');
   }
 }
 
@@ -374,7 +402,7 @@ async function saveEntry(owner: { planId?: number; consultationId?: number }, e:
         summary: e.summary ?? null,
         contactName: e.kind === 'EXTERNAL' ? e.contactName ?? null : null,
         contactRole: e.kind === 'EXTERNAL' ? e.contactRole ?? null : null,
-        responseCode: e.kind === 'ACTIVITY' ? e.responseCode ?? null : null,
+        responseCode: e.kind === 'ACTIVITY' || (meeting && e.interventions.includes('EXTERNAL_PARTNER')) ? e.responseCode ?? null : null,
         author: currentActorName(),
       },
     });
@@ -394,8 +422,12 @@ async function saveEntry(owner: { planId?: number; consultationId?: number }, e:
 export async function addPlanEntry(planId: number, input: EntryInput) {
   const p = await loadPlan(planId);
   requireOpen(p);
-  validateEntry(input, 'plan');
-  await saveEntry({ planId }, input);
+  // לפני התנעה אין התערבויות וצרכים מהתכנית בפגישה
+  const entry = input.kind === 'MEETING' && p.status === 'DRAFT'
+    ? { ...input, topics: input.topics.filter((t) => t !== 'ONGOING_FOLLOWUP'), interventions: [], claimTypes: [], partnerName: null, needCodes: [] }
+    : input.kind === 'MEETING' ? { ...input, topics: input.topics.filter((t) => t !== 'BUILD_PLAN') } : input;
+  validateEntry(entry, 'plan', p.status);
+  await saveEntry({ planId }, entry);
   return getPlan(planId);
 }
 

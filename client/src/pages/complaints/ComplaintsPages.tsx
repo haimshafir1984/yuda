@@ -87,8 +87,7 @@ export function ComplaintsList() {
       <Dialog open={creating} onOpenChange={(o) => !o && !create.isPending && close()} title="תלונה חדשה" wide
         footer={<><Button variant="primary" loading={create.isPending} onClick={submit}>שמירה</Button><Button onClick={close} disabled={create.isPending}>ביטול</Button></>}>
         <div className="space-y-4">
-          <MemberPicker value={subject} onChange={setSubject} presetId={presetSubject} error={errors.subjectMemberId} />
-          <p className="-mt-2 text-xs text-slate-500">החבר שעליו מתלוננים.</p>
+          <MemberPicker label="החבר שעליו מתלוננים" value={subject} onChange={setSubject} presetId={presetSubject} error={errors.subjectMemberId} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="המתלונן"><Select value={complainantType} onChange={(e) => setComplainantType(e.target.value as 'STAFF' | 'MEMBER')}><option value="STAFF">איש צוות</option><option value="MEMBER">חבר</option></Select></Field>
             <Field label="תאריך קבלת התלונה" hint="אפשר להזין תאריך מהעבר"><Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} /></Field>

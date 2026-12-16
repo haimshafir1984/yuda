@@ -223,7 +223,7 @@ async function seedCare(prisma: PrismaClient, members: Members) {
       responses: [{ code: 'SW_ACCOMPANIMENT' }, { code: 'WORKSHOPS' }, { code: 'COMMUNITY_EVENTS' }],
     }));
     await care.startPlan(plan.id);
-    await care.addPlanEntry(plan.id, entry({ kind: 'MEETING', date: iso(0), topics: ['BUILD_PLAN'], needCodes: ['SOCIAL_TIES'], format: 'FRONTAL', duration: 'HOUR', summary: 'פגישת פתיחה: הוגדרו מטרות ראשונות.' }));
+    await care.addPlanEntry(plan.id, entry({ kind: 'MEETING', date: iso(0), topics: ['ONGOING_FOLLOWUP'], needCodes: ['SOCIAL_TIES'], format: 'FRONTAL', duration: 'HOUR', summary: 'פגישת פתיחה: הוגדרו מטרות ראשונות.' }));
   }
 
   if (!(await prisma.personalPlan.findFirst({ where: { memberId: M('נעמי סבג') } }))) {

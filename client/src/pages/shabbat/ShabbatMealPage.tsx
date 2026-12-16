@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -68,7 +68,7 @@ export default function ShabbatMealPage() {
 function InvitationsTab({ meal, canEdit }: { meal: MealDetail; canEdit: boolean }) {
   const [picking, setPicking] = useState(false);
   const columns: Column<InvitationRow>[] = [
-    { key: 'name', header: 'שם', cell: (r) => <span className="font-medium">{r.memberName}</span> },
+    { key: 'name', header: 'שם', cell: (r) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link> },
     { key: 'status', header: 'מצב', cell: (r) => <Badge tone={invitationLabel[r.status].tone}>{invitationLabel[r.status].text}</Badge> },
     { key: 'invited', header: 'הוזמן', cell: (r) => fmtDateTime(r.invitedAt) },
     { key: 'expires', header: 'לאשר עד', cell: (r) => fmtDateTime(r.expiresAt) },
@@ -158,7 +158,7 @@ function AttendanceTab({ meal, canEdit }: { meal: MealDetail; canEdit: boolean }
   const toggle = (id: number) => setCame((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const columns: Column<InvitationRow>[] = [
     { key: 'came', header: 'הגיע', cell: (r) => <input type="checkbox" className="size-4" disabled={!canEdit} aria-label={`${r.memberName} הגיע`} checked={came.includes(r.memberId)} onChange={() => toggle(r.memberId)} /> },
-    { key: 'name', header: 'שם', cell: (r) => <span className="font-medium">{r.memberName}</span> },
+    { key: 'name', header: 'שם', cell: (r) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link> },
     { key: 'status', header: 'מצב ההזמנה', cell: (r) => <Badge tone={invitationLabel[r.status].tone}>{invitationLabel[r.status].text}</Badge> },
   ];
   return (

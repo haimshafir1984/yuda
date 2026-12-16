@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, Field, InlineAlert, Input, Select, Textarea, Tone } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
@@ -22,6 +23,8 @@ export interface CareMeta {
   formats: Labels;
   durations: Labels;
   entryKinds: Labels;
+  activityTypes: Labels;
+  activityDetailTypes: string[];
   referralStatus: Labels;
   closedReferrals: string[];
   planStatus: Labels;
@@ -54,7 +57,10 @@ export interface PlanFull extends PlanRow {
     meetings: number;
     successfulReferrals: CareReferral[];
     timeline: { elapsedDays: number; totalDays: number; percent: number } | null;
+    activities: { date: string; type: string; text: string }[];
   };
+  memberAge: number | null;
+  memberMaritalStatus: string | null;
 }
 export interface ConsultationRow {
   id: number; memberId: number; memberName: string; socialWorker: string; requestId: number | null; natures: string[]; status: 'ACTIVE' | 'FINISHED';
@@ -78,11 +84,11 @@ export const responseText = (meta: CareMeta, code: string) => {
 export const needText = (meta: CareMeta, code: string) => meta.needGroups.map((g) => g.items[code]).find(Boolean) ?? code;
 const list = (codes: string[], labels: Labels) => codes.map((c) => labels[c] ?? c).join(', ');
 
-export function CheckList({ legend, options, value, onChange, error }: { legend: string; options: Labels; value: string[]; onChange: (v: string[]) => void; error?: string }) {
+export function CheckList({ legend, options, value, onChange, error, hideLegend, small }: { legend: string; options: Labels; value: string[]; onChange: (v: string[]) => void; error?: string; hideLegend?: boolean; small?: boolean }) {
   return (
     <fieldset>
-      <legend className="mb-1 text-sm font-medium text-slate-700">{legend}</legend>
-      <div className="flex flex-wrap gap-x-5 gap-y-2">
+      <legend className={hideLegend ? 'sr-only' : small ? 'mb-2 text-xs font-medium text-slate-500' : 'mb-2 text-sm font-semibold text-slate-900'}>{legend}</legend>
+      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {Object.entries(options).map(([k, l]) => <Checkbox key={k} label={l} checked={value.includes(k)} onChange={(c) => onChange(c ? [...value, k] : value.filter((x) => x !== k))} />)}
       </div>
       {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
@@ -96,8 +102,8 @@ const blank = (kind: string) => ({
 });
 
 /** הוספת תיעוד: פגישה, שיחה, התכתבות, אינטראקציה עם גורם חיצוני, ביטול, או פעילות לא מתועדת */
-export function EntryDialog({ meta, kind, url, isPlan, needs, responses, openReferrals, onClose }: {
-  meta: CareMeta; kind: string | null; url: string; isPlan: boolean; needs: string[]; responses: string[]; openReferrals: CareReferral[]; onClose: () => void;
+export function EntryDialog({ meta, kind, url, isPlan, planStatus, needs, openReferrals, onClose }: {
+  meta: CareMeta; kind: string | null; url: string; isPlan: boolean; planStatus?: string; needs: string[]; openReferrals: CareReferral[]; onClose: () => void;
 }) {
   const [f, setF] = useState(blank(''));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -108,6 +114,9 @@ export function EntryDialog({ meta, kind, url, isPlan, needs, responses, openRef
     { success: 'התיעוד נשמר', silentCodes: ['VALIDATION'], onSuccess: close, onError: (e: ApiError) => setErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message }) },
   );
   const planMeeting = isPlan && f.kind === 'MEETING';
+  // לפני התנעה רק בניית תכנית, אחרי התנעה רק מעקב וליווי שוטף
+  const supportOptions = planMeeting && planStatus === 'DRAFT' ? { BUILD_PLAN: meta.supportTopics.BUILD_PLAN } : planMeeting && planStatus === 'ACTIVE' ? { ONGOING_FOLLOWUP: meta.supportTopics.ONGOING_FOLLOWUP } : meta.supportTopics;
+  const activityNeedsDetail = f.kind === 'ACTIVITY' && meta.activityDetailTypes.includes(f.responseCode.replace('ACT:', ''));
   const set = <K extends keyof ReturnType<typeof blank>>(k: K, v: ReturnType<typeof blank>[K]) => { setF((p) => ({ ...p, [k]: v })); setErrors((p) => ({ ...p, [k]: '' })); };
   const summaryLabel = planMeeting ? 'סיכום פגישה' : f.kind === 'CANCELLED' ? 'תיאור הביטול' : 'פרטים';
 
@@ -124,22 +133,43 @@ export function EntryDialog({ meta, kind, url, isPlan, needs, responses, openRef
             </div>
           )}
           {f.kind === 'ACTIVITY' && (
-            <Field label="המענה שאליו הפעילות משתבצת" required error={errors.responseCode}><Select value={f.responseCode} onChange={(e) => set('responseCode', e.target.value)}><option value="">בחירה</option>{responses.map((c) => <option key={c} value={c}>{responseText(meta, c)}</option>)}</Select></Field>
+            <>
+              <Field label="סוג הפעילות" required error={errors.responseCode}>
+                <Select value={f.responseCode} onChange={(e) => set('responseCode', e.target.value)}><option value="">בחירה</option>{Object.entries(meta.activityTypes).map(([k, l]) => <option key={k} value={`ACT:${k}`}>{l}</option>)}</Select>
+              </Field>
+              {activityNeedsDetail && <Field label="פירוט" required error={errors.summary} hint="כמה מילים"><Input maxLength={120} value={f.summary} onChange={(e) => set('summary', e.target.value)} /></Field>}
+              {f.responseCode === 'ACT:THURSDAY' && <p className="text-xs text-slate-500">חמישי בחצר מתקיים ביום חמישי, והמערכת תבקש לתקן תאריך שאינו יום חמישי.</p>}
+            </>
           )}
           {planMeeting && (
             <>
-              <CheckList legend="תמיכה וליווי אישי (חובה לבחור לפחות אחד)" options={meta.supportTopics} value={f.topics} onChange={(v) => set('topics', v)} error={errors.topics} />
-              <CheckList legend="מיצוי זכויות (לא חובה)" options={meta.rightsTopics} value={f.topics} onChange={(v) => set('topics', v)} />
-              <CheckList legend="התערבויות בפגישה" options={meta.interventions} value={f.interventions} onChange={(v) => set('interventions', v)} />
-              {f.interventions.includes('CLAIM') && <CheckList legend="סוג התביעה" options={meta.claimTypes} value={f.claimTypes} onChange={(v) => set('claimTypes', v)} error={errors.claimTypes} />}
-              {f.interventions.includes('EXTERNAL_PARTNER') && <Field label="שם הגורם החיצוני (למשל מרכז הזדמנות)" required error={errors.partnerName} hint="תיווצר הפניה למעקב"><Input value={f.partnerName} onChange={(e) => set('partnerName', e.target.value)} /></Field>}
+              <section className="space-y-5 rounded-lg border border-slate-200 p-4">
+                <h3 className="text-base font-bold text-slate-900">נושאים שעלו בפגישה</h3>
+                <CheckList legend="תמיכה וליווי אישי" options={supportOptions} value={f.topics} onChange={(v) => set('topics', v)} error={errors.topics} />
+                <CheckList legend="מיצוי זכויות" options={meta.rightsTopics} value={f.topics} onChange={(v) => set('topics', v)} />
+              </section>
+              {planStatus !== 'DRAFT' && (
+                <section className="space-y-5 rounded-lg border border-slate-200 p-4">
+                  <h3 className="text-base font-bold text-slate-900">התערבויות בפגישה</h3>
+                  <CheckList hideLegend legend="התערבויות בפגישה" options={meta.interventions} value={f.interventions} onChange={(v) => set('interventions', v)} />
+                  {f.interventions.includes('CLAIM') && <CheckList small legend="סוג התביעה" options={meta.claimTypes} value={f.claimTypes} onChange={(v) => set('claimTypes', v)} error={errors.claimTypes} />}
+                  {f.interventions.includes('EXTERNAL_PARTNER') && (
+                    <div className="space-y-4">
+                      <Field label="סוג המענה" required error={errors.responseCode} hint="הרשימה זהה לבניית התכנית. הקישור מתועד מול המענה הזה במימוש">
+                        <Select value={f.responseCode} onChange={(e) => set('responseCode', e.target.value)}><option value="">בחירה</option>{Object.entries(meta.externalTypes).map(([k, l]) => <option key={k} value={`REF:${k}`}>{l}</option>)}</Select>
+                      </Field>
+                      <Field label="שם הגורם החיצוני (למשל מרכז הזדמנות)" required error={errors.partnerName} hint="תיווצר הפניה למעקב"><Input value={f.partnerName} onChange={(e) => set('partnerName', e.target.value)} /></Field>
+                    </div>
+                  )}
+                </section>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="פורמט הפגישה"><Select value={f.format} onChange={(e) => set('format', e.target.value)}>{Object.entries(meta.formats).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
                 <Field label="משך הפגישה"><Select value={f.duration} onChange={(e) => set('duration', e.target.value)}>{Object.entries(meta.durations).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
               </div>
             </>
           )}
-          {isPlan && ['MEETING', 'CALL'].includes(f.kind) && needs.length > 0 && (
+          {isPlan && planStatus !== 'DRAFT' && ['MEETING', 'CALL'].includes(f.kind) && needs.length > 0 && (
             <CheckList legend="צרכים מהתכנית שעלו (נספרים במימוש)" options={Object.fromEntries(needs.map((c) => [c, needText(meta, c)]))} value={f.needCodes} onChange={(v) => set('needCodes', v)} />
           )}
           {f.kind === 'MEETING' && openReferrals.length > 0 && (
@@ -152,7 +182,7 @@ export function EntryDialog({ meta, kind, url, isPlan, needs, responses, openRef
               ))}
             </div>
           )}
-          <Field label={summaryLabel} required error={errors.summary}><Textarea className="min-h-24" value={f.summary} onChange={(e) => set('summary', e.target.value)} /></Field>
+          {f.kind !== 'ACTIVITY' && <Field label={summaryLabel} required error={errors.summary}><Textarea className="min-h-24" value={f.summary} onChange={(e) => set('summary', e.target.value)} /></Field>}
           {f.kind === 'CALL' && <p className="text-xs text-slate-500">מתעדים רק שיחות חשובות.</p>}
           {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
         </div>
@@ -197,5 +227,49 @@ export function ReferralsCard({ meta, referrals, action }: { meta: CareMeta; ref
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3"><h2 className="font-semibold text-slate-900">הפניות לגורמים חיצוניים</h2>{action}</div>
       <DataTable caption="הפניות לגורמים חיצוניים" columns={cols} rows={referrals} rowKey={(r) => r.id} empty={<EmptyState title="אין הפניות" text="הפניה נוצרת כשמסמנים בפגישה קישור לגורם שת״פ חיצוני." />} />
     </Card>
+  );
+}
+
+/** ציר הזמן של תכנית אישית: בשורה תאריך, סוג ופרטים קצרים, ובלחיצה על החץ נפתחים כל הפרטים */
+export function TimelineTable({ meta, entries }: { meta: CareMeta; entries: CareEntry[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const short = (e: CareEntry) => (e.kind === 'MEETING' ? [e.format && meta.formats[e.format], e.duration && meta.durations[e.duration]].filter(Boolean).join(', ') : e.contactName ? `${e.contactName}${e.contactRole ? `, ${e.contactRole}` : ''}` : '');
+  const row = (label: string, value: React.ReactNode) => <div key={label}><dt className="text-xs font-semibold text-slate-600">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{value}</dd></div>;
+  if (!entries.length) return <EmptyState title="אין עדיין תיעוד" />;
+  return (
+    <table className="w-full border-collapse text-sm">
+      <caption className="sr-only">ציר הזמן</caption>
+      <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600"><th className="p-3 text-start">תאריך</th><th className="p-3 text-start">סוג</th><th className="p-3 text-start">פרטים</th><th className="w-12 p-3"><span className="sr-only">פתיחת פרטים</span></th></tr></thead>
+      <tbody>
+        {entries.map((e) => (
+          <Fragment key={e.id}>
+            <tr className="border-b border-slate-100">
+              <td className="p-3">{fmtDate(e.date)}</td>
+              <td className="p-3"><Badge tone="gray">{meta.entryKinds[e.kind]}</Badge></td>
+              <td className="p-3 text-slate-700">{short(e) || '—'}</td>
+              <td className="p-3"><button type="button" className="rounded p-1 text-slate-600 hover:bg-slate-100" aria-expanded={open === e.id} aria-label={open === e.id ? 'סגירת הפרטים' : 'הצגת כל הפרטים'} onClick={() => setOpen(open === e.id ? null : e.id)}><ChevronDown className={`size-4 transition-transform ${open === e.id ? 'rotate-180' : ''}`} aria-hidden /></button></td>
+            </tr>
+            {open === e.id && (
+              <tr className="border-b border-slate-100 bg-slate-50">
+                <td colSpan={4} className="p-4">
+                  <dl className="grid gap-3 sm:grid-cols-2">
+                    {e.topics.length > 0 && row('נושאים שעלו בפגישה', list(e.topics, { ...meta.supportTopics, ...meta.rightsTopics }))}
+                    {e.interventions.length > 0 && row('התערבויות בפגישה', list(e.interventions, meta.interventions))}
+                    {e.claimTypes.length > 0 && row('סוג התביעה', list(e.claimTypes, meta.claimTypes))}
+                    {e.partnerName && row('שם הגורם החיצוני', e.partnerName)}
+                    {e.responseCode?.startsWith('REF:') && row('סוג המענה', responseText(meta, e.responseCode))}
+                    {e.contactName && row('הגורם', `${e.contactName}${e.contactRole ? `, ${e.contactRole}` : ''}`)}
+                    {e.needCodes.length > 0 && row('צרכים מהתכנית שעלו', e.needCodes.map((c) => needText(meta, c)).join(', '))}
+                    {e.format && row('פורמט ומשך', `${meta.formats[e.format]}, ${meta.durations[e.duration ?? 'HOUR']}`)}
+                    {row(e.kind === 'MEETING' ? 'סיכום פגישה' : 'פרטים', <span className="whitespace-pre-line">{e.summary ?? '—'}</span>)}
+                    {row('תיעד', e.author ?? '—')}
+                  </dl>
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
   );
 }

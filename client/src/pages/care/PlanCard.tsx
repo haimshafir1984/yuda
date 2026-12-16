@@ -8,7 +8,8 @@ import { Badge, Button, Card, Checkbox, ConfirmDialog, Dialog, ErrorBlock, Field
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, todayStr } from '../../lib/format';
-import { CareMeta, EntriesTable, EntryDialog, PlanFull, ReferralsCard, needText, planTone, responseText, useCareMeta } from './careShared';
+import { maritalLabel } from '../../lib/format';
+import { CareMeta, EntriesTable, EntryDialog, PlanFull, ReferralsCard, TimelineTable, needText, planTone, responseText, useCareMeta } from './careShared';
 
 type Pick = { code: string; detail: string };
 
@@ -77,13 +78,8 @@ function PlanAndRealization({ p, meta }: { p: PlanFull; meta: CareMeta }) {
         <Card className="p-4">
           <div className="mb-1 flex justify-between text-sm text-slate-700"><span>עברו {r.timeline.elapsedDays} ימים מתוך {r.timeline.totalDays}</span><span>{r.timeline.percent}%</span></div>
           <div className="h-3 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={r.timeline.percent} aria-valuemin={0} aria-valuemax={100} aria-label="כמה זמן עבר מהתכנית"><div className="h-full bg-teal-600" style={{ width: `${r.timeline.percent}%` }} /></div>
-          <p className="mt-2 text-xs text-slate-500">{r.meetings} פגישות עם העו״סית{Object.keys(r.interventionCounts).length ? ` · התערבויות: ${Object.entries(r.interventionCounts).map(([k, n]) => `${meta.interventions[k] ?? k} (${n})`).join(', ')}` : ''}</p>
         </Card>
       )}
-      <Card className="p-5">
-        <dl><dt className="text-xs font-medium text-slate-500">רקע</dt><dd className="mt-0.5 whitespace-pre-line text-sm">{p.background ?? '—'}</dd></dl>
-        <dl className="mt-3"><dt className="text-xs font-medium text-slate-500">מענים חיצוניים שהוא מקבל כיום</dt><dd className="mt-0.5 text-sm">{p.externalCurrent.length ? p.externalCurrent.map((x) => `${meta.externalTypes[x.type]} (${meta.externalProviders[x.provider]})${x.detail ? `: ${x.detail}` : ''}`).join(' · ') : '—'}</dd></dl>
-      </Card>
       <Card className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600"><th className="w-1/2 p-3 text-start">בניית התכנית</th><th className="w-1/2 p-3 text-start">המימוש בפועל</th></tr></thead>
@@ -104,12 +100,64 @@ function PlanAndRealization({ p, meta }: { p: PlanFull; meta: CareMeta }) {
                 </td>
               </tr>
             ))}
+            {Object.entries(r.byResponse).filter(([code, list]) => list.length && !p.responses.some((x) => x.code === code)).map(([code, list]) => (
+              <tr key={code} className="border-b border-slate-100 align-top">
+                <td className="p-3"><Badge tone="gray">מענה שלא תוכנן</Badge> <b>{responseText(meta, code)}</b></td>
+                <td className="p-3"><ul className="space-y-0.5">{list.slice(0, 8).map((i, k) => <li key={k}>{fmtDate(i.date)}: {i.text}</li>)}</ul></td>
+              </tr>
+            ))}
+            {r.activities.length > 0 && (
+              <tr className="border-b border-slate-100 align-top">
+                <td className="p-3"><Badge tone="gray">פעילות לא מתועדת</Badge></td>
+                <td className="p-3"><ul className="space-y-0.5">{r.activities.map((a, k) => <li key={k}>{fmtDate(a.date)}: {meta.activityTypes[a.type] ?? a.type}{a.text ? ` (${a.text})` : ''}</li>)}</ul></td>
+              </tr>
+            )}
             {r.successfulReferrals.map((x) => <tr key={x.id} className="border-b border-slate-100"><td className="p-3 text-slate-500">הפניה לגורם חיצוני</td><td className="p-3"><Badge tone="green">הקישור הצליח</Badge> {x.orgName}</td></tr>)}
-            {!p.needs.length && !p.responses.length && <tr><td className="p-3 text-slate-500" colSpan={2}>התכנית עדיין לא נבנתה.</td></tr>}
+            {!p.needs.length && !p.responses.length && !r.activities.length && <tr><td className="p-3 text-slate-500" colSpan={2}>התכנית עדיין לא נבנתה.</td></tr>}
           </tbody>
         </table>
       </Card>
-      <p className="text-xs text-slate-500">פעילות מתועדת (סדנאות, אירועים, טיפול, גישור) ששייכת למענה שהוגדר משתבצת אוטומטית. פעילות לא מתועדת מוסיפים ידנית בטאב הליווי.</p>
+      <p className="text-xs text-slate-500">סדנאות, אירועים, טיפול וגישור שהחבר רשום או השתתף בהם משתבצים אוטומטית. פעילות לא מתועדת מוסיפים ידנית בטאב הליווי.</p>
+    </div>
+  );
+}
+
+/** רקע וסיכום: הפרטים שוב במקום אחד, הרקע, המענים החיצוניים והסיכום */
+function BackgroundTab({ p, meta }: { p: PlanFull; meta: CareMeta }) {
+  const finished = p.status === 'FINISHED';
+  const cells: [string, React.ReactNode][] = [
+    ['שם החבר', <Link key="n" className="text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.memberName}</Link>],
+    ['גיל', p.memberAge ?? '—'],
+    ['מצב משפחתי', p.memberMaritalStatus ? maritalLabel[p.memberMaritalStatus] ?? p.memberMaritalStatus : '—'],
+    ['סטטוס התכנית', <Badge key="s" tone={planTone(p.status)}>{meta.planStatus[p.status]}</Badge>],
+    ['שם העו״סית', p.socialWorker],
+    ['פתיחת כרטיס התכנית', fmtDate(p.createdAt)],
+    ['התנעת התכנית', p.startedAt ? fmtDate(p.startedAt) : '—'],
+    [finished ? 'תאריך הסיום בפועל' : 'תאריך הסיום המתוכנן', fmtDate(finished ? p.endedAt : p.plannedEndDate) || '—'],
+  ];
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {cells.map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{value}</dd></div>)}
+        </dl>
+      </Card>
+      <Card className="p-5"><h2 className="mb-2 font-semibold text-slate-900">רקע</h2><p className="whitespace-pre-line text-sm">{p.background ?? '—'}</p></Card>
+      <Card className="p-5">
+        <h2 className="mb-2 font-semibold text-slate-900">מענים חיצוניים שהוא מקבל כיום</h2>
+        {p.externalCurrent.length ? <ul className="space-y-1 text-sm">{p.externalCurrent.map((x, i) => <li key={i}>{meta.externalTypes[x.type]} ({meta.externalProviders[x.provider]}){x.detail ? `: ${x.detail}` : ''}</li>)}</ul> : <p className="text-sm text-slate-500">לא הוזנו.</p>}
+      </Card>
+      <Card className="space-y-1 p-5 text-sm">
+        <h2 className="mb-1 font-semibold text-slate-900">סיכום התכנית{finished ? ` (${fmtDate(p.endedAt)})` : ''}</h2>
+        {finished ? (
+          <>
+            <p>סיבת הסיום: {meta.planEndReasons[p.endReason ?? ''] ?? p.endReason} · הצלחת התכנית: {p.successRating} מתוך 5</p>
+            {p.difficulties && <p>קשיים: {p.difficulties}</p>}
+            {p.whatHelped && <p>מה תרם: {p.whatHelped}</p>}
+            {p.followUpNeeded && <p>נדרש המשך: {p.followUpNeeded}</p>}
+          </>
+        ) : <p className="text-slate-500">הסיכום יופיע כשהתכנית תסתיים.</p>}
+      </Card>
     </div>
   );
 }
@@ -146,14 +194,6 @@ export default function PlanCard() {
       <PageHeader
         breadcrumbs={[{ label: 'תכניות אישיות', to: '/plans' }, { label: `תכנית #${p.id}` }]}
         title={<>תכנית אישית: <Link className="text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.memberName}</Link></>}
-        subtitle={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Badge tone={planTone(p.status)}>{m.planStatus[p.status]}</Badge>
-            <span>עו״סית: {p.socialWorker}</span>
-            {p.startedAt && <span>הותנעה {fmtDate(p.startedAt)}</span>}
-            {p.subsidized && p.status === 'ACTIVE' && <Badge tone="teal">שייך לביטוח לאומי</Badge>}
-          </span>
-        }
         actions={
           <>
             {p.status === 'DRAFT' && <Button variant="primary" disabled={readOnly} onClick={() => setConfirm('start')}><Rocket className="size-4" aria-hidden /> התנעת התכנית</Button>}
@@ -166,17 +206,19 @@ export default function PlanCard() {
       />
       <ReadOnlyBanner />
       {!p.subsidized && <div className="mb-4"><InlineAlert tone="red"><span className="block font-semibold">התכנית אינה משויכת לביטוח לאומי ואינה מסובסדת (נפתחה באישור יהודה).</span>{p.eligibility.reasons.length > 0 && <span className="block">{p.eligibility.reasons.join(' · ')}</span>}</InlineAlert></div>}
-      {p.status === 'FINISHED' && (
-        <Card className="mb-4 space-y-1 p-4 text-sm">
-          <h2 className="font-semibold text-slate-900">סיכום התכנית ({fmtDate(p.endedAt)})</h2>
-          <p>סיבת הסיום: {m.planEndReasons[p.endReason ?? ''] ?? p.endReason} · הצלחת התכנית: {p.successRating} מתוך 5</p>
-          {p.difficulties && <p>קשיים: {p.difficulties}</p>}
-          {p.whatHelped && <p>מה תרם: {p.whatHelped}</p>}
-          {p.followUpNeeded && <p>נדרש המשך: {p.followUpNeeded}</p>}
-        </Card>
-      )}
+      <Card className="mb-4 p-4">
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 [&>div+div]:lg:border-s [&>div+div]:lg:ps-4">
+          {([
+            ['סטטוס', <Badge key="s" tone={planTone(p.status)}>{m.planStatus[p.status]}</Badge>],
+            ['עו״סית', p.socialWorker],
+            ['פתיחת התכנית', fmtDate(p.createdAt)],
+            ['התנעה', p.startedAt ? fmtDate(p.startedAt) : '—'],
+            ['ביטוח לאומי', p.subsidized ? (p.status === 'ACTIVE' ? <Badge key="b" tone="teal">משויך</Badge> : 'מסובסדת') : 'לא משויכת'],
+          ] as [string, React.ReactNode][]).map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-0.5 text-sm text-slate-900">{value}</dd></div>)}
+        </dl>
+      </Card>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList tabs={[{ value: 'plan', label: 'בניית התכנית ומימושה' }, { value: 'care', label: 'ליווי התכנית' }, { value: 'referrals', label: `הפניות (${p.referrals.filter((r) => r.open).length} במעקב)` }]} />
+        <TabsList tabs={[{ value: 'plan', label: 'בניית התכנית ומימושה' }, { value: 'background', label: 'רקע וסיכום' }, { value: 'care', label: 'ליווי התכנית' }, { value: 'referrals', label: `הפניות (${p.referrals.filter((r) => r.open).length} במעקב)` }]} />
         <TabsContent value="plan">
           {editing ? <BuildForm p={p} meta={m} onDone={() => setEditing(false)} /> : (
             <div className="space-y-3">
@@ -185,17 +227,18 @@ export default function PlanCard() {
             </div>
           )}
         </TabsContent>
+        <TabsContent value="background"><BackgroundTab p={p} meta={m} /></TabsContent>
         <TabsContent value="care">
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">{['MEETING', 'CALL', 'CORRESPONDENCE', 'EXTERNAL', 'CANCELLED', 'ACTIVITY'].map(add)}</div>
-            <Card><h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">ציר הזמן: פגישות, שיחות, התכתבויות וגורמים חיצוניים</h2><EntriesTable meta={m} title="תיעוד הליווי" entries={byKind(['MEETING', 'CALL', 'CORRESPONDENCE', 'EXTERNAL', 'ACTIVITY'])} /></Card>
+            <Card className="overflow-x-auto"><h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">ציר הזמן</h2><TimelineTable meta={m} entries={byKind(['MEETING', 'CALL', 'CORRESPONDENCE', 'EXTERNAL'])} /></Card>
             <Card><h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">פגישות שבוטלו</h2><EntriesTable meta={m} title="פגישות שבוטלו" entries={byKind(['CANCELLED'])} /></Card>
           </div>
         </TabsContent>
         <TabsContent value="referrals"><ReferralsCard meta={m} referrals={p.referrals} /></TabsContent>
       </Tabs>
 
-      <EntryDialog meta={m} kind={entryKind} url={`/plans/${p.id}/entries`} isPlan needs={p.needs.map((n) => n.code)} responses={p.responses.map((r) => r.code)} openReferrals={p.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />
+      <EntryDialog meta={m} kind={entryKind} url={`/plans/${p.id}/entries`} isPlan planStatus={p.status} needs={p.needs.map((n) => n.code)} openReferrals={p.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />
       <ConfirmDialog open={confirm === 'start'} onOpenChange={(o) => !o && setConfirm(null)} title="התנעת התכנית" confirmLabel="התנע" loading={start.isPending} onConfirm={() => start.mutate(undefined)}
         description={p.subsidized ? `מרגע ההתנעה ${p.memberName} משויך לביטוח לאומי. מכסה: ${m.quota.used} מתוך ${m.quota.limit}.` : 'התכנית תותנע ללא שיוך לביטוח לאומי.'} />
       <ConfirmDialog open={confirm === 'discard'} onOpenChange={(o) => !o && setConfirm(null)} title="העברה לסל המחזור" confirmLabel="העבר" loading={discard.isPending} onConfirm={() => discard.mutate(undefined)} description="לטיוטה שלא יצאה לפועל. אפשר לשחזר אותה." />
