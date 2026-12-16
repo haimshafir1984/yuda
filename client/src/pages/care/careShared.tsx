@@ -122,7 +122,7 @@ export function EntryDialog({ meta, kind, url, isPlan, planStatus, needs, openRe
 
   return (
     <Dialog open={!!kind} onOpenChange={(o) => !o && !save.isPending && close()} title={kind ? meta.entryKinds[kind] : ''} wide
-      footer={<><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button><Button onClick={close} disabled={save.isPending}>ביטול</Button></>}>
+      footer={<><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>{f.kind !== 'MEETING' && <Button onClick={close} disabled={save.isPending}>ביטול</Button>}</>}>
       {kind && (
         <div className="space-y-4">
           <Field label={f.kind === 'CANCELLED' ? 'תאריך הפגישה שהייתה אמורה להיות' : 'תאריך'} required error={errors.date}><Input type="date" className="max-w-56" value={f.date} onChange={(e) => set('date', e.target.value)} /></Field>

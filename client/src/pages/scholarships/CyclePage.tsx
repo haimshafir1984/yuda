@@ -149,6 +149,7 @@ function CandidatesTab({ c, canEdit }: Props) {
   ];
   return (
     <Card>
+      {c.status !== 'UPCOMING' && c.pendingCandidates > 0 && <div className="border-b border-slate-200 p-3"><InlineAlert>כדי שטאב מועמדים ייעלם מהתצוגה יש להסדיר את הסטטוס של המועמדים שטרם טופלו.</InlineAlert></div>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3">
         <Select aria-label="סינון לפי סטטוס" className="w-44" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">כל הסטטוסים</option>
