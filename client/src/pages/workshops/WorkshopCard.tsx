@@ -9,7 +9,7 @@ import FamilyPanel from '../family/FamilyPanel';
 import { RemindersTab, WaitlistTab } from './WorkshopExtraTabs';
 import WorkshopContentTab from './WorkshopContentTab';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
@@ -255,7 +255,8 @@ function SummaryTab({ w }: { w: Workshop }) {
 export default function WorkshopCard() {
   const id = Number(useParams().id);
   const nav = useNavigate();
-  const [tab, setTab] = useState('general');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'general');
   const [attendanceSession, setAttendanceSession] = useState<number | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [sending, setSending] = useState(false);

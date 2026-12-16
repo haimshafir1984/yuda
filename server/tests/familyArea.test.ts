@@ -55,6 +55,7 @@ describe('ערב הורים דרך האתר', () => {
     expect(list.find((a) => a.id === regular)?.isParentsEvening).toBe(false);
     const detail = (await api().get(`/api/site/v1/activities/${id}`).expect(200)).body;
     expect(Object.keys(detail.familyChoices)).toEqual(['FATHER', 'MOTHER', 'BOTH', 'CONSULT']);
+    expect(detail.familyChoices.CONSULT).toContain('יש לי קושי סביב הנושא');
     expect(detail).not.toHaveProperty('familyType');
   });
 

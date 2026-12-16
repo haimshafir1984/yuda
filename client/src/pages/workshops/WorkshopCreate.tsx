@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAction } from '../../components/toast';
+import { useAction, useToast } from '../../components/toast';
 import { Button, Card, Checkbox, Field, Input, PageHeader, Select } from '../../components/ui';
 import ActivityTypeFields from '../../components/ActivityTypeFields';
 import { priceTypeLabel, registrationModeLabel } from '../../lib/format';
@@ -10,6 +10,7 @@ import type { Workshop } from '../../lib/types';
 export default function WorkshopCreate() {
   const nav = useNavigate();
   const [params] = useSearchParams();
+  const { push } = useToast();
   const kind = params.get('kind') === 'EVENT' ? 'EVENT' : 'WORKSHOP';
   const label = kind === 'EVENT' ? 'אירוע' : 'סדנה';
 
@@ -18,6 +19,7 @@ export default function WorkshopCreate() {
     sessionCount: '3', isPaid: false, price: '', priceType: 'FIXED', registrationMode: 'REQUIRED', activityType: 'REGULAR', fixedType: '', seriesName: '', socialType: 'GENERAL', isHoliday: false, isAnniversary: false, nationalInsurance: false, isInternal: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [familyType, setFamilyType] = useState(params.get('family') ?? '');
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setErrors((p) => ({ ...p, [k]: '' }));
@@ -28,7 +30,11 @@ export default function WorkshopCreate() {
     {
       success: `ה${label} נוצר${kind === 'EVENT' ? '' : 'ה'} בהצלחה`,
       silentCodes: ['VALIDATION'],
-      onSuccess: (w) => nav(`/workshops/${w.id}`),
+      onSuccess: async (w) => {
+        // אם השיוך נכשל, הכרטיס עדיין נפתח ואפשר להגדיר אותו בלשונית "קשר משפחתי"
+        if (familyType) await api.put(`/workshops/${w.id}/family`, { familyType }).catch(() => push('error', 'לא הוגדר כקשר משפחתי: אפשר להגדיר בלשונית "קשר משפחתי"'));
+        nav(`/workshops/${w.id}${familyType ? '?tab=family' : ''}`);
+      },
       onError: (e: ApiError) => e.code === 'VALIDATION' && setErrors(e.fields),
     },
   );
@@ -120,6 +126,15 @@ export default function WorkshopCreate() {
               <Field label="חובת רישום"><Select value={v.registrationMode} onChange={(e) => set('registrationMode', e.target.value)}>{Object.entries(registrationModeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             )}
           </div>
+          {kind === 'EVENT' && (
+            <Field label="קשר משפחתי" hint='מפגש סיכום מקשרים לערב הורים בלשונית "קשר משפחתי" שבכרטיס' className="max-w-sm">
+              <Select value={familyType} onChange={(e) => setFamilyType(e.target.value)}>
+                <option value="">לא שייך</option>
+                <option value="PARENTS_EVENING">ערב הורים / מפגש הורים-ילדים</option>
+                <option value="PARENTS_ACTIVITY">פעילות הורים קבוצתית</option>
+              </Select>
+            </Field>
+          )}
           <ActivityTypeFields v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
           <Checkbox label={`ה${label} ${kind === 'EVENT' ? 'משויך' : 'משויכת'} לביטוח לאומי`} checked={v.nationalInsurance} onChange={(c) => set('nationalInsurance', c)} />
           <div><Checkbox label="אירוע פנימי: לא מתפרסם באתר (למשל חמישי בחצר)" checked={v.isInternal} onChange={(c) => set('isInternal', c)} /></div>

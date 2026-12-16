@@ -15,7 +15,7 @@ export const FAMILY_CHOICES = {
   FATHER: 'אני מגיע/ה עם אבא',
   MOTHER: 'אני מגיע/ה עם אמא',
   BOTH: 'אני מגיע/ה עם אבא ואמא',
-  CONSULT: 'אני רוצה להתייעץ איתכם לגבי האפשרות להשתתף',
+  CONSULT: 'אני רוצה להתייעץ איתכם לגבי האפשרות להשתתף / יש לי קושי סביב הנושא / אני רוצה להגיע אבל יש לי אתגר',
 } as const;
 export type FamilyChoice = keyof typeof FAMILY_CHOICES;
 

@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, ageFromBirthYear, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
-import { FamilyChoice, guestsOfChoice } from './familyService';
+import { FamilyChoice, GUEST_RELATIONS, guestsOfChoice } from './familyService';
 import { assertAnswerFile } from './registrationFiles';
 
 /** סיבות הביטול שנרשמות כשהחבר מבטל בעצמו. לפי האפיון רק אלה נספרות בחריגות שלו, ולא ביטול של הצוות */
@@ -336,14 +336,21 @@ export async function getSessionAttendance(sessionId: number) {
   const regs = await prisma.registration.findMany({
     where: { workshopId: s.workshopId, status: 'ACTIVE', OR: [{ approval: null }, { approval: 'APPROVED' }] },
     orderBy: { registeredAt: 'asc' },
-    include: { member: true, attendance: { where: { sessionId } } },
+    include: { member: true, attendance: { where: { sessionId } }, guests: { include: { attendance: { where: { sessionId } } }, orderBy: { id: 'asc' } } },
   });
+  // בערב הורים הנוכחות כוללת גם כל אורח בנפרד
+  const eveningGuests = s.workshop.familyType === 'PARENTS_EVENING';
   const rows = regs.map((r) => ({
     registrationId: r.id,
     memberId: r.memberId,
     memberName: `${r.member.firstName} ${r.member.lastName}`,
     phone: r.member.phone,
     status: (r.attendance[0]?.status ?? 'UNMARKED') as 'PRESENT' | 'ABSENT' | 'UNMARKED',
+    guests: (eveningGuests ? r.guests : []).map((g) => ({
+      id: g.id,
+      label: g.relation === 'OTHER' ? g.relationOther ?? 'אחר' : GUEST_RELATIONS[g.relation as 'FATHER' | 'MOTHER'],
+      status: (g.attendance[0]?.status ?? 'UNMARKED') as 'PRESENT' | 'ABSENT' | 'UNMARKED',
+    })),
   }));
   return {
     session: {

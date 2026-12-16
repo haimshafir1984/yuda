@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAction } from '../../components/toast';
-import { Badge, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Field, Input, Ltr, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Field, Input, Ltr, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDate, statusLabel } from '../../lib/format';
@@ -15,6 +15,7 @@ interface Data { types: Record<string, string>; events: EventRow[]; members: Mem
 export default function FamilyPage() {
   const { readOnly } = useEditState();
   const { can } = useAuth();
+  const nav = useNavigate();
   const [tab, setTab] = useState('events');
   const [outreachFor, setOutreachFor] = useState('');
   const [filter, setFilter] = useState({ suitable: false, never: false, outreach: false, search: '' });
@@ -50,6 +51,12 @@ export default function FamilyPage() {
     <>
       <PageHeader title="קשר משפחתי" subtitle="ערבי הורים, מפגשי סיכום ופעילות הורים, ורשימות לקראת ערב הורים" breadcrumbs={[{ label: 'קשר משפחתי' }]} />
       <FamilySectionNav />
+      {can('workshops', 2) && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          <Button variant="primary" onClick={() => nav('/workshops/new?kind=EVENT&family=PARENTS_EVENING')}>ערב הורים חדש</Button>
+          <Button onClick={() => nav('/workshops/new?kind=EVENT&family=PARENTS_ACTIVITY')}>פעילות הורים קבוצתית חדשה</Button>
+        </div>
+      )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList tabs={[{ value: 'events', label: 'אירועים' }, { value: 'people', label: 'רשימות לקראת ערב הורים' }]} />
         <TabsContent value="events">

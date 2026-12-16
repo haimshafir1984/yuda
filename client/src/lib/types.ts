@@ -153,7 +153,7 @@ export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'UNMARKED';
 export interface SessionAttendance {
   session: { id: number; number: number; date: string; startTime: string | null; endTime: string | null };
   summary: { registered: number; present: number; absent: number; unmarked: number };
-  rows: { registrationId: number; memberId: number; memberName: string; phone: string; status: AttendanceStatus }[];
+  rows: { registrationId: number; memberId: number; memberName: string; phone: string; status: AttendanceStatus; guests: { id: number; label: string; status: AttendanceStatus }[] }[];
 }
 
 export interface ActivityRow {

@@ -6,7 +6,7 @@ import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Select, Spinner } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { useEditState } from '../../lib/auth';
+import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
 
 interface Guest { id: number; relation: string; relationOther: string | null; attendance: Record<string, string> }
@@ -82,6 +82,7 @@ function Settings({ workshopId, d, readOnly }: { workshopId: number; d: Data; re
 }
 
 function Evening({ d, readOnly }: { d: Data; readOnly: boolean }) {
+  const { can } = useAuth();
   const [editing, setEditing] = useState<Reg | null>(null);
   const decide = useAction((v: { id: number; what: 'approve' | 'reject' }) => api.post(`/registrations/${v.id}/${v.what}`), { success: 'ההרשמה עודכנה' });
   const mark = useAction((v: { sessionId: number; guestId: number; status: string | null }) => api.put(`/sessions/${v.sessionId}/guest-attendance`, { guestId: v.guestId, status: v.status }));
@@ -107,9 +108,12 @@ function Evening({ d, readOnly }: { d: Data; readOnly: boolean }) {
           <p className="mt-2 text-xs text-slate-500">אישור שולח את אישור ההרשמה והתזכורות. בדחייה לא נשלחת הודעה: מעדכנים את החבר ישירות.</p>
         </Card>
       )}
+      {can('family') && (
+        <p className="text-sm"><Link className="text-teal-700 underline" to="/family">רשימות לקראת ערב הורים</Link>: מי סומנו כמתאימים, מי עוד לא השתתפו, וסימון למי לפנות.</p>
+      )}
       <Card className="p-4">
         <h2 className="mb-1 font-semibold">משתתפים ואורחים</h2>
-        <p className="mb-3 text-sm text-slate-500">את הנוכחות של החברים מסמנים בלשונית "נוכחות". כאן מסמנים כל אורח בנפרד. לכל משתתף עד שני אורחים.</p>
+        <p className="mb-3 text-sm text-slate-500">לכל משתתף עד שני אורחים. נוכחות של חברים ואורחים מסמנים בלשונית "נוכחות" (וגם כאן לאורחים).</p>
         {!approved.length && <EmptyState title="אין עדיין משתתפים" text="מוסיפים משתתפים בלשונית נרשמים, ואז מגדירים להם אורחים כאן." />}
         <ul className="divide-y divide-slate-100">
           {approved.map((r) => (

@@ -60,6 +60,9 @@ describe('ערב הורים', () => {
     await api().put(`/api/sessions/${w.sessionId}/guest-attendance`).send({ guestId: reg.guests[1].id, status: 'ABSENT' });
     f = await family(w.id);
     expect(f.registrations[0].guests.map((g: { attendance: Record<string, string> }) => g.attendance[w.sessionId])).toEqual(['PRESENT', 'ABSENT']);
+    // לשונית הנוכחות מציגה כל אורח בנפרד, עם הקשר והסימון שלו
+    const sheet = (await api().get(`/api/sessions/${w.sessionId}/attendance`)).body.rows[0];
+    expect(sheet.guests.map((g: { label: string; status: string }) => [g.label, g.status])).toEqual([['אבא', 'PRESENT'], ['אמא', 'ABSENT']]);
     expect((await api().post(`/api/registrations/${reg.id}/approve`)).body.error.code).toBe('NOT_PENDING');
   });
 

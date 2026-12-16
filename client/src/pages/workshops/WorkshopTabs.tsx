@@ -460,6 +460,30 @@ const STATUS_OPTIONS: { value: Exclude<AttendanceStatus, 'UNMARKED'> | 'UNMARKED
   { value: 'UNMARKED', label: 'טרם סומן' },
 ];
 
+function StatusButtons({ label, value, disabled, onPick }: { label: string; value: AttendanceStatus; disabled: boolean; onPick: (status: AttendanceStatus) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-slate-300">
+      {STATUS_OPTIONS.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          disabled={disabled}
+          onClick={() => value !== o.value && onPick(o.value)}
+          className={`min-h-10 px-3 py-1.5 text-sm disabled:opacity-60 ${
+            value === o.value
+              ? o.value === 'PRESENT' ? 'bg-emerald-600 text-white' : o.value === 'ABSENT' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white'
+              : 'bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AttendanceTab({ workshop, initialSessionId }: { workshop: Workshop; initialSessionId: number | null }) {
   const sessions = useQuery({ queryKey: ['sessions', workshop.id], queryFn: () => api.get<SessionRow[]>(`/workshops/${workshop.id}/sessions`) });
   const [sessionId, setSessionId] = useState<number | null>(initialSessionId);
@@ -479,6 +503,11 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
       return api.put(`/sessions/${sessionId}/attendance`, { registrationId: v.registrationId, status: v.status === 'UNMARKED' ? null : v.status });
     },
     { success: 'הנוכחות נשמרה', onSuccess: () => setPending(null), onError: () => setPending(null) },
+  );
+
+  const markGuest = useAction(
+    (v: { guestId: number; status: AttendanceStatus }) => api.put(`/sessions/${sessionId}/guest-attendance`, { guestId: v.guestId, status: v.status === 'UNMARKED' ? null : v.status }),
+    { success: 'הנוכחות נשמרה' },
   );
 
   if (sessions.isLoading) return <Spinner />;
@@ -517,25 +546,17 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
                 <span className="block font-medium text-slate-900">{r.memberName}</span>
                 <span className="text-xs text-slate-500"><Ltr>{r.phone}</Ltr></span>
               </span>
-              <div role="radiogroup" aria-label={`נוכחות של ${r.memberName}`} className="inline-flex overflow-hidden rounded-md border border-slate-300">
-                {STATUS_OPTIONS.map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={r.status === o.value}
-                    disabled={pending === r.registrationId}
-                    onClick={() => r.status !== o.value && mark.mutate({ registrationId: r.registrationId, status: o.value })}
-                    className={`min-h-10 px-3 py-1.5 text-sm disabled:opacity-60 ${
-                      r.status === o.value
-                        ? o.value === 'PRESENT' ? 'bg-emerald-600 text-white' : o.value === 'ABSENT' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white'
-                        : 'bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
+              <StatusButtons label={`נוכחות של ${r.memberName}`} value={r.status} disabled={pending === r.registrationId} onPick={(status) => mark.mutate({ registrationId: r.registrationId, status })} />
+              {r.guests.length > 0 && (
+                <ul className="w-full space-y-2 border-s-2 border-slate-200 ps-3">
+                  {r.guests.map((g) => (
+                    <li key={g.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm text-slate-700">אורח: {g.label}</span>
+                      <StatusButtons label={`נוכחות ${g.label} של ${r.memberName}`} value={g.status} disabled={markGuest.isPending} onPick={(status) => markGuest.mutate({ guestId: g.id, status })} />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>
