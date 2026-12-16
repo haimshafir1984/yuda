@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
 import PointsControls from './PointsControls';
+import VouchersTab from './VouchersTab';
 
 const weekdayLabel = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const seriesStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'blue' | 'amber' }> = {
@@ -287,12 +288,13 @@ export default function StudyPage() {
   const canEdit = useCan('workshops');
   return (
     <div>
-      <PageHeader title="צא ולמד" subtitle="מועדון סגור, סדרות, נקודות והצבעות. שוברים עוד לא נבנו." />
+      <PageHeader title="צא ולמד" subtitle="מועדון סגור, סדרות, נקודות, הצבעות ושוברים." />
       <Tabs defaultValue="club">
-        <TabsList tabs={[{ value: 'club', label: 'המועדון' }, { value: 'series', label: 'סדרות' }, { value: 'votes', label: 'הצבעות' }]} />
+        <TabsList tabs={[{ value: 'club', label: 'המועדון' }, { value: 'series', label: 'סדרות' }, { value: 'votes', label: 'הצבעות' }, { value: 'vouchers', label: 'שוברים' }]} />
         <TabsContent value="club"><ClubTab canEdit={canEdit} /></TabsContent>
         <TabsContent value="series"><SeriesTab canEdit={canEdit} /></TabsContent>
         <TabsContent value="votes"><VotesTab canEdit={canEdit} /></TabsContent>
+        <TabsContent value="vouchers"><VouchersTab canEdit={canEdit} /></TabsContent>
       </Tabs>
     </div>
   );

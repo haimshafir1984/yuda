@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { fmtDateRange, kindLabel } from '../lib/format';
+import MyStudy, { StudyArea } from './MyStudy';
 
 interface EventRow { registrationId: number; workshopId: number; name: string; kind: 'WORKSHOP' | 'EVENT'; startDate: string | null; endDate: string | null; startTime: string | null; isPaid: boolean }
 interface ProgramRow { participantId: number; name: string; startDate: string | null; endDate: string | null }
-interface Activities { events: EventRow[]; programs: ProgramRow[] }
+interface Activities { events: EventRow[]; programs: ProgramRow[]; study: StudyArea | null }
 interface Lookup extends Activities { name: string; phone: string; demoCode: string }
 /** מה מבטלים: הרשמה לאירוע או לסדנה, או השתתפות בתכנית */
 interface Cancelling { name: string; isPaid: boolean; path: string; id: { registrationId: number } | { participantId: number } }
@@ -123,6 +124,7 @@ export default function MyEvents() {
                 </ul>
               )}
             </Card>
+            {data.study && <MyStudy area={data.study} phone={phone} demoCode={data.demoCode} onChange={(d) => setData((p) => (p ? { ...p, ...d } : p))} />}
             <UpdateDetails phone={phone} demoCode={data.demoCode} />
           </div>
         )}

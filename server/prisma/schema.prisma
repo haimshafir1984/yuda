@@ -2044,6 +2044,78 @@ model StudyClubMember {
   member Member @relation(fields: [memberId], references: [id])
 }
 
+/// קטלוג השוברים. LOCAL: בית עסק מקומי, PURCHASED: קודים שנקנו מראש, MANUAL: הטבה בטיפול ידני
+model StudyVoucher {
+  id           Int      @id @default(autoincrement())
+  name         String
+  type         String
+  points       Int
+  vendorId     Int?
+  cashValue    Float? // מה שמשלמים לבית העסק על שובר שמומש
+  details      String?
+  infoUrl      String?
+  validUntil   String?
+  initialStock Int? // בקנוי המלאי הוא מספר הקודים הפנויים
+  maxPerMember Int?
+  stopped      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  codes  StudyVoucherCode[]
+  issues StudyVoucherIssue[]
+}
+
+model StudyVoucherCode {
+  id        Int    @id @default(autoincrement())
+  voucherId Int
+  code      String
+  issueId   Int?   @unique
+
+  voucher StudyVoucher       @relation(fields: [voucherId], references: [id])
+  issue   StudyVoucherIssue? @relation(fields: [issueId], references: [id])
+
+  @@index([voucherId, issueId])
+}
+
+/// שובר שחבר המיר עבורו נקודות
+model StudyVoucherIssue {
+  id           Int       @id @default(autoincrement())
+  voucherId    Int
+  memberId     Int
+  points       Int
+  cashValue    Float?
+  date         String // YYYY-MM-DD, לחישוב היתרה מאז האיפוס
+  createdAt    DateTime  @default(now())
+  status       String    @default("PENDING") // PENDING | REDEEMED | CANCELLED
+  redeemedAt   DateTime?
+  handlingNote String?
+  paymentId    Int?
+  lastSentAt   DateTime?
+
+  voucher StudyVoucher         @relation(fields: [voucherId], references: [id])
+  code    StudyVoucherCode?
+  payment StudyVoucherPayment? @relation(fields: [paymentId], references: [id])
+
+  @@index([memberId])
+  @@index([voucherId])
+}
+
+/// התחשבנות שנסגרה מול בית עסק
+model StudyVoucherPayment {
+  id         Int      @id @default(autoincrement())
+  vendorId   Int
+  fromDate   String
+  toDate     String
+  count      Int
+  amount     Float
+  paidDate   String
+  method     String
+  expenseId  Int?
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  issues StudyVoucherIssue[]
+}
+
 model StudyRejectReason {
   id          Int     @id @default(autoincrement())
   label       String

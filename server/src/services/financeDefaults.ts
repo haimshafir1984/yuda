@@ -35,6 +35,7 @@ export const SYSTEM_SUBCATEGORIES = {
   VOLUNTEER_UNLINKED: { category: 'ASSISTANCE', name: 'מלגת סיוע תמורת התנדבות שאינה פר פעילות' },
   STUDIES_GRANT: { category: 'ASSISTANCE', name: 'מלגת לימודים מיוחדת' },
   MEMBER_BILL: { category: 'ASSISTANCE', name: 'תשלום חשבון של חבר' },
+  STUDY_VOUCHERS: { category: 'GENERAL', name: 'שוברי צא ולמד (בתי עסק)' },
 } as const;
 export type SystemKey = keyof typeof SYSTEM_SUBCATEGORIES;
 

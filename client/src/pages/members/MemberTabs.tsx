@@ -522,7 +522,7 @@ function CopaySection({ memberId }: { memberId: number }) {
 interface MemberScholarship { cycleId: number; cycleName: string; year: number; participation: 'FULL' | 'WINTER' | 'SUMMER'; status: string; attended: number; held: number; percent: number; total: number }
 
 /** השתתפות בתכנית המלגות לסטודנטים, כולל סכום הזכאות */
-interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[] } | null; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number }[] }
+interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number }[] } | null; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number }[] }
 
 /** צא ולמד: מצב המועדון והסדרות של החבר */
 function StudySection({ memberId }: { memberId: number }) {
@@ -544,7 +544,7 @@ function StudySection({ memberId }: { memberId: number }) {
           {d.points && (
             <details className="border-t border-slate-100 px-3 py-2 text-sm">
               <summary className="cursor-pointer">יתרת נקודות: <b>{d.points.balance}</b>{d.points.since ? ` (מאז ${fmtDate(d.points.since)})` : ''}</summary>
-              <ul className="mt-1 space-y-1 text-slate-700">{d.points.items.map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}{i.series ? ` · ${i.series}` : ''}: {i.points}</li>)}</ul>
+              <ul className="mt-1 space-y-1 text-slate-700">{d.points.items.map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}{i.series ? ` · ${i.series}` : ''}: {i.points}</li>)}{d.points.vouchers.map((v) => <li key={`v${v.id}`}>{fmtDate(v.date)} · שובר: {v.name}: -{v.points}</li>)}</ul>
             </details>
           )}
           <DataTable caption="סדרות צא ולמד" columns={columns} rows={d.series} rowKey={(r) => r.registrationId} empty={<EmptyState title="לא נרשם לסדרות" />} />

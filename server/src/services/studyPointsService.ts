@@ -83,17 +83,31 @@ export async function earned(memberIds?: number[]): Promise<Map<number, PointIte
 
 const sum = (items: PointItem[]) => items.reduce((n, i) => n + i.points, 0);
 
-/** היתרה: מה שנצבר מאז האיפוס האחרון */
+/** נקודות שהומרו לשוברים מאז האיפוס. ביטול מחזיר אותן */
+async function spent(since: string | null, memberIds?: number[]) {
+  const rows = await prisma.studyVoucherIssue.findMany({ where: { status: { not: 'CANCELLED' }, memberId: memberIds ? { in: memberIds } : undefined, ...(since ? { date: { gte: since } } : {}) }, include: { voucher: { select: { name: true } } }, orderBy: { id: 'desc' } });
+  return rows;
+}
+
+/** היתרה: מה שנצבר מאז האיפוס האחרון, פחות מה שהומר */
 export async function balances(memberIds?: number[]) {
   const since = lastReset((await getSettings()).resetDay);
-  const all = await earned(memberIds);
-  return new Map([...all].map(([id, items]) => [id, sum(items.filter((i) => !since || i.date >= since))]));
+  const [all, used] = await Promise.all([earned(memberIds), spent(since, memberIds)]);
+  const out = new Map([...all].map(([id, items]) => [id, sum(items.filter((i) => !since || i.date >= since))]));
+  for (const u of used) out.set(u.memberId, (out.get(u.memberId) ?? 0) - u.points);
+  return out;
 }
 
 export async function memberPoints(memberId: number) {
   const since = lastReset((await getSettings()).resetDay);
   const items = ((await earned([memberId])).get(memberId) ?? []).filter((i) => !since || i.date >= since).sort((a, b) => b.date.localeCompare(a.date));
-  return { since, balance: sum(items), items: items.map((i) => ({ ...i, label: pointLabel[i.kind] })) };
+  const used = await spent(since, [memberId]);
+  return {
+    since,
+    balance: sum(items) - used.reduce((n, u) => n + u.points, 0),
+    items: items.map((i) => ({ ...i, label: pointLabel[i.kind] })),
+    vouchers: used.map((u) => ({ id: u.id, name: u.voucher.name, date: u.date, points: u.points, status: u.status })),
+  };
 }
 
 /** הטבת הצטרפות: המועמדות הוגשה בתקופת ההשקה ואושרה, ועוד לא ניתנה לחבר אף פעם */

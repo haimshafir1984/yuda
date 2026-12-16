@@ -115,6 +115,8 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
   [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|activity-confirmed|hide|unhide|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake|probations(\/\d+\/(notes|end))?))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
+  // התחשבנות עם בתי עסק היא כסף ויוצרת הוצאה: לפי הרשאת הכספים
+  [/^\/study\/voucher-payments$/, 'finance'],
   [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships|study)(\/|$)/, 'workshops'],
   [/^\/members\/\d+\/study$/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],

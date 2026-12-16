@@ -112,5 +112,9 @@ export async function resetDb() {
   await prisma.studyClubCandidate.deleteMany();
   await prisma.studyClubMember.deleteMany();
   await prisma.studyRejectReason.deleteMany();
+  await prisma.studyVoucherCode.deleteMany();
+  await prisma.studyVoucherIssue.deleteMany();
+  await prisma.studyVoucherPayment.deleteMany();
+  await prisma.studyVoucher.deleteMany();
   await prisma.member.deleteMany();
 }

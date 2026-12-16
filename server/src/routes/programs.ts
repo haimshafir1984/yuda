@@ -5,6 +5,7 @@ import * as series from '../services/seriesService';
 import * as staff from '../services/staffService';
 import * as study from '../services/studyService';
 import * as points from '../services/studyPointsService';
+import * as vouchers from '../services/studyVoucherService';
 import { fileName, rawFile } from './treatmentExtras';
 
 export const programsRouter = Router();
@@ -48,6 +49,14 @@ r.post('/study/club/members/:id/deactivate', asyncHandler(async (rq, res) => res
 r.post('/study/club/members/:id/activate', asyncHandler(async (rq, res) => res.json(await study.setMemberStatus(idParam(rq), true))));
 r.post('/study/club/reasons', asyncHandler(async (rq, res) => res.status(201).json(await study.addReason(study.reasonSchema.parse(rq.body)))));
 r.put('/study/club/reasons/:id', asyncHandler(async (rq, res) => res.json(await study.updateReason(idParam(rq), study.reasonSchema.parse(rq.body)))));
+r.get('/study/vouchers', asyncHandler(async (_rq, res) => res.json(await vouchers.catalog())));
+r.post('/study/vouchers', asyncHandler(async (rq, res) => res.status(201).json(await vouchers.createVoucher(vouchers.voucherSchema.parse(rq.body)))));
+r.put('/study/vouchers/:id', asyncHandler(async (rq, res) => res.json(await vouchers.updateVoucher(idParam(rq), vouchers.voucherSchema.parse(rq.body)))));
+r.post('/study/vouchers/:id/codes', asyncHandler(async (rq, res) => res.json(await vouchers.addCodes(idParam(rq), vouchers.codesSchema.parse(rq.body).codes))));
+r.post('/study/voucher-issues/:id/handled', asyncHandler(async (rq, res) => res.json(await vouchers.markHandled(idParam(rq), vouchers.handleSchema.parse(rq.body).note))));
+r.post('/study/voucher-issues/:id/cancel', asyncHandler(async (rq, res) => res.json(await vouchers.cancelIssue(idParam(rq), vouchers.handleSchema.parse(rq.body).note))));
+r.get('/study/voucher-payments', asyncHandler(async (rq, res) => res.json(await vouchers.settlement(vouchers.settlementQuerySchema.parse(rq.query)))));
+r.post('/study/voucher-payments', asyncHandler(async (rq, res) => res.status(201).json(await vouchers.closeSettlement(vouchers.paymentSchema.parse(rq.body)))));
 r.get('/study/points/settings', asyncHandler(async (_rq, res) => res.json(await points.getSettings())));
 r.put('/study/points/settings', asyncHandler(async (rq, res) => res.json(await points.saveSettings(points.settingsSchema.parse(rq.body)))));
 r.post('/study/club/remind', asyncHandler(async (rq, res) => res.json(await study.sendClubReminder(study.reminderSchema.parse(rq.body).kind))));

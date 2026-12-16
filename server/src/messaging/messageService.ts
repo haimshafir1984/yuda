@@ -15,6 +15,8 @@ export interface SendInput {
   bodyOverride?: string;
   /** שורה שמתווספת אם הקישור שבה לא מופיע כבר בגוף ההודעה */
   appendLine?: string;
+  /** כופה ערוץ, בלי קשר להעדפת החבר (שובר דיגיטלי נשלח במייל) */
+  channel?: 'EMAIL';
 }
 
 const withLine = (body: string, line?: string) => {
@@ -77,7 +79,7 @@ export async function sendToMember(input: SendInput) {
   if (!tpl || !tpl.active) return null; // תבנית כבויה: לא שולחים
 
   const vars = { שם: member.firstName, 'שם מלא': `${member.firstName} ${member.lastName}`, ...input.vars };
-  const channel = channelFor(member.preferredChannel, member.email);
+  const channel = input.channel ?? channelFor(member.preferredChannel, member.email);
   const to = channel === 'EMAIL' ? member.email : member.phone;
   const row = await prisma.outboxMessage.create({
     data: {

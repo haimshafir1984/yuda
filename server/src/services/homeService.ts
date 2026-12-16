@@ -5,6 +5,7 @@ import { parseDateOnly, todayDateOnly } from '../lib/dates';
 import { prisma } from '../db';
 import { inactiveCandidates } from './memberStatusService';
 import { staleCandidatesCount } from './studyService';
+import { pendingBenefitsCount } from './studyVoucherService';
 
 /**
  * המסך הראשי: מה ממתין לטיפול של המשתמש. כל פריט מופיע רק למי שיכול לפעול עליו (עריכה, ובאישורים ניהול),
@@ -35,6 +36,7 @@ const SOURCES: Source[] = [
   { key: 'study-candidates', label: 'מועמדויות חדשות למועדון צא ולמד', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'],
     count: () => prisma.studyClubCandidate.count({ where: { status: 'PENDING' } }) },
   { key: 'study-stale', label: 'מועמדויות למועדון צא ולמד שממתינות יותר משלושה ימים', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'], count: () => staleCandidatesCount() },
+  { key: 'study-benefits', label: 'הטבות צא ולמד שממתינות לתיאום', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'], count: () => pendingBenefitsCount() },
   { key: 'study-registrations', label: 'הרשמות לסדרות צא ולמד שממתינות לאישור', to: '/study', area: 'workshops', level: LEVEL.EDIT, not: ['PROGRAM_COORDINATOR'],
     count: () => prisma.studySeriesRegistration.count({ where: { status: 'PENDING' } }) },
   // הסטטוס לא חוזר לבד: אחרי תאריך הסיום צריך שאיש צוות יחליט

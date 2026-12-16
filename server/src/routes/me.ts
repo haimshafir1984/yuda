@@ -8,6 +8,7 @@ import { toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
 import { SELF_CANCEL, cancelRegistration } from '../services/registrationService';
 import { updateParticipant } from '../services/scholarshipService';
+import { choose, memberArea, redeem, resend } from '../services/studyVoucherService';
 
 /**
  * דף החבר "האירועים והסדנאות שאני רשום אליהם" (ציבורי, בלי כניסת צוות).
@@ -58,7 +59,32 @@ async function myPrograms(memberId: number) {
   return rows.map((r) => ({ participantId: r.id, name: r.cycle.name, startDate: r.cycle.startDate, endDate: r.cycle.endDate }));
 }
 
-const myActivities = async (memberId: number) => ({ events: await myEvents(memberId), programs: await myPrograms(memberId) });
+const myActivities = async (memberId: number) => ({ events: await myEvents(memberId), programs: await myPrograms(memberId), study: await memberArea(memberId) });
+
+/** המרת נקודות: שינוי, ולכן דורש קוד כמו ביטול השתתפות */
+meRouter.post(
+  '/voucher/choose',
+  asyncHandler(async (req, res) => {
+    const body = phoneSchema.extend({ voucherId: z.number().int(), code: z.string() }).parse(req.body);
+    const m = await findMember(body.phone);
+    if (body.code !== DEMO_OTP) throw new AppError(403, 'BAD_CODE', 'קוד האימות שגוי');
+    await choose(m.id, body.voucherId);
+    res.json(await myActivities(m.id));
+  }),
+);
+
+// מימוש בקופה ושליחה חוזרת: לפי האפיון בלי סיסמה
+for (const [path, action] of [['/voucher/redeem', redeem], ['/voucher/resend', resend]] as const) {
+  meRouter.post(
+    path,
+    asyncHandler(async (req, res) => {
+      const body = phoneSchema.extend({ issueId: z.number().int() }).parse(req.body);
+      const m = await findMember(body.phone);
+      await action(m.id, body.issueId);
+      res.json(await myActivities(m.id));
+    }),
+  );
+}
 
 meRouter.post(
   '/lookup',
