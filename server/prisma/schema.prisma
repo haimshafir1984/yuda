@@ -2038,6 +2038,7 @@ model StudyClubMember {
   status    String   @default("ACTIVE") // ACTIVE | INACTIVE
   joinedAt  String // YYYY-MM-DD
   leftAt    String?
+  launchBonusDate String? // הטבת הצטרפות בשבוע ההשקה, פעם אחת בחיים
   createdAt DateTime @default(now())
 
   member Member @relation(fields: [memberId], references: [id])
@@ -2082,6 +2083,7 @@ model StudySeries {
   status        String   @default("DRAFT") // DRAFT | OPEN | RUNNING | FINISHED
   minAge        Int?
   maxAge        Int?
+  pointsClosedAt DateTime? // "סיימתי לסמן את הסעיפים הידניים": רק אז מחושב בונוס סיום סדרה
   createdAt     DateTime @default(now())
 
   sessions      StudySeriesSession[]
@@ -2110,6 +2112,8 @@ model StudySeriesRegistration {
   decidedAt       DateTime?
   decidedByName   String?
   rejectionReason String?
+  bonusPoints     Int? // בונוס מעורבות, אחד לכל חבר בסדרה
+  bonusDate       String?
 
   series     StudySeries             @relation(fields: [seriesId], references: [id], onDelete: Cascade)
   member     Member                  @relation(fields: [memberId], references: [id])
@@ -2122,6 +2126,8 @@ model StudySeriesAttendance {
   id             Int @id @default(autoincrement())
   sessionId      Int
   registrationId Int
+  onTime         Boolean @default(false) // הגיע עד 18:05
+  backOnTime     Boolean @default(false) // חזר בזמן מההפסקה ונשאר עד הסוף
 
   session      StudySeriesSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   registration StudySeriesRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)

@@ -7,6 +7,7 @@ import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock,
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
+import PointsControls from './PointsControls';
 
 const weekdayLabel = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const seriesStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'blue' | 'amber' }> = {
@@ -19,14 +20,15 @@ const regStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'red' |
 interface Club {
   year: number; minSeries: number;
   reasons: { id: number; label: string; messageText: string | null; isDefault: boolean; active: boolean }[];
-  members: { id: number; memberId: number; name: string; phone: string; status: string; joinedAt: string; leftAt: string | null; seriesThisYear: number; belowMinimum: boolean }[];
+  members: { id: number; memberId: number; name: string; phone: string; status: string; joinedAt: string; leftAt: string | null; seriesThisYear: number; belowMinimum: boolean; points: number }[];
   candidates: { id: number; memberId: number; name: string; phone: string; answers: string | null; status: string; submittedAt: string; decidedByName: string | null; rejectionReason: string | null; stale: boolean }[];
 }
 interface SeriesRow { id: number; name: string; year: number; seasonLabel: string; status: string; startDate: string | null; participantsCount: number; registrantsPending: number; sessionsHeld: number; sessionsCount: number | null; lecturerName: string | null }
 interface SeriesDetail extends SeriesRow {
   season: string; weekday: number | null; minAge: number | null; maxAge: number | null; pageUrl: string | null;
-  sessions: { id: number; n: number; date: string; held: boolean; presentIds: number[] }[];
-  registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null }[];
+  pointsClosedAt: string | null;
+  sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }[];
+  registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null }[];
 }
 interface VoteItem { id: number; kind: string; name: string; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
 interface Votes { options: VoteItem[]; topics: VoteItem[]; freeTexts: { unitId: number; date: string; title: string | null; text: string }[] }
@@ -89,12 +91,13 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
     { key: 'n', header: 'שם', cell: (m) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${m.memberId}`}>{m.name}</Link> },
     { key: 'j', header: 'הצטרף/ה', cell: (m) => fmtDate(m.joinedAt) },
     { key: 'y', header: `סדרות ב-${club.year}`, cell: (m) => <span className={m.belowMinimum ? 'text-amber-700' : ''}>{m.seriesThisYear}{m.belowMinimum && ` (פחות מ-${club.minSeries})`}</span> },
+    { key: 'pt', header: 'נקודות', cell: (m) => m.points },
     { key: 's', header: 'סטטוס', cell: (m) => m.status === 'ACTIVE' ? <Badge tone="green">פעיל</Badge> : <Badge tone="gray">לא פעיל{m.leftAt ? ` מ-${fmtDate(m.leftAt)}` : ''}</Badge> },
     ...(canEdit ? [{ key: 'a', header: '', cell: (m: Club['members'][number]) => <Button onClick={() => toggle.mutate({ id: m.id, on: m.status !== 'ACTIVE' })}>{m.status === 'ACTIVE' ? 'סימון כלא פעיל' : 'החזרה לפעיל'}</Button> }] : []),
   ];
   return (
     <div className="space-y-4">
-      {canEdit && <div className="flex flex-wrap gap-2"><Button onClick={() => setAdding(true)}>הוספת מועמדות ידנית</Button><Button onClick={() => setReasons(true)}>סיבות דחייה</Button></div>}
+      {canEdit && <div className="flex flex-wrap gap-2"><Button onClick={() => setAdding(true)}>הוספת מועמדות ידנית</Button><Button onClick={() => setReasons(true)}>סיבות דחייה</Button><PointsControls /></div>}
       {pending.length > 0 && <InlineAlert>{pending.length} מועמדויות ממתינות להחלטה.</InlineAlert>}
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">מועמדויות</h3><DataTable caption="מועמדויות למועדון" columns={cand} rows={club.candidates} rowKey={(c) => c.id} empty={<EmptyState title="אין מועמדויות" text="מועמדויות מהאתר יופיעו כאן." />} /></Card>
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">חברי המועדון</h3><DataTable caption="חברי המועדון" columns={mem} rows={club.members} rowKey={(m) => m.id} empty={<EmptyState title="עוד אין חברי מועדון" text="חבר נכנס למועדון אחרי אישור מועמדות." />} /></Card>
@@ -135,7 +138,9 @@ function SeriesDialog({ id, canEdit, onClose }: { id: number; canEdit: boolean; 
   const decide = useAction((a: { rid: number; decision: 'APPROVE' | 'REJECT' }) => api.post(`/study/registrations/${a.rid}/decide`, { decision: a.decision }), { success: 'נשמר', onSuccess: refresh });
   const [adding, setAdding] = useState<PickedMember | null>(null);
   const addReg = useAction(() => api.post(`/study/series/${id}/registrations`, { memberId: adding!.id }), { success: 'ההרשמה נוספה', onSuccess: () => { setAdding(null); refresh(); } });
-  const attend = useAction((a: { sid: number; held: boolean; ids: number[] }) => api.put(`/study/sessions/${a.sid}/attendance`, { held: a.held, presentRegistrationIds: a.ids }), { success: 'נוכחות נשמרה', onSuccess: refresh });
+  const attend = useAction((a: { sid: number; body: AttendanceBody }) => api.put(`/study/sessions/${a.sid}/attendance`, a.body), { success: 'נוכחות נשמרה', onSuccess: refresh });
+  const bonus = useAction((a: { rid: number; points: number | null }) => api.put(`/study/registrations/${a.rid}/bonus`, { points: a.points }), { success: 'הבונוס נשמר', onSuccess: refresh });
+  const close = useAction((closed: boolean) => api.post(`/study/series/${id}/points-${closed ? 'close' : 'reopen'}`, {}), { success: 'נשמר', onSuccess: refresh });
   const s = q.data;
   const today = new Date().toISOString().slice(0, 10);
   const approved = s?.registrations.filter((r) => r.status === 'APPROVED') ?? [];
@@ -159,23 +164,58 @@ function SeriesDialog({ id, canEdit, onClose }: { id: number; canEdit: boolean; 
           <section><h4 className="mb-1 font-semibold">מפגשים ונוכחות</h4>
             {s.sessions.map((x) => (
               <details key={x.id} className="border-b border-slate-100 py-1"><summary className="cursor-pointer">מפגש {x.n}, {fmtDate(x.date)} {x.held ? '· התקיים' : ''}</summary>
-                {x.date <= today && canEdit ? <SessionAttendance session={x} participants={approved} onSave={(held, ids) => attend.mutate({ sid: x.id, held, ids })} /> : <p className="py-1 text-slate-500">{x.date > today ? 'טרם התקיים' : ''}</p>}</details>
+                {x.date <= today && canEdit ? <SessionAttendance session={x} participants={approved} onSave={(body) => attend.mutate({ sid: x.id, body })} /> : <p className="py-1 text-slate-500">{x.date > today ? 'טרם התקיים' : ''}</p>}</details>
             ))}{!s.sessions.length && <p className="text-slate-500">אין מפגשים. הגדירו יום, תאריך ומספר מפגשים.</p>}
           </section>
+          {!!approved.length && (
+            <section>
+              <h4 className="mb-1 font-semibold">נקודות</h4>
+              {approved.map((r) => <BonusRow key={r.id} name={r.name} value={r.bonusPoints} disabled={!canEdit} onSave={(points) => bonus.mutate({ rid: r.id, points })} />)}
+              {canEdit && (s.pointsClosedAt
+                ? <p className="mt-2">הסימון הידני הסתיים, ובונוס סיום הסדרה חושב. <Button size="sm" onClick={() => close.mutate(false)}>פתיחה מחדש</Button></p>
+                : <p className="mt-2"><Button onClick={() => close.mutate(true)}>סיימתי לסמן: חשב בונוס סיום סדרה</Button></p>)}
+            </section>
+          )}
         </div>
       )}
     </Dialog>
   );
 }
 
-function SessionAttendance({ session, participants, onSave }: { session: SeriesDetail['sessions'][number]; participants: SeriesDetail['registrations']; onSave: (held: boolean, ids: number[]) => void }) {
+interface AttendanceBody { held: boolean; presentRegistrationIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }
+
+function SessionAttendance({ session, participants, onSave }: { session: SeriesDetail['sessions'][number]; participants: SeriesDetail['registrations']; onSave: (body: AttendanceBody) => void }) {
   const [ids, setIds] = useState<number[]>(session.presentIds);
-  const [held, setHeld] = useState(session.held);
+  const [onTime, setOnTime] = useState<number[]>(session.onTimeIds);
+  const [back, setBack] = useState<number[]>(session.backOnTimeIds);
+  const [held, setHeld] = useState(!!session.held);
+  const box = (label: string, list: number[], set: (v: number[]) => void, id: number, disabled = false) => (
+    <label className="flex items-center gap-1"><input type="checkbox" disabled={disabled} checked={list.includes(id)} onChange={(e) => set(e.target.checked ? [...list, id] : list.filter((i) => i !== id))} />{label}</label>
+  );
+  const kept = (list: number[]) => (held ? list.filter((i) => ids.includes(i)) : []);
   return (
     <div className="space-y-1 py-2">
       <label className="flex items-center gap-2"><input type="checkbox" checked={held} onChange={(e) => setHeld(e.target.checked)} />המפגש התקיים</label>
-      {held && participants.map((p) => <label key={p.id} className="flex items-center gap-2"><input type="checkbox" checked={ids.includes(p.id)} onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id))} />{p.name}</label>)}
-      <Button variant="primary" onClick={() => onSave(held, held ? ids : [])}>שמירה</Button>
+      {held && participants.map((p) => (
+        <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="min-w-32">{p.name}</span>
+          {box('נכח', ids, setIds, p.id)}
+          {box('הגיע בזמן', onTime, setOnTime, p.id, !ids.includes(p.id))}
+          {box('חזר מההפסקה בזמן', back, setBack, p.id, !ids.includes(p.id))}
+        </div>
+      ))}
+      <Button variant="primary" onClick={() => onSave({ held, presentRegistrationIds: held ? ids : [], onTimeIds: kept(onTime), backOnTimeIds: kept(back) })}>שמירה</Button>
+    </div>
+  );
+}
+
+function BonusRow({ name, value, disabled, onSave }: { name: string; value: number | null; disabled: boolean; onSave: (points: number | null) => void }) {
+  const [v, setV] = useState(value === null ? '' : String(value));
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-1">
+      <span className="min-w-32">{name}</span>
+      <Input type="number" min={15} max={25} aria-label={`בונוס מעורבות ל${name}`} placeholder="15–25" className="w-24" value={v} disabled={disabled} onChange={(e) => setV(e.target.value)} />
+      {!disabled && <Button size="sm" onClick={() => onSave(v ? Number(v) : null)}>שמירת בונוס מעורבות</Button>}
     </div>
   );
 }
@@ -247,7 +287,7 @@ export default function StudyPage() {
   const canEdit = useCan('workshops');
   return (
     <div>
-      <PageHeader title="צא ולמד" subtitle="מועדון סגור, סדרות והצבעות. נקודות ושוברים עוד לא נבנו." />
+      <PageHeader title="צא ולמד" subtitle="מועדון סגור, סדרות, נקודות והצבעות. שוברים עוד לא נבנו." />
       <Tabs defaultValue="club">
         <TabsList tabs={[{ value: 'club', label: 'המועדון' }, { value: 'series', label: 'סדרות' }, { value: 'votes', label: 'הצבעות' }]} />
         <TabsContent value="club"><ClubTab canEdit={canEdit} /></TabsContent>

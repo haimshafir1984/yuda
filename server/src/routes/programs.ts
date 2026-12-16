@@ -4,6 +4,7 @@ import * as sch from '../services/scholarshipService';
 import * as series from '../services/seriesService';
 import * as staff from '../services/staffService';
 import * as study from '../services/studyService';
+import * as points from '../services/studyPointsService';
 import { fileName, rawFile } from './treatmentExtras';
 
 export const programsRouter = Router();
@@ -47,6 +48,12 @@ r.post('/study/club/members/:id/deactivate', asyncHandler(async (rq, res) => res
 r.post('/study/club/members/:id/activate', asyncHandler(async (rq, res) => res.json(await study.setMemberStatus(idParam(rq), true))));
 r.post('/study/club/reasons', asyncHandler(async (rq, res) => res.status(201).json(await study.addReason(study.reasonSchema.parse(rq.body)))));
 r.put('/study/club/reasons/:id', asyncHandler(async (rq, res) => res.json(await study.updateReason(idParam(rq), study.reasonSchema.parse(rq.body)))));
+r.get('/study/points/settings', asyncHandler(async (_rq, res) => res.json(await points.getSettings())));
+r.put('/study/points/settings', asyncHandler(async (rq, res) => res.json(await points.saveSettings(points.settingsSchema.parse(rq.body)))));
+r.post('/study/club/remind', asyncHandler(async (rq, res) => res.json(await study.sendClubReminder(study.reminderSchema.parse(rq.body).kind))));
+r.put('/study/registrations/:id/bonus', asyncHandler(async (rq, res) => res.json(await study.setBonus(idParam(rq), study.bonusSchema.parse(rq.body).points))));
+r.post('/study/series/:id/points-close', asyncHandler(async (rq, res) => res.json(await study.closePoints(idParam(rq), true))));
+r.post('/study/series/:id/points-reopen', asyncHandler(async (rq, res) => res.json(await study.closePoints(idParam(rq), false))));
 r.get('/study/series', asyncHandler(async (_rq, res) => res.json(await study.listSeries())));
 r.post('/study/series', asyncHandler(async (rq, res) => res.status(201).json(await study.createSeries(study.seriesCreateSchema.parse(rq.body)))));
 r.get('/study/series/:id', asyncHandler(async (rq, res) => res.json(await study.seriesDetail(idParam(rq)))));

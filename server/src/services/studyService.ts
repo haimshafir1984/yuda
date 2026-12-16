@@ -1,6 +1,6 @@
 /**
  * צא ולמד: מועדון חברים סגור, סדרות שמוצעות לחברי המועדון בלבד (עם אישור ידני), והצבעות על תכני סדרות עתידיות.
- * מחוץ לתחום כאן: נקודות ושוברים, והמלגה האוטומטית של הסדרה (לתמחור ולבירור נפרדים).
+ * הנקודות ב-studyPointsService. מחוץ לתחום כאן: המלגה האוטומטית של הסדרה (מחכה לקובץ החישוב).
  */
 import { assertNotOnProbation, openProbation } from './probationService';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
+import { balances, grantLaunchBonus, memberPoints, POINTS } from './studyPointsService';
 
 export const MIN_SERIES_PER_YEAR = 2;
 export const STALE_CANDIDATE_DAYS = 3;
@@ -57,6 +58,7 @@ export async function clubOverview(year = new Date().getFullYear()) {
     seriesInYear(year),
   ]);
   const cutoff = now().getTime() - STALE_CANDIDATE_DAYS * 86_400_000;
+  const points = await balances(members.map((m) => m.memberId));
   return {
     year,
     minSeries: MIN_SERIES_PER_YEAR,
@@ -64,6 +66,7 @@ export async function clubOverview(year = new Date().getFullYear()) {
     members: members.map((m) => ({
       id: m.id, memberId: m.memberId, name: fullName(m.member), phone: m.member.phone, status: m.status, joinedAt: m.joinedAt, leftAt: m.leftAt,
       seriesThisYear: counts.get(m.memberId) ?? 0,
+      points: points.get(m.memberId) ?? 0,
       belowMinimum: m.status === 'ACTIVE' && (counts.get(m.memberId) ?? 0) < MIN_SERIES_PER_YEAR,
     })),
     candidates: candidates.map((c) => ({
@@ -100,6 +103,7 @@ export async function decideCandidate(id: number, input: z.infer<typeof decideSc
       await tx.studyClubMember.upsert({ where: { memberId: c.memberId }, create: { memberId: c.memberId, joinedAt: today }, update: { status: 'ACTIVE', leftAt: null, joinedAt: today } });
     });
     await notify(c.memberId, 'study.club.approved', {}, id);
+    await grantLaunchBonus(c.memberId, c.submittedAt);
   } else {
     const list = await reasons();
     const reason = (input.reasonId ? list.find((r) => r.id === input.reasonId) : list.find((r) => r.isDefault)) ?? list[0];
@@ -153,7 +157,12 @@ const seriesFields = {
 export const seriesCreateSchema = z.object(seriesFields);
 export const seriesUpdateSchema = z.object(seriesFields).partial().extend({ status: z.enum(['DRAFT', 'OPEN', 'FINISHED']).optional() });
 export const sessionSchema = z.object({ date: dateField, startTime: timeField, endTime: timeField, lecturerFee: z.number().min(0).max(100_000).nullish() });
-export const attendanceSchema = z.object({ held: z.boolean(), presentRegistrationIds: z.array(z.number().int().positive()) });
+const regIds = z.array(z.number().int().positive());
+// onTime ו-backOnTime לא חובה: כשלא נשלחו, הסימון הקיים נשמר
+export const attendanceSchema = z.object({ held: z.boolean(), presentRegistrationIds: regIds, onTimeIds: regIds.optional(), backOnTimeIds: regIds.optional() });
+export const bonusSchema = z.object({
+  points: z.number().int().min(POINTS.bonusMin, `הבונוס הוא בין ${POINTS.bonusMin} ל-${POINTS.bonusMax} נקודות`).max(POINTS.bonusMax, `הבונוס הוא בין ${POINTS.bonusMin} ל-${POINTS.bonusMax} נקודות`).nullable(),
+});
 export const registerSchema = z.object({ memberId: z.number().int().positive() });
 export const registrationDecisionSchema = z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: text(300) });
 
@@ -193,10 +202,11 @@ async function seriesDto(s: SeriesRow) {
     registrantsPending: s.registrations.filter((r) => r.status === 'PENDING').length,
     participantsCount: participants.length,
     sessionsHeld: held,
-    sessions: s.sessions.map((x) => ({ id: x.id, n: s.sessions.indexOf(x) + 1, date: x.date, startTime: x.startTime, endTime: x.endTime, held: x.held, lecturerFee: x.lecturerFee, presentIds: x.attendance.map((a) => a.registrationId) })),
+    pointsClosedAt: s.pointsClosedAt?.toISOString() ?? null,
+    sessions: s.sessions.map((x) => ({ id: x.id, n: s.sessions.indexOf(x) + 1, date: x.date, startTime: x.startTime, endTime: x.endTime, held: x.held, lecturerFee: x.lecturerFee, presentIds: x.attendance.map((a) => a.registrationId), onTimeIds: x.attendance.filter((a) => a.onTime).map((a) => a.registrationId), backOnTimeIds: x.attendance.filter((a) => a.backOnTime).map((a) => a.registrationId) })),
     registrations: s.registrations.map((r) => ({
       id: r.id, memberId: r.memberId, name: fullName(r.member), phone: r.member.phone, status: r.status, createdAt: r.createdAt.toISOString(),
-      decidedByName: r.decidedByName, rejectionReason: r.rejectionReason, attended: r.attendance.length,
+      decidedByName: r.decidedByName, rejectionReason: r.rejectionReason, attended: r.attendance.length, bonusPoints: r.bonusPoints,
     })),
   };
 }
@@ -277,12 +287,42 @@ export async function markAttendance(sessionId: number, input: z.infer<typeof at
   const ok = new Set(s.series.registrations.filter((r) => r.status === 'APPROVED').map((r) => r.id));
   const ids = [...new Set(input.presentRegistrationIds)].filter((x) => ok.has(x));
   if (ids.length !== new Set(input.presentRegistrationIds).size) throw new AppError(400, 'VALIDATION', 'אפשר לסמן נוכחות רק למשתתפים מאושרים');
+  const old = await prisma.studySeriesAttendance.findMany({ where: { sessionId } });
+  const flag = (sent: number[] | undefined, key: 'onTime' | 'backOnTime', id: number) => (sent ? sent.includes(id) : !!old.find((a) => a.registrationId === id)?.[key]);
   await prisma.$transaction([
     prisma.studySeriesAttendance.deleteMany({ where: { sessionId } }),
-    prisma.studySeriesAttendance.createMany({ data: input.held ? ids.map((registrationId) => ({ sessionId, registrationId })) : [] }),
+    prisma.studySeriesAttendance.createMany({ data: input.held ? ids.map((registrationId) => ({ sessionId, registrationId, onTime: flag(input.onTimeIds, 'onTime', registrationId), backOnTime: flag(input.backOnTimeIds, 'backOnTime', registrationId) })) : [] }),
     prisma.studySeriesSession.update({ where: { id: sessionId }, data: { held: input.held } }),
   ]);
   return seriesDetail(s.seriesId);
+}
+
+/* ---------- נקודות ---------- */
+
+export async function setBonus(registrationId: number, points: number | null) {
+  const r = await prisma.studySeriesRegistration.findUnique({ where: { id: registrationId } });
+  if (!r) throw notFound('ההרשמה');
+  if (r.status !== 'APPROVED') throw new AppError(409, 'NOT_PARTICIPANT', 'בונוס ניתן רק למשתתף בסדרה');
+  await prisma.studySeriesRegistration.update({ where: { id: registrationId }, data: { bonusPoints: points, bonusDate: points === null ? null : r.bonusDate ?? todayDateOnly() } });
+  return seriesDetail(r.seriesId);
+}
+
+/** "סיימתי לסמן": אחרי המפגש האחרון. מכאן מחושב בונוס סיום סדרה מלאה */
+export async function closePoints(seriesId: number, closed: boolean) {
+  const s = await loadSeries(seriesId);
+  if (closed && (!s.sessions.length || s.sessions.some((x) => x.held === null))) throw new AppError(409, 'SESSIONS_OPEN', 'יש לסמן קודם את כל המפגשים, כולל מפגש שלא התקיים');
+  await prisma.studySeries.update({ where: { id: seriesId }, data: { pointsClosedAt: closed ? now() : null } });
+  return seriesDetail(seriesId);
+}
+
+export const reminderSchema = z.object({ kind: z.enum(['NONE', 'ONE']) });
+
+/** כפתור "שלח תזכורת": לחברים פעילים שלא השתתפו השנה בשום סדרה, או רק באחת */
+export async function sendClubReminder(kind: 'NONE' | 'ONE', year = new Date().getFullYear()) {
+  const [members, counts] = await Promise.all([prisma.studyClubMember.findMany({ where: { status: 'ACTIVE' } }), seriesInYear(year)]);
+  const targets = members.filter((m) => (counts.get(m.memberId) ?? 0) === (kind === 'NONE' ? 0 : 1));
+  for (const m of targets) await notify(m.memberId, kind === 'NONE' ? 'study.reminder.none' : 'study.reminder.one', { שנה: String(year) });
+  return { sent: targets.length };
 }
 
 /* ---------- הרשמה לסדרה ---------- */
@@ -370,6 +410,7 @@ export async function memberStudy(memberId: number) {
   const votes = await prisma.studyVoteUnit.findMany({ where: { memberId }, include: { choices: { include: { item: true } } }, orderBy: { id: 'desc' } });
   return {
     isMember: !!club,
+    points: club ? await memberPoints(memberId) : null,
     club: club ? { status: club.status, joinedAt: club.joinedAt, leftAt: club.leftAt } : null,
     pendingCandidacy: !!candidate,
     series: regs.map((r) => ({
