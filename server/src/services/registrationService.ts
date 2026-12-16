@@ -1,4 +1,5 @@
 import { afterCancellation, afterRegistration, cancelReminders } from '../messaging/workshopMessages';
+import { assertNotOnProbation } from './probationService';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
@@ -63,6 +64,7 @@ type RegistrableWorkshop = { id: number; kind: string };
 /** הגבלות: כללית, לפי סוג פעילות, או לפעילות ספציפית */
 async function assertNoRestriction(db: Prisma.TransactionClient, memberId: number, workshop: RegistrableWorkshop) {
   const workshopId = workshop.id;
+  await assertNotOnProbation(db, memberId, workshopId);
   const restrictions = await db.memberRestriction.findMany({
     where: { memberId, removedAt: null, OR: [{ workshopId: null, kind: null }, { workshopId }, { kind: workshop.kind }] },
   });

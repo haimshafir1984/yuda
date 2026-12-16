@@ -60,6 +60,9 @@ export async function resetDb() {
   await prisma.mediationContact.deleteMany();
   await prisma.mediationCase.deleteMany();
   await prisma.memberRemoval.deleteMany();
+  await prisma.memberProbationNote.deleteMany();
+  await prisma.memberProbation.deleteMany();
+  await prisma.requestQuestion.deleteMany();
   await prisma.outboxMessage.deleteMany();
   await prisma.scheduledJob.deleteMany();
   await prisma.messageTemplate.deleteMany();

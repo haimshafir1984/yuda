@@ -6,6 +6,7 @@ import { manualSendSchema, sendManual } from '../messaging/manualSend';
 import * as complaints from '../services/complaintService';
 import * as mediation from '../services/mediationService';
 import * as members from '../services/memberService';
+import * as probation from '../services/probationService';
 import * as status from '../services/memberStatusService';
 import { memberNoteSchema } from '../validation';
 
@@ -57,6 +58,10 @@ r.post('/members/:id/manual-exceptions', asyncHandler(async (rq, res) => {
   const body = z.object({ text: z.string({ required_error: 'יש לתאר את החריגה' }).trim().min(1, 'יש לתאר את החריגה').max(1000), date: z.preprocess(emptyToNull, dateStr.nullable().optional()) }).parse(rq.body);
   res.status(201).json(await members.addManualException(idParam(rq), body.text, body.date));
 }));
+r.get('/members/:id/probations', asyncHandler(async (rq, res) => res.json(await probation.listProbations(idParam(rq)))));
+r.post('/members/:id/probations', asyncHandler(async (rq, res) => res.status(201).json(await probation.startProbation(idParam(rq), probation.probationSchema.parse(rq.body)))));
+r.post('/members/:id/probations/:probationId/notes', asyncHandler(async (rq, res) => res.status(201).json(await probation.addProbationNote(idParam(rq), idParam(rq, 'probationId'), probation.probationNoteSchema.parse(rq.body).text))));
+r.post('/members/:id/probations/:probationId/end', asyncHandler(async (rq, res) => res.json(await probation.endProbation(idParam(rq), idParam(rq, 'probationId'), probation.probationEndSchema.parse(rq.body).note))));
 r.get('/members/:id/staff-notes', asyncHandler(async (rq, res) => res.json(await members.listNotes(idParam(rq), 'GENERAL'))));
 r.post('/members/:id/staff-notes', asyncHandler(async (rq, res) => {
   const body = memberNoteSchema.parse(rq.body);

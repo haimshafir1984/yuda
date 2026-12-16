@@ -18,6 +18,7 @@ export const DEFAULT_MESSAGES = {
   NOT_A_MEMBER: 'ההרשמה בדף זה מיועדת לחברי הארגון בלבד. ניתן לפנות למשרד להצטרפות.',
   ALREADY_REGISTERED: 'את/ה כבר רשום/ה לפעילות זו, ואין צורך להירשם שוב.',
   NOT_ELIGIBLE: 'לצערנו הפעילות אינה מתאימה לך לפי הקריטריונים שהוגדרו. לשאלות ניתן לפנות למשרד.',
+  REMOVED: 'מצטערים, אתה לא יכול להירשם. אנא פנה לצוות החצר.',
   RESTRICTED: 'קיימת הגבלת רישום על חשבונך, ולכן לא ניתן להירשם דרך האתר. אנא פנו למשרד הארגון.',
   NO_SHOW_BLOCK: 'לא ניתן להירשם כעת עקב אי-הגעה ללא ביטול מראש למספר פעילויות בחצי השנה האחרונה. אנא פנו למשרד הארגון.',
   AMBIGUOUS: 'לא ניתן להשלים את ההרשמה באמצעות דף זה. אנא פנו למשרד הארגון.',
@@ -108,6 +109,10 @@ const sanitize = async (e: unknown): Promise<never> => {
       throw new AppError(403, 'RESTRICTED', DEFAULT_MESSAGES.RESTRICTED);
     case 'NO_SHOW_BLOCK':
       throw new AppError(403, 'NO_SHOW_BLOCK', DEFAULT_MESSAGES.NO_SHOW_BLOCK);
+    // מורחק או בתקופת ניסיון: הנוסח מהאפיון, בלי לפרט את הסיבה
+    case 'MEMBER_REMOVED':
+    case 'PROBATION':
+      throw new AppError(409, 'BLOCKED', DEFAULT_MESSAGES.REMOVED);
     // לא פעיל וחבר מרחוק: לפי האפיון האתר מציג להם את הסיבה ואיך לחזור
     case 'BLOCKED':
       throw new AppError(409, 'BLOCKED', (e as AppError).message);

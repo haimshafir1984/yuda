@@ -3,6 +3,7 @@
  * הזכאות למלגה מחושבת בכל קריאה מהנוכחות (scholarshipCalc), ולא נשמרת.
  * נוכחות מסומנת ידנית עד שיחובר שעון טביעת האצבע.
  */
+import { assertNotOnProbation } from './probationService';
 import { z } from 'zod';
 import { currentActorName } from '../auth/context';
 import { prisma } from '../db';
@@ -338,6 +339,7 @@ export async function addCandidate(cycleId: number, input: z.infer<typeof candid
   if (!m) throw notFound('החבר');
   if (m.status.startsWith('REMOVED')) throw new AppError(409, 'MEMBER_REMOVED', 'חבר מורחק לא יכול להגיש מועמדות');
   if (m.status !== 'ACTIVE') throw new AppError(409, 'MEMBER_INACTIVE', 'רק חבר פעיל יכול להגיש מועמדות');
+  await assertNotOnProbation(prisma, m.id);
   if (c.candidates.some((x) => x.memberId === m.id)) throw new AppError(409, 'DUPLICATE', 'החבר כבר הגיש מועמדות למחזור זה');
   const created = await prisma.scholarshipCandidate.create({ data: { cycleId, memberId: m.id, answers: input.answers ?? null } });
   await notify(m.id, 'scholarship.received', c);

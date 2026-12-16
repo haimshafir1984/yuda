@@ -113,7 +113,7 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   [/^\/messages\/(send|send-options)$/, 'members'],
   [/^\/members\/\d+\/service-requests$/, 'requests'],
   // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
-  [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|activity-confirmed|hide|unhide|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake))?)?$/, 'members'],
+  [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|activity-confirmed|hide|unhide|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake|probations(\/\d+\/(notes|end))?))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
   [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships|study)(\/|$)/, 'workshops'],
   [/^\/members\/\d+\/study$/, 'workshops'],

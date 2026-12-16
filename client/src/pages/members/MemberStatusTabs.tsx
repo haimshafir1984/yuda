@@ -9,6 +9,7 @@ import { useCan, useEditState } from '../../lib/auth';
 import { complaintStatusLabel, complaintStatusTone, fmtDate, fmtDateTime, isRemoved, memberStatusLabel, memberStatusTone, removalKindLabel, todayStr } from '../../lib/format';
 import type { Complaint, Member, MemberNote, Mediation, Removal } from '../../lib/types';
 
+import ProbationCard from './ProbationCard';
 /** סטטוס והרחקות בכרטיס החבר: הרחקה זמנית / על תנאי / לצמיתות, החזרה ידנית, "לא פעיל" ו"חבר מרחוק" */
 export function StatusTab({ member }: { member: Member }) {
   const { readOnly } = useEditState();
@@ -93,6 +94,7 @@ export function StatusTab({ member }: { member: Member }) {
         {member.status === 'INACTIVE' && member.inactiveReason && <p className="mt-2 text-sm text-slate-700">סיבת הפסקת הפעילות: {member.inactiveReason}</p>}
         <p className="mt-2 text-xs text-slate-500">הסטטוס לא משתנה אוטומטית. גם כשעבר תאריך הסיום של הרחקה זמנית, החזרה נעשית ידנית ביוזמת החבר, לפי החלטת איש צוות.</p>
       </Card>
+      <ProbationCard memberId={member.id} canStart={member.status === 'ACTIVE'} readOnly={readOnly} />
       <Card>
         <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">היסטוריית הרחקות</h2>
         <DataTable caption="היסטוריית הרחקות" columns={cols} rows={q.data ?? []} rowKey={(r) => r.id} empty={<EmptyState title="אין הרחקות" text="החבר לא הורחק." />} />

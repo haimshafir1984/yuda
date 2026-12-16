@@ -146,7 +146,7 @@ export async function candidates(mealId: number) {
   const m = await getMeal(mealId);
   const now = new Date();
   const blocked = new Set(m.invitations.filter((i) => stateOf(i, now) !== 'EXPIRED').map((i) => i.memberId));
-  const members = await prisma.member.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
+  const members = await prisma.member.findMany({ where: { status: 'ACTIVE', probations: { none: { endedAt: null } } }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
   const stat = await stats(members.map((x) => x.id), now);
   return members
     .filter((x) => !blocked.has(x.id))

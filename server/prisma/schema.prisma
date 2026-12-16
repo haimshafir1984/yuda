@@ -39,6 +39,7 @@ model Member {
   socialProcesses SocialWorkProcess[]
   notes           MemberNote[]
   removals        MemberRemoval[]
+  probations      MemberProbation[]
   complaintsAbout Complaint[]              @relation("ComplaintSubject")
   complaintsBy    Complaint[]              @relation("ComplaintComplainant")
   mediations      MediationCase[]
@@ -767,6 +768,39 @@ model ScheduledJob {
 // ======================= שלב א׳: עדכוני אפיון (נובמבר 2026) =======================
 
 /// הרחקת חבר. הרחקה זמנית ועל תנאי כוללות תאריך סיום / תנאי, והחזרה נעשית ידנית בלבד.
+/// תקופת ניסיון: החבר יכול להשתתף רק בפעילות אחת מוגדרת. לא משנה את הסטטוס
+model MemberProbation {
+  id           Int       @id @default(autoincrement())
+  memberId     Int
+  startDate    DateTime
+  workshopId   Int? // הפעילות המותרת: סדנה או אירוע
+  seriesName   String? // או תכנית סדרה
+  activityText String? // או תיאור ידני
+  note         String?
+  startedBy    String?
+  endedAt      DateTime?
+  endedBy      String?
+  endNote      String?
+  createdAt    DateTime  @default(now())
+
+  member Member                @relation(fields: [memberId], references: [id])
+  notes  MemberProbationNote[]
+
+  @@index([memberId, endedAt])
+}
+
+model MemberProbationNote {
+  id          Int      @id @default(autoincrement())
+  probationId Int
+  text        String
+  author      String?
+  createdAt   DateTime @default(now())
+
+  probation MemberProbation @relation(fields: [probationId], references: [id])
+
+  @@index([probationId])
+}
+
 model MemberRemoval {
   id          Int       @id @default(autoincrement())
   memberId    Int

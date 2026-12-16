@@ -2,6 +2,7 @@
  * צא ולמד: מועדון חברים סגור, סדרות שמוצעות לחברי המועדון בלבד (עם אישור ידני), והצבעות על תכני סדרות עתידיות.
  * מחוץ לתחום כאן: נקודות ושוברים, והמלגה האוטומטית של הסדרה (לתמחור ולבירור נפרדים).
  */
+import { assertNotOnProbation, openProbation } from './probationService';
 import { z } from 'zod';
 import { currentActorName } from '../auth/context';
 import { prisma } from '../db';
@@ -77,6 +78,7 @@ export async function applyToClub(input: z.infer<typeof clubApplySchema>) {
   const member = await prisma.member.findUnique({ where: { id: input.memberId } });
   if (!member) throw notFound('החבר');
   if (member.status.startsWith('REMOVED')) throw new AppError(409, 'MEMBER_REMOVED', 'חבר מורחק לא יכול להגיש מועמדות');
+  await assertNotOnProbation(prisma, member.id);
   const existing = await prisma.studyClubMember.findUnique({ where: { memberId: input.memberId } });
   if (existing?.status === 'ACTIVE') throw new AppError(409, 'ALREADY_MEMBER', 'את/ה כבר חבר/ה במועדון.');
   if (await prisma.studyClubCandidate.findFirst({ where: { memberId: input.memberId, status: 'PENDING' } })) throw new AppError(409, 'DUPLICATE', 'כבר הגשת מועמדות, ואנחנו בודקים אותה.');
@@ -301,6 +303,7 @@ export async function registrationBlock(seriesId: number, memberId: number): Pro
   const club = await prisma.studyClubMember.findUnique({ where: { memberId } });
   if (!club || club.status !== 'ACTIVE') return NOT_CLUB_MEMBER;
   const existing = s.registrations.find((r) => r.memberId === memberId);
+  if (await openProbation(prisma, memberId)) return 'לא ניתן להירשם. אנא פנו לצוות החצר.';
   if (existing && existing.status !== 'REJECTED' && existing.status !== 'LEFT') return 'כבר נרשמת לסדרה הזאת.';
   const mine = await prisma.studySeriesRegistration.findMany({ where: { memberId, status: { in: ['PENDING', 'APPROVED'] }, seriesId: { not: seriesId } }, include: { series: { include: { sessions: { orderBy: { date: 'asc' } } } } } });
   const span = (x: { startDate: string | null; endDate: string | null; sessions: { date: string }[] }) => ({ start: x.sessions[0]?.date ?? x.startDate, end: x.endDate ?? x.sessions.at(-1)?.date ?? null });

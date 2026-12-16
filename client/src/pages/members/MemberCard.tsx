@@ -11,6 +11,7 @@ import { api } from '../../lib/api';
 import { fmtDate, fmtTenure, genderLabel, isRemoved, maritalLabel, memberStatusLabel, memberStatusTone } from '../../lib/format';
 import type { Member } from '../../lib/types';
 import MemberForm, { fromMember } from './MemberForm';
+import { useProbations } from './ProbationCard';
 import { ComplaintsTab, StaffNotes, StatusTab } from './MemberStatusTabs';
 import IntakeInfoTab from './IntakeInfoTab';
 import { ActivityTab, ExceptionsTab, LedgerTab, PreferencesTab, RestrictionsTab, SocialServicesTab } from './MemberTabs';
@@ -64,6 +65,10 @@ function PersonalTab({ member, editing, setEditing }: { member: Member; editing:
   );
 }
 
+function ProbationBadge({ memberId }: { memberId: number }) {
+  return useProbations(memberId).data?.items.some((p) => p.active) ? <Badge tone="amber">בתקופת ניסיון</Badge> : null;
+}
+
 export default function MemberCard() {
   const id = Number(useParams().id);
   const nav = useNavigate();
@@ -104,6 +109,7 @@ export default function MemberCard() {
             <span>ותק: {fmtTenure(m.tenure)}</span>
             {m.nationalInsurance && <NiYes>ביטוח לאומי</NiYes>}
             <Badge tone={memberStatusTone(m.status)}>{memberStatusLabel[m.status] ?? m.status}</Badge>
+            <ProbationBadge memberId={m.id} />
           </span>
         }
         actions={
