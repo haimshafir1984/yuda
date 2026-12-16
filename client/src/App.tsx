@@ -48,6 +48,7 @@ import VotePage from './pages/workshops/VotePage';
 import WorkshopSettingsPage from './pages/workshops/WorkshopSettingsPage';
 import RequestCard from './pages/requests/RequestCard';
 import RequestCreate from './pages/requests/RequestCreate';
+import RequestQuestionsPage from './pages/requests/RequestQuestionsPage';
 import RequestsList from './pages/requests/RequestsList';
 import SettingsPage from './pages/SettingsPage';
 import { ArchiveCard, ArchiveList } from './pages/care/ArchivePages';
@@ -160,6 +161,7 @@ export default function App() {
           <Route path="/treatments/snapshot" element={g('treatments', <SnapshotPage />)} />
           <Route path="/treatments/:id" element={g('treatments', <TreatmentCard />)} />
           <Route path="/requests" element={g('requests', <RequestsList />)} />
+          <Route path="/requests/questions" element={g('requests', <RequestQuestionsPage />)} />
           <Route path="/requests/new" element={g('requests', <RequestCreate />)} />
           <Route path="/requests/:id" element={g('requests', <RequestCard />)} />
           <Route path="/plans" element={g('socialWork', <CarePage />)} />

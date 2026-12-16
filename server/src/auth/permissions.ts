@@ -118,7 +118,7 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships|study)(\/|$)/, 'workshops'],
   [/^\/members\/\d+\/study$/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
-  [/^\/service-requests(\/|$)/, 'requests'],
+  [/^\/(service-requests|request-questions)(\/|$)/, 'requests'],
   [/^\/(vendors|vendor-uploads|vendor-domains)(\/|$)/, 'vendors'],
   [/^\/reports(\/|$)/, 'reports'],
   [/^\/finance(\/|$)/, 'finance'],

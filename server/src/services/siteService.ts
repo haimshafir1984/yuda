@@ -8,6 +8,7 @@ import * as pub from './publicService';
 import * as scholarships from './scholarshipService';
 import * as study from './studyService';
 import { createRequest } from './serviceRequestService';
+import { answerLines, listRequestQuestions } from './requestQuestionService';
 import { addIdea } from './voteService';
 import { waitlistOpen } from './waitlistService';
 
@@ -182,18 +183,33 @@ export const aidSchema = z.object({
   phone: z.string().trim().min(1, 'יש להזין מספר טלפון'),
   category: z.enum(Object.keys(AID_CATEGORIES) as [AidCategory, ...AidCategory[]], { errorMap: () => ({ message: 'קטגוריה לא מוכרת' }) }),
   description: z.string({ required_error: 'יש לתאר את הצורך' }).trim().min(1, 'יש לתאר את הצורך').max(3000),
+  // תוספת: תשובות לשאלות של הסוג. כששולחים את השדה, גם שאלות החובה נבדקות
+  answers: z.array(z.object({ questionId: z.number().int(), value: z.union([z.string().max(1000), z.array(z.string().max(120)).max(30)]) })).max(40).optional(),
 });
+
+/** קטגוריות הבקשה, ולכל אחת השאלות שהוגדרו ב-CRM */
+export async function aidCategories() {
+  const questions = await listRequestQuestions();
+  return Object.entries(AID_CATEGORIES).map(([value, label]) => ({
+    value,
+    label,
+    questions: questions.filter((q) => q.requestType === value).map(({ requestType: _, ...q }) => q),
+  }));
+}
 
 const AID_MESSAGE = 'הבקשה נקלטה, ניצור איתך קשר תוך עד שבוע';
 const BUREAUCRACY_MESSAGE = 'יופי, אנחנו שומרים את הפניה ונעדכן אותך כשיהיה מועד להפנינג.';
 
 export async function submitAidRequest(input: z.infer<typeof aidSchema>) {
   const memberId = await pub.findMemberByPhone(input.phone);
+  const lines = input.answers ? await answerLines(input.category, input.answers) : [];
+  const description = [input.description, lines.join('\n')].filter(Boolean).join('\n\n');
+  if (description.length > 5000) throw new AppError(400, 'VALIDATION', 'התשובות ארוכות מדי', { fields: { answers: 'התשובות ארוכות מדי' } });
   await createRequest({
     memberId,
     type: input.category,
     subject: `פנייה מהאתר: ${AID_CATEGORIES[input.category]}`,
-    description: input.description,
+    description,
     source: 'WEBSITE',
     priority: 'NORMAL',
   } as Parameters<typeof createRequest>[0]);

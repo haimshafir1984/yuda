@@ -59,7 +59,12 @@ export default function RequestsList() {
       <PageHeader
         title="פניות ובקשות סיוע"
         breadcrumbs={[{ label: 'פניות ובקשות סיוע' }]}
-        actions={<Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/requests/new')}><Plus className="size-4" aria-hidden /> פנייה חדשה</Button>}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <Link className="text-sm text-slate-600 underline" to="/requests/questions">הגדרת שאלות</Link>
+            <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/requests/new')}><Plus className="size-4" aria-hidden /> פנייה חדשה</Button>
+          </div>
+        }
       />
       <Card>
         <div className="flex items-end gap-3 overflow-x-auto border-b border-slate-200 p-3">

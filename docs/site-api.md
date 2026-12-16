@@ -316,6 +316,21 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 תשובה `201 {"ok":true,"message":"…"}`. `description` עד 3000 תווים. אותה רשימה זמינה ב-`GET /aid-requests/categories`.
 
+**שאלות לפי קטגוריה (נוסף ב-16.12, תוספת בלבד).** ב-CRM אפשר להגדיר שאלות לכל קטגוריה. כל פריט ב-`categories` כולל `questions`, לפי סדר ההצגה:
+
+```json
+{ "value": "RIGHTS", "label": "סיוע במיצוי זכויות",
+  "questions": [ { "id": 4, "text": "…", "type": "SINGLE_CHOICE", "required": true, "options": ["…", "…"] } ] }
+```
+
+`type`: `TEXT`, `SINGLE_CHOICE`, `MULTI_CHOICE`. את התשובות שולחים ב-`POST /aid-requests` בשדה `answers`:
+
+```json
+"answers": [ { "questionId": 4, "value": "…" }, { "questionId": 5, "value": ["…", "…"] } ]
+```
+
+`description` נשאר חובה. תשובת בחירה חייבת להיות זהה לאחת מ-`options`. כששולחים `answers` (גם ריק) נבדקות שאלות החובה; שגיאה חוזרת כ-`400 VALIDATION` עם `fields.answers`.
+
 ## יצירת קשר
 
 `POST /contact`

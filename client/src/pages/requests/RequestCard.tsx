@@ -73,7 +73,7 @@ function DetailsTab({ r, editing, setEditing }: { r: ServiceRequest; editing: bo
         <Detail label="סטטוס"><Badge tone={requestStatusTone(r.status)}>{requestStatusLabel[r.status]}</Badge></Detail>
         <Detail label="החלטה אחרונה">{r.decision ? decisionLabel[r.decision] : ''}</Detail>
         {r.closeReason && <Detail label="סיבת סגירה / סיכום טיפול">{r.closeReason}</Detail>}
-        <div className="sm:col-span-2 lg:col-span-3"><Detail label="תיאור">{r.description}</Detail></div>
+        <div className="sm:col-span-2 lg:col-span-3"><Detail label="תיאור"><span className="whitespace-pre-wrap">{r.description}</span></Detail></div>
         <div className="sm:col-span-2 lg:col-span-3"><Detail label="הערה פנימית">{r.internalNote}</Detail></div>
       </dl>
       <Button className="mt-5" onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden /> עריכת פרטים</Button>

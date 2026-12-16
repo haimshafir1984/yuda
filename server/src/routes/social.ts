@@ -1,6 +1,7 @@
 import { RequestHandler, Router } from 'express';
 import { AppError } from '../errors';
 import { asyncHandler, idParam } from '../http';
+import * as questions from '../services/requestQuestionService';
 import * as req from '../services/serviceRequestService';
 import * as sw from '../services/socialWorkService';
 import { STAFF_ROLES, assignableNames } from '../auth/users';
@@ -32,6 +33,13 @@ r.get('/service-meta', asyncHandler(async (_req, res) => {
 r.get('/service-requests', asyncHandler(async (rq, res) => {
   const x = rq.query;
   res.json(await req.listRequests({ q: q(x.q), status: q(x.status), type: q(x.type), assignee: q(x.assignee), from: q(x.from), to: q(x.to), sort: q(x.sort), order: q(x.order) }));
+}));
+r.get('/request-questions', asyncHandler(async (_rq, res) => res.json(await questions.listRequestQuestions())));
+r.post('/request-questions', asyncHandler(async (rq, res) => res.status(201).json(await questions.addRequestQuestion(questions.requestQuestionSchema.parse(rq.body)))));
+r.put('/request-questions/:id', asyncHandler(async (rq, res) => res.json(await questions.updateRequestQuestion(idParam(rq), questions.requestQuestionSchema.parse(rq.body)))));
+r.delete('/request-questions/:id', asyncHandler(async (rq, res) => {
+  await questions.removeRequestQuestion(idParam(rq));
+  res.status(204).end();
 }));
 r.post('/service-requests', asyncHandler(async (rq, res) => res.status(201).json(await req.createRequest(requestCreateSchema.parse(rq.body)))));
 r.get('/service-requests/:id', asyncHandler(async (rq, res) => res.json(await req.getRequest(idParam(rq)))));

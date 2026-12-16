@@ -70,7 +70,7 @@ r.post('/join', asyncHandler(async (req, res) => {
   await intake.submitJoin(intake.joinSchema.parse(req.body));
   res.status(201).json({ ok: true, message: site.JOIN_MESSAGE }); // לא מחזירים את תוצאת הסינון
 }));
-r.get('/aid-requests/categories', (_req, res) => res.json(Object.entries(site.AID_CATEGORIES).map(([value, label]) => ({ value, label }))));
+r.get('/aid-requests/categories', asyncHandler(async (_req, res) => res.json(await site.aidCategories())));
 r.post('/aid-requests', asyncHandler(async (req, res) => res.status(201).json(await site.submitAidRequest(site.aidSchema.parse(req.body)))));
 r.post('/contact', asyncHandler(async (req, res) => {
   await contact.submitContact(contact.contactSchema.parse(req.body));

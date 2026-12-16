@@ -115,6 +115,8 @@ export const FINISH_REASONS = {
 };
 
 // ======================= פניות וליווי עו"ס =======================
+/** סוגי פנייה שאפשר להגיש מהאתר, ולכן רק להם השאלות מוצגות לפונים */
+export const SITE_REQUEST_TYPES = ['SUPPORT', 'RIGHTS', 'PSYCH_EXTERNAL', 'HEALTH', 'FAMILY_MEDIATION', 'BUREAUCRATIC'];
 export const requestTypeLabel: Record<string, string> = {
   SUPPORT: 'תמיכה וליווי',
   RIGHTS: 'מיצוי זכויות',

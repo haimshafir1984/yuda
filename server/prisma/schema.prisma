@@ -461,6 +461,20 @@ model ServiceRequest {
   @@index([status])
 }
 
+/// שאלות שמופיעות בטופס הבקשה באתר, לפי סוג פנייה. התשובות נשמרות כטקסט בתיאור הפנייה
+model RequestQuestion {
+  id          Int       @id @default(autoincrement())
+  requestType String
+  text        String
+  type        String // TEXT | SINGLE_CHOICE | MULTI_CHOICE
+  required    Boolean   @default(false)
+  options     String? // JSON: רשימת אפשרויות, לשאלת בחירה
+  sortOrder   Int       @default(0)
+  removedAt   DateTime?
+
+  @@index([requestType])
+}
+
 model ServiceRequestEvent {
   id          Int      @id @default(autoincrement())
   requestId   Int
