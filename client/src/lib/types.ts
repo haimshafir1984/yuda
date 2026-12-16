@@ -112,6 +112,8 @@ export interface SessionRow {
   title: string | null;
   summary: string | null;
   attendanceRecorded: boolean;
+  expectedCount: number;
+  markedCount: number;
   presentCount: number;
   absentCount: number;
 }

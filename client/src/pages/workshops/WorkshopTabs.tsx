@@ -352,7 +352,8 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
 
 // ======================= מפגשים =======================
 
-export function SessionsTab({ workshop, onOpenAttendance }: { workshop: Workshop; onOpenAttendance: (sessionId: number) => void }) {
+/** מועדי המפגשים, בלשונית "פרטים כלליים": רק כאן משנים תאריכים ושעות */
+export function SessionDates({ workshop }: { workshop: Workshop }) {
   const q = useQuery({ queryKey: ['sessions', workshop.id], queryFn: () => api.get<SessionRow[]>(`/workshops/${workshop.id}/sessions`) });
   const [form, setForm] = useState<{ id?: number; date: string; startTime: string; endTime: string } | null>(null);
   const [error, setError] = useState('');
@@ -384,14 +385,11 @@ export function SessionsTab({ workshop, onOpenAttendance }: { workshop: Workshop
     { key: 'd', header: 'תאריך', cell: (s) => fmtDate(s.date) },
     { key: 'st', header: 'שעת התחלה', cell: (s) => s.startTime ?? '—' },
     { key: 'en', header: 'שעת סיום', cell: (s) => s.endTime ?? '—' },
-    { key: 'status', header: 'סטטוס המפגש', cell: (s) => (s.attendanceRecorded ? <Badge tone="green">נוכחות תועדה</Badge> : <Badge>טרם תועדה נוכחות</Badge>) },
-    { key: 'p', header: 'משתתפים שהגיעו', cell: (s) => (s.attendanceRecorded ? s.presentCount : '—') },
     {
       key: 'a',
       header: 'פעולות',
       cell: (s) => (
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" onClick={() => onOpenAttendance(s.id)}>נוכחות</Button>
           <Button size="sm" onClick={() => { setError(''); setForm({ id: s.id, date: s.date, startTime: s.startTime ?? '', endTime: s.endTime ?? '' }); }}>
             <Pencil className="size-3.5" aria-hidden /> שינוי מועד
           </Button>
@@ -408,7 +406,7 @@ export function SessionsTab({ workshop, onOpenAttendance }: { workshop: Workshop
   return (
     <Card>
       <div className="flex items-center justify-between border-b border-slate-200 p-3">
-        <h2 className="font-semibold text-slate-900">מפגשי {workshop.kind === 'EVENT' ? 'האירוע' : 'הסדנה'}</h2>
+        <h2 className="font-semibold text-slate-900">מועדי {workshop.kind === 'EVENT' ? 'האירוע' : 'הסדנה'} ({(q.data ?? []).length} מפגשים)</h2>
         {multi && (
           <Button variant="primary" size="sm" onClick={() => { setError(''); setForm({ date: '', startTime: workshop.startTime ?? '', endTime: workshop.endTime ?? '' }); }}>
             <Plus className="size-4" aria-hidden /> הוסף מפגש
@@ -484,15 +482,21 @@ function StatusButtons({ label, value, disabled, onPick }: { label: string; valu
   );
 }
 
-export function AttendanceTab({ workshop, initialSessionId }: { workshop: Workshop; initialSessionId: number | null }) {
-  const sessions = useQuery({ queryKey: ['sessions', workshop.id], queryFn: () => api.get<SessionRow[]>(`/workshops/${workshop.id}/sessions`) });
-  const [sessionId, setSessionId] = useState<number | null>(initialSessionId);
-  const [pending, setPending] = useState<number | null>(null);
+type SessionPhase = 'UPCOMING' | 'NOW' | 'DONE';
+/** לפי התאריך והשעות. בלי שעת התחלה: מתחילת היום. בלי שעת סיום: עד סוף היום */
+const phaseOf = (s: SessionRow, now = new Date()): SessionPhase => {
+  if (now < new Date(`${s.date}T${s.startTime ?? '00:00'}`)) return 'UPCOMING';
+  return now > new Date(`${s.date}T${s.endTime ?? '23:59'}`) ? 'DONE' : 'NOW';
+};
+const PHASE: Record<SessionPhase, [string, 'gray' | 'blue' | 'green']> = { UPCOMING: ['טרם התקיים', 'gray'], NOW: ['מתקיים כעת', 'blue'], DONE: ['הסתיים', 'green'] };
+const markState = (s: SessionRow): [string, 'gray' | 'amber' | 'green'] =>
+  !s.expectedCount ? ['אין נרשמים', 'gray'] : !s.markedCount ? ['טרם סומנה נוכחות', 'gray'] : s.markedCount < s.expectedCount ? ['סומנה נוכחות חלקית', 'amber'] : ['סומנה נוכחות', 'green'];
 
-  useEffect(() => { if (initialSessionId) setSessionId(initialSessionId); }, [initialSessionId]);
-  useEffect(() => {
-    if (!sessionId && sessions.data?.length) setSessionId(sessions.data[0].id);
-  }, [sessions.data, sessionId]);
+/** לשונית "נוכחות": רשימת המפגשים, ומכל מפגש שהגיעה שעתו נפתח סימון הנוכחות */
+export function AttendanceTab({ workshop }: { workshop: Workshop }) {
+  const sessions = useQuery({ queryKey: ['sessions', workshop.id], queryFn: () => api.get<SessionRow[]>(`/workshops/${workshop.id}/sessions`) });
+  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [pending, setPending] = useState<number | null>(null);
 
   const [confirmAbsent, setConfirmAbsent] = useState(false);
   const markAbsent = useAction(() => api.post(`/sessions/${sessionId}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setConfirmAbsent(false) });
@@ -512,14 +516,39 @@ export function AttendanceTab({ workshop, initialSessionId }: { workshop: Worksh
 
   if (sessions.isLoading) return <Spinner />;
   if (sessions.error) return <ErrorBlock error={sessions.error} onRetry={() => sessions.refetch()} />;
-  if (!sessions.data?.length) return <Card><EmptyState title="אין מפגשים" text="יש להגדיר מפגשים בטאב 'מפגשים' לפני סימון נוכחות." /></Card>;
+  if (!sessions.data?.length) return <Card><EmptyState title="אין מפגשים" text="יש להגדיר מועדים בלשונית 'פרטים כלליים' לפני סימון נוכחות." /></Card>;
+
+  if (!sessionId) {
+    return (
+      <Card>
+        <ul aria-label="מפגשים" className="divide-y divide-slate-100">
+          {sessions.data.map((s) => {
+            const phase = phaseOf(s);
+            const [markLabel, markTone] = markState(s);
+            return (
+              <li key={s.id} className={`flex flex-wrap items-center justify-between gap-2 px-3 py-3 ${phase === 'UPCOMING' ? 'bg-slate-50 text-slate-400' : ''}`}>
+                <span className="flex flex-wrap items-center gap-2 text-sm">
+                  <b>מפגש {s.number}</b>
+                  <span>{fmtDate(s.date)}{s.startTime ? ` · ${fmtTimeRange(s.startTime, s.endTime)}` : ''}</span>
+                  <Badge tone={PHASE[phase][1]}>{PHASE[phase][0]}</Badge>
+                  {phase !== 'UPCOMING' && <Badge tone={markTone}>{markLabel}</Badge>}
+                </span>
+                {phase !== 'UPCOMING' && <Button size="sm" variant="primary" onClick={() => setSessionId(s.id)}>סמן נוכחות</Button>}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+    );
+  }
 
   return (
     <Card>
+      <div className="border-b border-slate-100 px-3 py-2"><Button size="sm" onClick={() => setSessionId(null)}>חזרה לרשימת המפגשים</Button></div>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-3">
         <Field label="מפגש" className="w-72 max-w-full">
           <Select value={sessionId ?? ''} onChange={(e) => setSessionId(Number(e.target.value))}>
-            {sessions.data.map((s) => (
+            {sessions.data.filter((s) => phaseOf(s) !== 'UPCOMING').map((s) => (
               <option key={s.id} value={s.id}>
                 מפגש {s.number} · {fmtDate(s.date)} {s.startTime ? `· ${fmtTimeRange(s.startTime, s.endTime)}` : ''}
               </option>

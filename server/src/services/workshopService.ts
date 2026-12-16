@@ -350,10 +350,15 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
 
 export async function listSessions(workshopId: number) {
   await getWorkshop(workshopId);
-  const sessions = await prisma.workshopSession.findMany({
-    where: { workshopId },
-    include: { attendance: { where: { registration: { status: 'ACTIVE' } } } },
-  });
+  const [sessions, registered] = await Promise.all([
+    prisma.workshopSession.findMany({
+      where: { workshopId },
+      include: { attendance: { where: { registration: { status: 'ACTIVE' } } }, guestAttendance: { where: { guest: { registration: { status: 'ACTIVE' } } } } },
+    }),
+    // מי שצריך לסמן: נרשמים פעילים ומאושרים, ובערב הורים גם האורחים שלהם
+    prisma.registration.findMany({ where: { workshopId, status: 'ACTIVE', OR: [{ approval: null }, { approval: 'APPROVED' }] }, include: { _count: { select: { guests: true } }, workshop: { select: { familyType: true } } } }),
+  ]);
+  const expected = registered.reduce((n, r) => n + 1 + (r.workshop.familyType === 'PARENTS_EVENING' ? r._count.guests : 0), 0);
   return sortSessions(sessions).map((s, i) => ({
     id: s.id,
     number: i + 1,
@@ -363,6 +368,8 @@ export async function listSessions(workshopId: number) {
     title: s.title,
     summary: s.summary,
     attendanceRecorded: s.attendance.length > 0,
+    expectedCount: expected,
+    markedCount: s.attendance.length + s.guestAttendance.length,
     presentCount: s.attendance.filter((a) => a.status === 'PRESENT').length,
     absentCount: s.attendance.filter((a) => a.status === 'ABSENT').length,
   }));

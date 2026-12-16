@@ -1,0 +1,3 @@
+Auth mode: demo (no passwords, demo data only)
+Mail: not configured (messages stay in the outbox)
+CRM server listening on http://127.0.0.1:3001

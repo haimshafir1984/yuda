@@ -16,7 +16,7 @@ import { api, ApiError } from '../../lib/api';
 import { fmtDate, fmtDateRange, fmtMoney, genderLabel, kindLabel, priceTypeLabel, registrationModeLabel, statusLabel, activityText } from '../../lib/format';
 import type { RegistrantRow, Workshop } from '../../lib/types';
 import { statusTone } from './WorkshopsList';
-import { AttendanceTab, QuestionsTab, RegistrantsTab, SessionsTab } from './WorkshopTabs';
+import { AttendanceTab, QuestionsTab, RegistrantsTab, SessionDates } from './WorkshopTabs';
 
 const save = (id: number, patch: Record<string, unknown>) => api.put<Workshop>(`/workshops/${id}`, patch);
 
@@ -88,7 +88,7 @@ function GeneralTab({ w }: { w: Workshop }) {
           {takesDate ? (
             <Field label={awaitingDates ? 'תאריך המפגש הראשון' : 'תאריך'} hint={awaitingDates ? `בשמירה ייווצרו ${w.plannedSessionCount} מפגשים בהפרש שבועי` : undefined}><Input type="date" value={v.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
           ) : (
-            <Field label="תאריכי הסדנה" hint="מנוהלים בטאב מפגשים"><Input disabled readOnly value={fmtDateRange(w.startDate, w.endDate)} /></Field>
+            <Field label="תאריכי הסדנה" hint={`${w.sessionCount} מפגשים. המועדים משתנים ברשימה שמתחת`}><Input disabled readOnly value={fmtDateRange(w.startDate, w.endDate)} /></Field>
           )}
           <div className="hidden lg:block" />
           <Field label="שעת התחלה (ברירת מחדל, לא חובה)" hint="אפשר להשאיר ריק ולהשלים מאוחר יותר"><Input type="time" value={v.startTime} onChange={(e) => set('startTime', e.target.value)} /></Field>
@@ -253,7 +253,6 @@ export default function WorkshopCard() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'general');
-  const [attendanceSession, setAttendanceSession] = useState<number | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [sending, setSending] = useState(false);
   const { data: w, isLoading, error, refetch } = useQuery({ queryKey: ['workshop', id], queryFn: () => api.get<Workshop>(`/workshops/${id}`) });
@@ -276,9 +275,7 @@ export default function WorkshopCard() {
     { value: 'settings', label: 'הגדרות הרשמה' },
     { value: 'questions', label: 'שאלות הרשמה' },
     { value: 'registrants', label: `נרשמים (${w.registrantCount})` },
-    { value: 'sessions', label: 'מפגשים' },
-    // לפי האפיון, מה שלא רלוונטי לשלב של הפעילות לא מוצג
-    ...(w.attendanceRequired && (w.status === 'ONGOING' || w.status === 'FINISHED') ? [{ value: 'attendance', label: 'נוכחות' }] : []), // רלוונטי רק אחרי תחילת הסדנה
+    ...(w.attendanceRequired ? [{ value: 'attendance', label: 'נוכחות' }] : []),
     { value: 'family', label: 'קשר משפחתי' },
     ...(LIVE_STATUSES.includes(w.status) && !w.isInternal ? [{ value: 'waitlist', label: 'רשימת המתנה' }] : []),
     { value: 'reminders', label: 'תזכורות' },
@@ -345,15 +342,13 @@ export default function WorkshopCard() {
         <ReadOnlyBanner />
       <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList tabs={tabs} />
-        <TabsContent value="general"><GeneralTab w={w} /></TabsContent>
+        <TabsContent value="general"><GeneralTab w={w} />
+          {w.format === 'MULTI' && <div className="mt-4"><SessionDates workshop={w} /></div>}</TabsContent>
         <TabsContent value="content"><WorkshopContentTab w={w} /></TabsContent>
         <TabsContent value="settings"><RegistrationSettingsTab w={w} /></TabsContent>
         <TabsContent value="questions"><QuestionsTab workshop={w} /></TabsContent>
         <TabsContent value="registrants"><RegistrantsTab workshop={w} /></TabsContent>
-        <TabsContent value="sessions">
-          <SessionsTab workshop={w} onOpenAttendance={(sid) => { setAttendanceSession(sid); setTab('attendance'); }} />
-        </TabsContent>
-        <TabsContent value="attendance"><AttendanceTab workshop={w} initialSessionId={attendanceSession} /></TabsContent>
+        <TabsContent value="attendance"><AttendanceTab workshop={w} /></TabsContent>
         <TabsContent value="family"><FamilyPanel workshopId={w.id} /></TabsContent>
         <TabsContent value="waitlist"><WaitlistTab workshopId={w.id} /></TabsContent>
         <TabsContent value="reminders"><RemindersTab workshopId={w.id} /></TabsContent>
