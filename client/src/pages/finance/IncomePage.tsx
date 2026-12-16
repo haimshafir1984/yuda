@@ -11,6 +11,7 @@ import type { FinanceMeta } from './financeShared';
 
 interface Line { id: number; date: string; amount: number; receivedDate: string | null; status: 'FUTURE' | 'AWAITING_CONFIRM' | 'RECEIVED' | 'CANCELLED'; bodyName: string | null; method: string | null; receipt: string | null }
 interface Unit {
+  workshopName: string | null;
   id: number; kind: string; kindLabel: string; title: string; description: string | null; amount: number; fundName: string | null; partyName: string | null; vendorName: string | null;
   status: string | null; statusLabel: string | null; startDate: string | null; endDate: string | null; cancelled: boolean; received: number; lines: Line[];
 }
@@ -49,6 +50,7 @@ export default function IncomePage() {
         { key: 't', header: 'שם', cell: (u: Unit) => <span><span className="font-medium">{u.title}</span>{u.description ? <span className="block text-xs text-slate-600">{u.description}</span> : null}</span> },
         { key: 'k', header: 'סוג', cell: (u: Unit) => u.kindLabel },
         { key: 'f', header: 'ממי', cell: (u: Unit) => from(u) },
+        ...(kinds.includes('DONATION') ? [{ key: 'w', header: 'צבועה לפעילות', cell: (u: Unit) => u.workshopName ?? '—' }] : []),
         { key: 'a', header: 'סכום או שווי', cell: (u: Unit) => fmtMoney(u.amount) },
         { key: 'r', header: 'התקבל', cell: (u: Unit) => fmtMoney(u.received) },
         ...(kinds.includes('SUPPORT') ? [{ key: 's', header: 'סטטוס', cell: (u: Unit) => (
@@ -199,6 +201,14 @@ function NewIncome({ data, meta, onClose }: { data: Overview; meta: FinanceMeta;
               </div>
             )}
           </>
+        )}
+        {['DONATION', 'IN_KIND_DONATION'].includes(f.kind) && sub?.category !== 'ACTIVITY' && (
+          <Field label="תרומה צבועה לפעילות (רשות)" hint="אם התרומה מיועדת לפעילות מסוימת" error={errors.workshopId}>
+            <Select value={f.workshopId} onChange={(e) => set('workshopId', e.target.value)}>
+              <option value="">לא צבועה</option>
+              {meta.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
+          </Field>
         )}
         {inValue && <InlineAlert tone="blue">לא זז כסף: נוצרות יחד שורת הכנסה ושורת הוצאה באותו שווי.</InlineAlert>}
         {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}

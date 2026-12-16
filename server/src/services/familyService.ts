@@ -1,6 +1,6 @@
 /**
  * אזור קשר משפחתי: ערב הורים (עם אורחים ואישור הרשמה), מפגש סיכום, פעילות הורים קבוצתית ורשימות עזר לצוות.
- * לא נבנה כי פתוח באפיון או תלוי במודול שלא קיים: תכניות אישיות באזור ("לדייק"), הוצאות והכנסות.
+ * כספי האזור הם סכומים לפי אירוע. הוצאות של תהליכי גישור לא נכללות: האפיון לא מגדיר איך משייכים אותן.
  */
 import { z } from 'zod';
 import { prisma } from '../db';
@@ -222,6 +222,50 @@ export async function setOutreach(workshopId: number, input: z.infer<typeof outr
   if (input.marked) await prisma.outreachMark.upsert({ where: { workshopId_memberId: key }, create: key, update: {} });
   else await prisma.outreachMark.deleteMany({ where: key });
   return { ok: true };
+}
+
+// ---------- כספים ותכניות אישיות של האזור ----------
+
+/** סכומים לפי אירוע בלבד, בלי שמות: נפתח גם לבעלי הרשאת כספים שאין להם גישה לאזור */
+export async function finance() {
+  // כסף של אירוע שהוסר עדיין נספר, ולכן בלי סינון המוסתרים
+  const events = await prisma.workshop.findMany({
+    where: { familyType: { not: null }, hiddenAt: undefined },
+    include: { sessions: { orderBy: { date: 'asc' }, take: 1 } },
+    orderBy: { id: 'desc' },
+  });
+  const ids = events.map((w) => w.id);
+  const [expenses, donations] = await Promise.all([
+    prisma.expense.findMany({ where: { workshopId: { in: ids }, cancelledAt: null }, select: { workshopId: true, amount: true, paidDate: true } }),
+    prisma.incomeUnit.findMany({ where: { workshopId: { in: ids }, cancelledAt: null }, include: { lines: { where: { cancelledAt: null, receivedDate: { not: null } } } } }),
+  ]);
+  const sum = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) * 100) / 100;
+  const rows = events.map((w) => {
+    const own = expenses.filter((e) => e.workshopId === w.id);
+    const given = donations.filter((d) => d.workshopId === w.id);
+    return {
+      id: w.id, name: w.name, familyType: w.familyType!, date: toDateOnly(w.sessions[0]?.date),
+      expenses: sum(own.map((e) => e.amount ?? 0)),
+      expensesPaid: sum(own.filter((e) => e.paidDate).map((e) => e.amount ?? 0)),
+      donations: sum(given.map((d) => d.amount)),
+      donationsReceived: sum(given.flatMap((d) => d.lines.map((l) => l.amount))),
+    };
+  });
+  const total = (k: 'expenses' | 'expensesPaid' | 'donations' | 'donationsReceived') => sum(rows.map((r) => r[k]));
+  return { types: FAMILY_TYPES, rows, totals: { expenses: total('expenses'), expensesPaid: total('expensesPaid'), donations: total('donations'), donationsReceived: total('donationsReceived') } };
+}
+
+/** תכניות פעילות עם צורך "קשרים משפחתיים", לחבר שיש לו גישור פעיל */
+export async function plans() {
+  const mediations = await prisma.mediationCase.findMany({ where: { status: 'ACTIVE' }, select: { id: true, memberId: true } });
+  const found = await prisma.personalPlan.findMany({
+    where: { status: 'ACTIVE', memberId: { in: mediations.map((m) => m.memberId) } },
+    include: { member: true },
+    orderBy: { id: 'desc' },
+  });
+  return found
+    .filter((p) => (JSON.parse(p.needs || '[]') as { code: string }[]).some((n) => n.code === 'FAMILY_TIES'))
+    .map((p) => ({ planId: p.id, memberId: p.memberId, memberName: memberName(p.member), socialWorker: p.socialWorker, mediationId: mediations.find((m) => m.memberId === p.memberId)!.id }));
 }
 
 /** החלק "קשר משפחתי" בכרטיס חבר */

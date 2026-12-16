@@ -8,6 +8,8 @@ const r = familyRouter;
 
 // ----- אזור קשר משפחתי (הרשאת "קשר משפחתי") -----
 r.get('/family', asyncHandler(async (rq, res) => res.json(await family.overview(Number(rq.query.outreachFor) || undefined))));
+r.get('/family-finance', asyncHandler(async (_rq, res) => res.json(await family.finance())));
+r.get('/family/plans', asyncHandler(async (_rq, res) => res.json(await family.plans())));
 r.put('/family/members/:id', asyncHandler(async (rq, res) => res.json(await family.setSuitable(idParam(rq), family.suitableSchema.parse(rq.body).suitable))));
 r.put('/family/events/:id/outreach', asyncHandler(async (rq, res) => res.json(await family.setOutreach(idParam(rq), family.outreachSchema.parse(rq.body)))));
 r.get('/members/:id/family', asyncHandler(async (rq, res) => res.json(await family.memberFamily(idParam(rq)))));

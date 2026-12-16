@@ -44,6 +44,8 @@ const NAV: NavGroup[] = [
   { key: 'finance', title: 'כספים', items: [
     { to: '/finance', label: 'כספים', icon: Wallet, area: 'finance' },
     { to: '/income', label: 'הכנסות', icon: HandCoins, area: 'finance' },
+    // למי שאין לו את אזור קשר משפחתי: הכניסה לסכומים שלו
+    { to: '/family/finance', label: 'כספי קשר משפחתי', icon: UsersRound, area: 'finance', hideForRoles: ['DEMO_ADMIN'] },
     { to: '/expense-orders', label: 'הזמנת הוצאות', icon: Receipt, area: 'orders' },
     { to: '/soon/budget', label: 'רווח, תקציב ותזרים', icon: LineChart, area: 'finance', soon: true },
     { to: '/vendors', label: 'ספקים', icon: Store, area: 'vendors' },

@@ -90,7 +90,11 @@ export const isRole = (v: string): v is Role => (ROLES as readonly string[]).inc
 export const permissionsOf = (role: Role) => MATRIX[role];
 
 /** סדר חשוב: הכללים הספציפיים קודם */
-const AREA_RULES: [RegExp, Area | 'staff'][] = [
+const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
+  // כספי קשר משפחתי (סכומים בלבד): מי שרואה את האזור או את הכספים
+  [/^\/family-finance$/, 'familyFinance'],
+  // תכניות אישיות בתוך האזור: מידע של עו"ס, ולכן לא לפי הרשאת קשר משפחתי
+  [/^\/family\/plans$/, 'socialWork'],
   [/^\/members\/\d+\/(treatments|treatment-copay|treatment-exceptions)$/, 'treatments'],
   [/^\/members\/\d+\/(social-work|care)$/, 'socialWork'],
   // מלגות בכרטיס חבר: לפי הרשאת התכניות, ולא לכל מי שרואה חברים
@@ -138,7 +142,7 @@ const CANONICAL = /^(\/([a-z]+(-[a-z]+)*|[1-9]\d{0,14}))+$/;
 const CANONICAL_EXCEPTIONS = [/^\/treatment-feedback-templates\/(START|MID|END)$/];
 export const isCanonicalPath = (path: string) => CANONICAL.test(path) || CANONICAL_EXCEPTIONS.some((re) => re.test(path));
 
-export const areaOfPath = (path: string): Area | 'staff' | null => AREA_RULES.find(([re]) => re.test(path))?.[1] ?? null;
+export const areaOfPath = (path: string): Area | 'staff' | 'familyFinance' | null => AREA_RULES.find(([re]) => re.test(path))?.[1] ?? null;
 
 /** פעולות שדורשות הרשאת ניהול: סטטוס תשלום, ניהול מטפלים, פרסום סדנה */
 const MANAGE_ROUTES: { method: string; re: RegExp }[] = [

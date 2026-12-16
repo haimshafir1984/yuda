@@ -14,6 +14,7 @@ import IntakePage from './pages/intake/IntakePage';
 import { InvitationPage, JoinPage, QuestionnairePage } from './pages/intake/PublicIntake';
 import SessionPage from './pages/intake/SessionPage';
 import FamilyPage from './pages/family/FamilyPage';
+import { FamilyFinancePage, FamilyPlansPage } from './pages/family/FamilyExtras';
 import FinancePage from './pages/finance/FinancePage';
 import IncomePage from './pages/finance/IncomePage';
 import OrdersPage from './pages/finance/OrdersPage';
@@ -176,6 +177,9 @@ export default function App() {
           <Route path="/intake/candidates/:id" element={g('intake', <CandidateCard />)} />
           <Route path="/intake/sessions/:id" element={g('intake', <SessionPage />)} />
           <Route path="/family" element={g('family', <FamilyPage />)} />
+          <Route path="/family/plans" element={g('socialWork', <FamilyPlansPage />)} />
+          {/* פתוח למי שרואה את האזור או את הכספים: ההרשאה נבדקת בשרת */}
+          <Route path="/family/finance" element={<FamilyFinancePage />} />
           <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />
           <Route path="/reports" element={g('reports', <ReportsPage />)} />
           <Route path="/staff" element={g('settings', <StaffPage />)} />

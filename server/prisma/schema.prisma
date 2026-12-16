@@ -1952,6 +1952,7 @@ model IncomeUnit {
   startDate     String?
   endDate       String?
   expenseId     Int? // בברטר ובשווה כסף: שורת ההוצאה שנוצרה יחד
+  workshopId    Int? // תרומה צבועה: הפעילות שאליה יועדה
   cancelledAt   DateTime?
   createdByName String?
   createdAt     DateTime  @default(now())

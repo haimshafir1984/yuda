@@ -83,3 +83,45 @@ describe('ערב הורים דרך האתר', () => {
     }
   });
 });
+
+describe('כספים ותכניות אישיות באזור', () => {
+  it.each([
+    ['DEMO_ADMIN', 200, 200], ['LEAD_SOCIAL_WORKER', 200, 200], ['SOCIAL_WORKER', 200, 200], ['MEDIATOR', 200, 403],
+    ['GENERAL_MANAGER', 200, 403], ['FINANCE_MANAGER', 200, 403], ['NURSE', 403, 403], ['WORKSHOP_MANAGER', 403, 403],
+  ])('%s: כספי האזור -> %i, תכניות -> %i', async (role, money, plans) => {
+    process.env.AUTH_DISABLED = '0';
+    expect((await api().get('/api/family-finance').set(as(role))).status).toBe(money);
+    expect((await api().get('/api/family/plans').set(as(role))).status).toBe(plans);
+  });
+
+  it('סכומים לפי אירוע: הוצאות ותרומה צבועה, בלי שמות ובלי מה שבוטל', async () => {
+    const evening = (await prisma.workshop.create({ data: { kind: 'EVENT', name: 'ערב בדוי', format: 'SINGLE', familyType: 'PARENTS_EVENING', hiddenAt: new Date() } })).id;
+    const subcategoryId = (await prisma.expenseSubcategory.create({ data: { category: 'ACTIVITY', name: 'כיבוד לבדיקה' } })).id;
+    const expense = (over: object) => prisma.expense.create({ data: { month: '2026-12', dueDate: '2026-12-01', amount: 100, subcategoryId, workshopId: evening, payeeType: 'VENDOR', payeeName: 'ספק בדוי', ...over } });
+    await expense({ paidDate: '2026-12-01' });
+    await expense({ amount: 50 });
+    await expense({ cancelledAt: new Date() });
+    const partyId = (await api().post('/api/finance/income/parties').send({ name: 'תורם בדוי', role: 'DONOR', type: 'PERSON' }).expect(201)).body.id;
+    const unit = (await api().post('/api/finance/income/units').send({ kind: 'DONATION', partyId, amount: 300, date: '2026-12-01', received: true, workshopId: evening }).expect(201)).body;
+    expect(unit).toMatchObject({ workshopId: evening, workshopName: 'ערב בדוי' });
+    await api().post('/api/finance/income/units').send({ kind: 'DONATION', partyId, amount: 40, date: '2026-12-30', workshopId: evening }).expect(201);
+    const body = (await api().get('/api/family-finance').expect(200)).body;
+    expect(body.totals).toEqual({ expenses: 150, expensesPaid: 100, donations: 340, donationsReceived: 300 });
+    expect(JSON.stringify(body)).not.toContain('תורם בדוי');
+    await api().post('/api/finance/income/units').send({ kind: 'DONATION', partyId, amount: 1, date: '2026-12-01', workshopId: 999999 }).expect(400);
+  });
+
+  it('תכניות: רק פעילות, עם צורך "קשרים משפחתיים" וגישור פעיל', async () => {
+    const member = async (firstName: string, phone: string) => (await api().post('/api/members').send({ firstName, lastName: 'בדוי', phone }).expect(201)).body.id as number;
+    const make = async (memberId: number, code: string, status: string, mediation: string | null) => {
+      await prisma.personalPlan.create({ data: { memberId, socialWorker: 'עו"סית בדויה', status, needs: JSON.stringify([{ code }]) } });
+      if (mediation) await prisma.mediationCase.create({ data: { memberId, mediator: 'מגשר בדוי', parents: 'FATHER', initiatedBy: 'STAFF', status: mediation, startDate: new Date() } });
+    };
+    await make(await member('מתאים', '0501110001'), 'FAMILY_TIES', 'ACTIVE', 'ACTIVE');
+    await make(await member('צורךאחר', '0501110002'), 'SOCIAL_TIES', 'ACTIVE', 'ACTIVE');
+    await make(await member('בליגישור', '0501110003'), 'FAMILY_TIES', 'ACTIVE', 'FINISHED');
+    await make(await member('טיוטה', '0501110004'), 'FAMILY_TIES', 'DRAFT', 'ACTIVE');
+    const rows = (await api().get('/api/family/plans').expect(200)).body as { memberName: string }[];
+    expect(rows.map((r) => r.memberName)).toEqual(['מתאים בדוי']);
+  });
+});

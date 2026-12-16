@@ -92,6 +92,11 @@ export async function requireAccess(req: Request, _res: Response, next: NextFunc
     const area = isCanonicalPath(req.path) ? areaOfPath(req.path) : null;
     if (area === null) throw new AppError(404, 'NOT_FOUND', 'הנתיב לא נמצא');
     if (area === 'staff') return next();
+    if (area === 'familyFinance') {
+      const { family, finance } = MATRIX[user.role];
+      if (req.method !== 'GET' || Math.max(family, finance) < LEVEL.VIEW) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לצפות בכספי קשר משפחתי');
+      return next();
+    }
 
     const level = MATRIX[user.role][area];
     const needed = requiredLevel(req.method, req.path);

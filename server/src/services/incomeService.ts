@@ -59,9 +59,10 @@ const lineStatus = (l: { cancelledAt: Date | null; receivedDate: string | null; 
   l.cancelledAt ? 'CANCELLED' : l.receivedDate ? 'RECEIVED' : l.date > today ? 'FUTURE' : 'AWAITING_CONFIRM';
 
 async function dtos(units: Unit[]) {
-  const [vendors, bodies] = await Promise.all([
+  const [vendors, bodies, workshops] = await Promise.all([
     prisma.vendor.findMany({ where: { id: { in: units.flatMap((u) => (u.vendorId ? [u.vendorId] : [])) } }, select: { id: true, name: true } }),
     prisma.financialBody.findMany(),
+    prisma.workshop.findMany({ where: { id: { in: units.flatMap((u) => (u.workshopId ? [u.workshopId] : [])) }, hiddenAt: undefined }, select: { id: true, name: true } }),
   ]);
   const today = todayDateOnly();
   return units.map((u) => {
@@ -74,6 +75,7 @@ async function dtos(units: Unit[]) {
       fundId: u.fundId, fundName: u.fund?.name ?? null, partyId: u.partyId, partyName: u.party?.name ?? null,
       vendorId: u.vendorId, vendorName: vendors.find((v) => v.id === u.vendorId)?.name ?? null,
       status: u.status, statusLabel: u.status ? SUPPORT_STATUS[u.status as keyof typeof SUPPORT_STATUS] : null,
+      workshopId: u.workshopId, workshopName: workshops.find((w) => w.id === u.workshopId)?.name ?? null,
       startDate: u.startDate, endDate: u.endDate, expenseId: u.expenseId, cancelled: !!u.cancelledAt,
       received: money(lines.reduce((s, l) => s + (l.status === 'RECEIVED' ? l.amount : 0), 0)),
       lines,
@@ -131,12 +133,15 @@ async function check(input: z.infer<typeof unitSchema>) {
     else if (sub.category === 'ACTIVITY' && !input.workshopId) fields.workshopId = 'הוצאה פר פעילות חייבת שיוך לפעילות';
     if (input.date && input.date > todayDateOnly()) fields.date = 'שווה כסף וברטר נרשמים אחרי שהתקבלו';
   }
+  const colored = ['DONATION', 'IN_KIND_DONATION'].includes(input.kind) ? input.workshopId ?? null : null;
+  if (colored && !(await prisma.workshop.findUnique({ where: { id: colored } }))) fields.workshopId = 'הפעילות לא נמצאה';
   if (Object.keys(fields).length) throw new AppError(400, 'VALIDATION', Object.values(fields)[0], { fields });
-  return { party, vendor };
+  // להוצאה כללית אין שיוך לפעילות, גם כשהתרומה עצמה צבועה
+  return { party, vendor, colored, expenseWorkshopId: sub?.category === 'ACTIVITY' ? input.workshopId ?? null : null };
 }
 
 export async function createUnit(input: z.infer<typeof unitSchema>) {
-  const { party, vendor } = await check(input);
+  const { party, vendor, colored, expenseWorkshopId } = await check(input);
   const inValue = IN_VALUE.includes(input.kind);
   const title = input.title || party?.name || vendor?.name || KINDS[input.kind];
   const amount = money(input.amount);
@@ -148,7 +153,7 @@ export async function createUnit(input: z.infer<typeof unitSchema>) {
       const e = await tx.expense.create({
         data: {
           month: monthOf(input.date!), dueDate: input.date!, paidDate: input.date!, amount, subcategoryId: input.subcategoryId!,
-          workshopId: input.workshopId ?? null, description: input.description ?? title, payeeType: 'VENDOR', vendorId: vendor?.id ?? null,
+          workshopId: expenseWorkshopId, description: input.description ?? title, payeeType: 'VENDOR', vendorId: vendor?.id ?? null,
           payeeName: vendor?.name ?? party!.name, method: input.kind === 'BARTER' ? 'BARTER' : 'IN_KIND', createdByName: currentActorName(),
         },
       });
@@ -159,7 +164,7 @@ export async function createUnit(input: z.infer<typeof unitSchema>) {
         kind: input.kind, title, description: input.description ?? null, amount,
         fundId: input.kind === 'SUPPORT' ? input.fundId! : null, partyId: party?.id ?? null, vendorId: vendor?.id ?? null,
         status: input.kind === 'SUPPORT' ? 'WAITING_PLAN' : null, startDate: input.startDate ?? null, endDate: input.endDate ?? null,
-        expenseId, createdByName: currentActorName(),
+        expenseId, workshopId: colored, createdByName: currentActorName(),
         lines: {
           create: payments.map((p) => ({
             date: p.date, month: monthOf(p.date), amount: money(p.amount),
