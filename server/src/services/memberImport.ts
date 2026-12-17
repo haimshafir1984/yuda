@@ -93,6 +93,8 @@ export interface ImportOptions {
   /** סטטוסים נוספים מהקובץ ("חבר מרחוק") והסטטוס שיקבלו במערכת */
   statusMap?: Record<string, MemberStatus>;
   includeStaff?: boolean;
+  /** חבר מהקובץ שכבר קיים ב-CRM כ"הוסר": ברירת מחדל לא נוצר ולא חוזר. עם הדגל הכרטיס הקיים מוחזר (לא נוצר כרטיס כפול) */
+  restoreRemoved?: boolean;
   today?: string;
 }
 
@@ -106,6 +108,9 @@ export interface ImportReport {
   rows: number;
   created: number;
   alreadyExist: number;
+  /** נמצאו בקובץ והוסרו מהמערכת בעבר. לא נוצרים מחדש; מוחזרים רק עם restoreRemoved */
+  removedInFile: number;
+  restored: number;
   duplicatesInFile: number;
   skipped: { staff: number; minors: number; noName: number; noPhone: number; badPhone: number; unmappedStatus: Record<string, number> };
   fixed: { phoneZeroAdded: number; emailDropped: number; joinDateMissing: number; birthYearInvalid: number };
@@ -132,7 +137,7 @@ export async function importMembers(csv: string, opts: ImportOptions): Promise<I
   const thisYear = Number(today.slice(0, 4));
   const statusMap = { ...STATUS, ...(opts.statusMap ?? {}) };
   const report: ImportReport = {
-    applied: opts.apply, rows: 0, created: 0, alreadyExist: 0, duplicatesInFile: 0,
+    applied: opts.apply, rows: 0, created: 0, alreadyExist: 0, removedInFile: 0, restored: 0, duplicatesInFile: 0,
     skipped: { staff: 0, minors: 0, noName: 0, noPhone: 0, badPhone: 0, unmappedStatus: {} },
     fixed: { phoneZeroAdded: 0, emailDropped: 0, joinDateMissing: 0, birthYearInvalid: 0 },
     warnings: { sharedPhone: 0 }, problemRows: [],
@@ -204,10 +209,17 @@ export async function importMembers(csv: string, opts: ImportOptions): Promise<I
   }
 
   // חברים שכבר קיימים (אותו טלפון ואותו שם) לא מיובאים שוב
-  const existing = await prisma.member.findMany({ select: { phoneNormalized: true, firstName: true, lastName: true } });
+  // (שליפה רגילה מסננת חברים שהוסרו, ולכן שואלים עליהם בנפרד: אחרת ייבוא חוזר היה יוצר אותם מחדש)
+  const sel = { id: true, phoneNormalized: true, firstName: true, lastName: true } as const;
+  const existing = await prisma.member.findMany({ select: sel });
+  const removed = await prisma.member.findMany({ where: { hiddenAt: { not: null } }, select: sel });
   const existingKeys = new Set(existing.map((m) => `${m.phoneNormalized}|${nameKey(m)}`));
-  const toCreate = [...planned.entries()].filter(([k]) => !existingKeys.has(k)).map(([, m]) => m);
-  report.alreadyExist = planned.size - toCreate.length;
+  const removedByKey = new Map(removed.map((m) => [`${m.phoneNormalized}|${nameKey(m)}`, m.id]));
+  const toCreate = [...planned.entries()].filter(([k]) => !existingKeys.has(k) && !removedByKey.has(k)).map(([, m]) => m);
+  const removedIds = [...planned.keys()].filter((k) => !existingKeys.has(k) && removedByKey.has(k)).map((k) => removedByKey.get(k)!);
+  report.removedInFile = removedIds.length;
+  report.restored = opts.restoreRemoved ? removedIds.length : 0;
+  report.alreadyExist = planned.size - toCreate.length - removedIds.length;
   report.created = toCreate.length;
 
   // טלפון משותף לכמה אנשים: הם ייחסמו ברישום באתר, כי הזיהוי הוא לפי טלפון
@@ -218,6 +230,9 @@ export async function importMembers(csv: string, opts: ImportOptions): Promise<I
   report.warnings.sharedPhone = [...people.values()].filter((s) => s.size > 1).reduce((n, s) => n + s.size, 0);
   report.problemRows = [...problem].sort((a, b) => a - b);
 
+  if (opts.apply && opts.restoreRemoved && removedIds.length) {
+    await prisma.member.updateMany({ where: { id: { in: removedIds }, hiddenAt: { not: null } }, data: { hiddenAt: null } });
+  }
   if (opts.apply && toCreate.length) {
     for (let i = 0; i < toCreate.length; i += 400) {
       await prisma.member.createMany({

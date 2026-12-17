@@ -36,7 +36,7 @@ async function main() {
   const { importMembers } = await import('../services/memberImport');
   const { prisma } = await import('../db');
   try {
-    const r = await importMembers(fs.readFileSync(path.resolve(file), 'utf8'), { apply, statusMap, includeStaff: flag('--include-staff') });
+    const r = await importMembers(fs.readFileSync(path.resolve(file), 'utf8'), { apply, statusMap, includeStaff: flag('--include-staff'), restoreRemoved: flag('--restore-removed') });
     const skippedTotal = r.skipped.staff + r.skipped.minors + r.skipped.noName + r.skipped.noPhone + r.skipped.badPhone + Object.values(r.skipped.unmappedStatus).reduce((a, b) => a + b, 0);
     console.log([
       apply ? '== נכתב למסד הנתונים ==' : '== בדיקה מקדימה: לא נכתב דבר ==',
@@ -44,6 +44,7 @@ async function main() {
       `שורות בקובץ: ${r.rows}`,
       `${apply ? 'נוצרו' : 'ייווצרו'}: ${r.created}`,
       `כבר קיימים (אותו טלפון ושם): ${r.alreadyExist}`,
+      `חברים מהקובץ שהוסרו מהמערכת בעבר: ${r.removedInFile}${r.removedInFile ? (r.restored ? ` (הוחזרו: ${r.restored})` : '  (לא נוצרו מחדש. להחזרה: --restore-removed)') : ''}`,
       `אותו אדם פעמיים בקובץ (אוחדו): ${r.duplicatesInFile}`,
       `נדלגו: ${skippedTotal}`,
       `  עובדים: ${r.skipped.staff}, קטינים: ${r.skipped.minors}, בלי שם: ${r.skipped.noName}, בלי טלפון: ${r.skipped.noPhone}, טלפון לא תקין: ${r.skipped.badPhone}`,

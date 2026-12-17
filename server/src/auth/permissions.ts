@@ -128,7 +128,8 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   [/^\/(social-work|plans|consultations|care-entries|care-referrals|care-meta)(\/|$)/, 'socialWork'],
   [/^\/(service-meta|treatment-meta|workshop-coordinators)$/, 'staff'],
   // המסך הראשי: כל איש צוות מזוהה. הסינון לפי התפקיד הפעיל נעשה בשירות
-  [/^\/home\/pending$/, 'staff'],
+  [/^\/home\/(pending|requests-overview)$/, 'staff'],
+  [/^\/home\/bureaucracy-threshold$/, 'settings'],
   [/^\/messages(\/|$)/, 'settings'],
   // פניות "יצירת קשר" מהאתר. מי מטפל בהן עוד לא הוגדר באפיון, ולכן בינתיים לפי הרשאת ההגדרות
   [/^\/contact-messages(\/|$)/, 'settings'],
@@ -156,6 +157,7 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'POST', re: /^\/workshops\/\d+\/unpublish$/ },
   { method: 'POST', re: /^\/(members|workshops)\/\d+\/(hide|unhide)$/ },
   { method: 'PUT', re: /^\/care-meta\/quota$/ },
+  { method: 'PUT', re: /^\/home\/bureaucracy-threshold$/ },
   // ניהול משתמשים ויומן הגישה: גם צפייה דורשת ניהול
   { method: 'GET', re: /^\/(users|access-log)$/ },
   { method: 'POST', re: /^\/users(\/quick|\/\d+\/invite)?$/ },

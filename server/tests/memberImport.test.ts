@@ -71,6 +71,27 @@ describe('ייבוא חברים', () => {
     expect((await prisma.member.findFirstOrThrow({ where: { firstName: 'רן' } })).status).toBe('INACTIVE');
   });
 
+  it('חבר שהוסר: ייבוא חוזר לא יוצר אותו מחדש, מדווח עליו, ומחזיר רק בבקשה', async () => {
+    const file = csv('חבר פעיל,דנה,בדויה,,0525700901,,,נקבה,,,,', 'חבר פעיל,רן,בדוי,,0525700902,,,זכר,,,,');
+    await importMembers(file, { apply: true });
+    const dana = await prisma.member.findFirstOrThrow({ where: { firstName: 'דנה' } });
+    await prisma.member.update({ where: { id: dana.id }, data: { hiddenAt: new Date() } });
+
+    const again = await importMembers(file, { apply: true });
+    expect(again).toMatchObject({ created: 0, alreadyExist: 1, removedInFile: 1, restored: 0 });
+    expect(await prisma.member.count({ where: { hiddenAt: { not: null } } })).toBe(1);
+    expect(await prisma.member.count()).toBe(1);
+
+    const dry = await importMembers(file, { apply: false, restoreRemoved: true });
+    expect(dry).toMatchObject({ created: 0, removedInFile: 1, restored: 1 });
+    expect(await prisma.member.count()).toBe(1);
+
+    const back = await importMembers(file, { apply: true, restoreRemoved: true });
+    expect(back).toMatchObject({ created: 0, restored: 1 });
+    expect(await prisma.member.count()).toBe(2);
+    expect(await prisma.member.count({ where: { hiddenAt: { not: null } } })).toBe(0);
+  });
+
   it('דילוגים: צוות, סטטוס לא מוכר, קטין, בלי שם, בלי טלפון או טלפון שגוי', async () => {
     const r = await importMembers(csv(
       'חבר פעיל,עובד,צוות,,0525700911,,,זכר,,,,עובד',

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Card, EmptyState, ErrorBlock, PageHeader, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import RequestsOverview from './RequestsOverview';
 
 interface PendingItem { key: string; label: string; count: number; to: string }
 
@@ -38,6 +39,7 @@ export default function HomePage() {
       {data && waiting.length === 0 && data.items.length > 0 && (
         <p className="mt-4 flex items-center gap-2 text-sm text-slate-600"><CheckCircle2 className="size-4 text-green-700" aria-hidden /> בדקנו: {data.items.map((i) => i.label).join(', ')}.</p>
       )}
+      <RequestsOverview />
     </>
   );
 }

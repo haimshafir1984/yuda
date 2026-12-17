@@ -1,5 +1,5 @@
 import { FileUp } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, InlineAlert, PageHeader, Select } from '../../components/ui';
@@ -7,7 +7,7 @@ import { api, ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 
 interface Report {
-  applied: boolean; rows: number; created: number; alreadyExist: number; duplicatesInFile: number;
+  applied: boolean; rows: number; created: number; alreadyExist: number; removedInFile: number; restored: number; duplicatesInFile: number;
   skipped: { staff: number; minors: number; noName: number; noPhone: number; badPhone: number; unmappedStatus: Record<string, number> };
   fixed: { phoneZeroAdded: number; emailDropped: number; joinDateMissing: number; birthYearInvalid: number };
   warnings: { sharedPhone: number };
@@ -29,22 +29,25 @@ export default function ImportMembersPage() {
   const [done, setDone] = useState<Report | null>(null);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [restore, setRestore] = useState(false);
 
   const mapBody = (m: Record<string, Choice>) => Object.fromEntries(Object.entries(m).filter(([, v]) => v)) as Record<string, 'ACTIVE' | 'INACTIVE'>;
   const fail = (e: ApiError) => { setError(e.message); setConfirming(false); };
 
-  const preview = useAction((map: Record<string, Choice>) => api.post<Report>('/members/import/preview', { csv, statusMap: mapBody(map) }), {
+  const preview = useAction((map: Record<string, Choice>) => api.post<Report>('/members/import/preview', { csv, statusMap: mapBody(map), restoreRemoved: restore }), {
     silentCodes: ['IMPORT_INVALID', 'VALIDATION', 'FILE_TOO_LARGE'], onSuccess: (r) => { setReport(r); setError(''); }, onError: fail,
   });
-  const apply = useAction(() => api.post<Report>('/members/import', { csv, statusMap: mapBody(statusMap), expectedCreated: report!.created }), {
+  const apply = useAction(() => api.post<Report>('/members/import', { csv, statusMap: mapBody(statusMap), restoreRemoved: restore, expectedCreated: report!.created, expectedRestored: report!.restored }), {
     silentCodes: ['IMPORT_INVALID', 'IMPORT_CHANGED', 'VALIDATION', 'FILE_TOO_LARGE'],
     onSuccess: (r) => { setDone(r); setReport(null); setConfirming(false); setError(''); }, onError: fail,
   });
 
+  useEffect(() => { if (report && report.restored !== (restore ? report.removedInFile : 0)) preview.mutate(statusMap); }, [restore]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!canImport) return <InlineAlert tone="amber">ייבוא חברים דורש הרשאת ניהול באזור "חברים".</InlineAlert>;
 
   const pick = async (file: File | undefined) => {
-    setReport(null); setDone(null); setError(''); setStatusMap({});
+    setReport(null); setDone(null); setError(''); setStatusMap({}); setRestore(false);
     if (!file) { setCsv(''); setFileName(''); return; }
     if (file.size > MAX_BYTES) { setCsv(''); setFileName(''); setError('הקובץ גדול מ-5MB. יש לפצל אותו'); return; }
     setFileName(file.name);
@@ -57,6 +60,7 @@ export default function ImportMembersPage() {
     ['שורות בקובץ', r.rows],
     ['ייווצרו כרטיסי חבר', r.created],
     ['כבר קיימים (אותו טלפון ושם)', r.alreadyExist],
+    ['הוסרו מהמערכת בעבר', r.removedInFile, r.removedInFile ? (r.restored ? 'יוחזרו לכרטיס הקיים' : 'לא ייווצרו מחדש') : undefined],
     ['אותו אדם פעמיים בקובץ (אוחדו)', r.duplicatesInFile],
     ['נדלגו', skippedTotal, `עובדים ${r.skipped.staff}, קטינים ${r.skipped.minors}, בלי שם ${r.skipped.noName}, בלי טלפון ${r.skipped.noPhone}, טלפון לא תקין ${r.skipped.badPhone}`],
     ['טלפון בלי 0 שהושלם', r.fixed.phoneZeroAdded],
@@ -132,9 +136,20 @@ export default function ImportMembersPage() {
             </p>
           )}
 
+          {(r.removedInFile > 0 || restore) && (
+            <div className="space-y-1 border-t border-slate-200 p-3 text-sm">
+              <p className="font-medium text-slate-900">חבר הוסר: {r.removedInFile} חברים מהקובץ הוסרו מהמערכת בעבר</p>
+              <p className="text-slate-600">ברירת המחדל: לא מכניסים אותם מחדש. אפשר להחזיר אותם, ואז הכרטיס הקיים חוזר (לא נוצר כרטיס כפול).</p>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={restore} disabled={preview.isPending} onChange={(e) => setRestore(e.target.checked)} />
+                להחזיר את החברים שהוסרו
+              </label>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 p-3">
-            <Button variant="primary" disabled={r.created === 0} onClick={() => setConfirming(true)}>ייבוא {r.created} חברים</Button>
-            {r.created === 0 && <span className="text-sm text-slate-500">אין חברים חדשים לייבא</span>}
+            <Button variant="primary" disabled={r.created === 0 && r.restored === 0} onClick={() => setConfirming(true)}>ייבוא {r.created} חברים{r.restored > 0 ? ` והחזרת ${r.restored}` : ''}</Button>
+            {r.created === 0 && r.restored === 0 && <span className="text-sm text-slate-500">אין חברים חדשים לייבא</span>}
           </div>
         </Card>
       )}

@@ -46,6 +46,40 @@ const SOURCES: Source[] = [
   { key: 'inactive', label: 'חברים בלי פעילות מתועדת שנה: לבדוק', to: '/members?report=inactive', area: 'members', level: LEVEL.EDIT, count: async () => (await inactiveCandidates()).length },
 ];
 
+const OPEN_STATUSES = ['NEW', 'REVIEW', 'WAITING_INFO', 'IN_PROGRESS'];
+const REQUEST_TYPE_LABELS: Record<string, string> = {
+  SUPPORT: 'תמיכה וליווי', RIGHTS: 'מיצוי זכויות', PSYCH_EXTERNAL: 'טיפול פסיכולוגי חיצוני', HEALTH: 'ייעוץ בריאות', FAMILY_MEDIATION: 'גישור או סיוע בקשר משפחתי', BUREAUCRATIC: 'סיוע בירוקרטי', OTHER: 'אחר',
+};
+const THRESHOLD_KEY = 'home.bureaucracyThreshold';
+/** האפיון: "ממספר מסוים" המספר של הפנינג בירוקרטיה באדום. המספר לא הוגדר, ולכן ברירת מחדל שאפשר לשנות */
+export const DEFAULT_BUREAUCRACY_THRESHOLD = 10;
+
+export async function getBureaucracyThreshold(): Promise<number> {
+  const row = await prisma.appSetting.findUnique({ where: { key: THRESHOLD_KEY } });
+  const n = row ? Number(row.value) : NaN;
+  return Number.isInteger(n) && n >= 1 ? n : DEFAULT_BUREAUCRACY_THRESHOLD;
+}
+
+export async function saveBureaucracyThreshold(value: number) {
+  await prisma.appSetting.upsert({ where: { key: THRESHOLD_KEY }, create: { key: THRESHOLD_KEY, value: String(value) }, update: { value: String(value) } });
+  return { threshold: await getBureaucracyThreshold() };
+}
+
+/** פניות פתוחות לפי סוג, במספרים בלבד. מי שיש לו גישה לפניות (ואחות ומגשר רק לקטגוריה שלהם). null כשאין הרשאה */
+export async function requestsOverview() {
+  const user = currentUser();
+  if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'יש להיכנס למערכת');
+  if (MATRIX[user.role].requests < LEVEL.VIEW) return { visible: false as const, items: [], threshold: null, total: 0 };
+  const scope = REQUEST_SCOPE[user.role];
+  const rows = await prisma.serviceRequest.groupBy({ by: ['type'], where: { status: { in: OPEN_STATUSES }, ...(scope ? { type: scope } : {}) }, _count: { _all: true } });
+  const threshold = await getBureaucracyThreshold();
+  const items = Object.entries(REQUEST_TYPE_LABELS)
+    .map(([type, label]) => ({ type, label, count: rows.find((r) => r.type === type)?._count._all ?? 0 }))
+    .filter((i) => !scope || i.type === scope || i.count > 0)
+    .map((i) => ({ ...i, alert: i.type === 'BUREAUCRATIC' && i.count >= threshold }));
+  return { visible: true as const, items, threshold, total: items.reduce((n, i) => n + i.count, 0) };
+}
+
 export async function pendingForMe(): Promise<{ items: PendingItem[] }> {
   const user = currentUser();
   if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'יש להיכנס למערכת');
