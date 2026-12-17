@@ -143,12 +143,22 @@ describe('רישום דרך האתר', () => {
 describe('בקשת הצטרפות מהאתר', () => {
   it('מחזירה את אפשרויות הבחירה, ויוצרת כרטיס בלי לחשוף את תוצאת הסינון', async () => {
     const options = (await api().get(`${SITE}/join/options`).expect(200)).body;
-    expect(options.howHeard.map((o: { value: string }) => o.value)).toEqual(['FRIEND', 'SOCIAL', 'EVENT', 'ORGANIZATION', 'WEBSITE', 'OTHER']);
-    expect(options.communities).toContain('ליטאי');
+    expect(options.howHeard.map((o: { value: string }) => o.value)).toEqual(['FRIEND', 'SOCIAL', 'ORGANIZATION', 'OTHER']);
+    expect(options.maritalStatus.map((o: { value: string }) => o.value)).toEqual(['SINGLE', 'MARRIED', 'DIVORCED_NO_CHILDREN', 'DIVORCED_WITH_CHILDREN', 'OTHER']);
+    expect(options.communities).toEqual(['ליטאית', 'חסידית', 'ספרדית', 'חב"ד', 'חוזרים בתשובה', 'אחר']);
     expect(options.required).toEqual(['firstName', 'lastName', 'birthDate', 'phone']);
     const res = await api().post(`${SITE}/join`).send({ firstName: 'בדוי', lastName: 'מצטרף', birthDate: '2012-01-01', phone: '0507770201' }).expect(201);
     expect(Object.keys(res.body).sort()).toEqual(['message', 'ok']);
     expect(await prisma.candidate.count()).toBe(1);
+  });
+
+  it('הערכים שבטופס האתר נשמרים: סטטוס משפחתי, קהילה ואיך שמעה', async () => {
+    await api().post(`${SITE}/join`).send({ firstName: 'בדוי', lastName: 'גרוש', birthDate: '1999-01-01', phone: '0507770202', maritalStatus: 'DIVORCED_WITH_CHILDREN', community: 'חוזרים בתשובה', howHeard: 'ORGANIZATION' }).expect(201);
+    await api().post(`${SITE}/join`).send({ firstName: 'בדוי', lastName: 'אחר', birthDate: '1999-01-01', phone: '0507770203', maritalStatus: 'OTHER' }).expect(201);
+    const c = await prisma.candidate.findFirstOrThrow({ where: { lastName: 'גרוש' } });
+    expect(c).toMatchObject({ maritalStatus: 'DIVORCED_WITH_CHILDREN', community: 'חוזרים בתשובה', howHeard: 'ORGANIZATION' });
+    expect((await prisma.candidate.findFirstOrThrow({ where: { lastName: 'אחר' } })).maritalStatus).toBe('OTHER');
+    await api().post(`${SITE}/join`).send({ firstName: 'בדוי', lastName: 'שגוי', birthDate: '1999-01-01', phone: '0507770204', maritalStatus: 'גרוש/ה + ילדים' }).expect(400);
   });
 
   it('שגיאות מוחזרות לפי שדה', async () => {

@@ -17,7 +17,8 @@ const optPrice = z.preprocess(
 );
 
 export const GENDERS = ['MALE', 'FEMALE'] as const;
-export const MARITAL = ['SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED'] as const;
+/** DIVORCED, WIDOWED ו-SEPARATED נשארו לנתונים קיימים. הרשימה שבטופס האתר: SINGLE, MARRIED, DIVORCED_NO_CHILDREN, DIVORCED_WITH_CHILDREN, OTHER */
+export const MARITAL = ['SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED', 'DIVORCED_NO_CHILDREN', 'DIVORCED_WITH_CHILDREN', 'OTHER'] as const;
 export const CHANNELS = ['SMS', 'EMAIL'] as const;
 export const WORKSHOP_STATUSES = ['DRAFT', 'PUBLISHED', 'ONGOING', 'FINISHED', 'CANCELLED'] as const;
 

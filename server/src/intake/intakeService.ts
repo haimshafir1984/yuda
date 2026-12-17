@@ -7,6 +7,7 @@ import { addDays, parseDateOnly, toDateOnly, todayDateOnly } from '../lib/dates'
 import { normalizePhone } from '../lib/phone';
 import { cancelJob, registerJobHandler, registerTickHook, scheduleJob } from '../messaging/scheduler';
 import { createMember } from '../services/memberService';
+import { MARITAL } from '../validation';
 import { baseUrl, trySend } from './messages';
 import { findExistingMember, sharedPhoneMember } from './identity';
 import { QuestionnaireAnswers, questionnaireSchema } from './questionnaire';
@@ -86,7 +87,7 @@ export const joinSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לידה לא תקין')
     .refine((v) => parseDateOnly(v) < new Date() && parseDateOnly(v).getUTCFullYear() > 1920, 'תאריך לידה לא תקין'),
   gender: z.preprocess(emptyToNull, z.enum(['MALE', 'FEMALE']).nullable().optional()),
-  maritalStatus: z.preprocess(emptyToNull, z.enum(['SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED']).nullable().optional()),
+  maritalStatus: z.preprocess(emptyToNull, z.enum(MARITAL).nullable().optional()),
   childrenCount: z.preprocess((v) => (v === '' || v == null ? null : v), z.coerce.number().int().min(0).max(30).nullable().optional()),
   phone: z
     .string({ required_error: 'טלפון הוא שדה חובה' })

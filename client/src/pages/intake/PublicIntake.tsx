@@ -5,9 +5,9 @@ import { ReactNode, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, Card, Checkbox, ErrorBlock, Field, InlineAlert, Input, Select, Spinner, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { fmtDate, maritalLabel } from '../../lib/format';
+import { fmtDate, maritalChoices, maritalLabel } from '../../lib/format';
 import {
-  challengeLabel, communityOptions, degreeTypeLabel, educationLabel, howHeardOptions, jobPercentLabel, leavingTimeLabel, livesWithLabel, nowDoingLabel, serviceLabel, studyKindLabel, wantsLabel,
+  challengeLabel, communityOptions, degreeTypeLabel, educationLabel, howHeardChoices, howHeardOptions, jobPercentLabel, leavingTimeLabel, livesWithLabel, nowDoingLabel, serviceLabel, studyKindLabel, wantsLabel,
 } from '../../lib/intake';
 
 /** מעטפת לדפים הציבוריים של תהליך הקבלה: טופס הצטרפות, תגובה להזמנה ושאלון היכרות */
@@ -75,7 +75,7 @@ export function JoinPage() {
               <Field label="תעודת זהות" error={errors.nationalId}><Input ltr inputMode="numeric" value={f.nationalId} onChange={(e) => set('nationalId', e.target.value)} /></Field>
               <Field label="תאריך לידה" required error={errors.birthDate}><Input type="date" value={f.birthDate} onChange={(e) => set('birthDate', e.target.value)} /></Field>
               <Field label="מין"><Select value={f.gender} onChange={(e) => set('gender', e.target.value)}><option value="">בחירה</option><option value="FEMALE">אישה</option><option value="MALE">גבר</option></Select></Field>
-              <Field label="סטטוס משפחתי"><Select value={f.maritalStatus} onChange={(e) => set('maritalStatus', e.target.value)}><option value="">בחירה</option>{opts(maritalLabel)}</Select></Field>
+              <Field label="סטטוס משפחתי"><Select value={f.maritalStatus} onChange={(e) => set('maritalStatus', e.target.value)}><option value="">בחירה</option>{maritalChoices.map((k) => <option key={k} value={k}>{maritalLabel[k]}</option>)}</Select></Field>
               <Field label="מספר ילדים (אם רלוונטי)" error={errors.childrenCount}><Input ltr type="number" min={0} value={f.childrenCount} onChange={(e) => set('childrenCount', e.target.value)} /></Field>
             </div>
             <h2 className="font-semibold text-slate-900">פרטי התקשרות</h2>
@@ -94,7 +94,7 @@ export function JoinPage() {
             <fieldset>
               <legend className="mb-1 text-sm font-medium text-slate-700">איך שמעת עלינו?</legend>
               <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {Object.entries(howHeardOptions).map(([k, l]) => (
+                {howHeardChoices.map((k) => [k, howHeardOptions[k]]).map(([k, l]) => (
                   <label key={k} className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700"><input type="radio" name="howHeard" className="size-4 accent-teal-600" checked={f.howHeard === k} onChange={() => set('howHeard', k)} /> {l}</label>
                 ))}
               </div>

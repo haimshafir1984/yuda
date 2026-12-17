@@ -154,16 +154,16 @@ export async function assertPaymentFits(workshopId: number, payment: SitePayment
 
 // ---------- בקשת הצטרפות ----------
 
-/** אותן אפשרויות שבטופס ההצטרפות של ה-CRM (client/src/lib/intake.ts) */
+/** אותן אפשרויות שבטופס ההצטרפות של ה-CRM (client/src/lib/intake.ts). הרשימות נקבעו לפי טופס האתר (17.12) */
 const choices = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
 export const JOIN_OPTIONS = {
   required: ['firstName', 'lastName', 'birthDate', 'phone'],
   gender: choices([['FEMALE', 'אישה'], ['MALE', 'גבר']]),
-  maritalStatus: choices([['SINGLE', 'רווק/ה'], ['MARRIED', 'נשוי/אה'], ['DIVORCED', 'גרוש/ה'], ['WIDOWED', 'אלמן/ה'], ['SEPARATED', 'פרוד/ה']]),
+  maritalStatus: choices([['SINGLE', 'רווק/ה'], ['MARRIED', 'נשוי/נשואה'], ['DIVORCED_NO_CHILDREN', 'גרוש/ה ללא ילדים'], ['DIVORCED_WITH_CHILDREN', 'גרוש/ה + ילדים'], ['OTHER', 'אחר']]),
   preferredChannel: choices([['SMS', 'הודעת SMS'], ['EMAIL', 'מייל']]),
-  howHeard: choices([['FRIEND', 'חבר/ה'], ['SOCIAL', 'רשתות חברתיות'], ['EVENT', 'אירוע או הרצאה'], ['ORGANIZATION', 'גורם מפנה או ארגון'], ['WEBSITE', 'חיפוש באינטרנט'], ['OTHER', 'אחר']]),
+  howHeard: choices([['FRIEND', 'חברים'], ['SOCIAL', 'רשתות חברתיות'], ['ORGANIZATION', 'המלצת איש מקצוע / ארגון אחר'], ['OTHER', 'אחר']]),
   /** השדה community מקבל את הטקסט עצמו */
-  communities: ['ליטאי', 'חסידי', 'ספרדי / מזרחי', 'חב"ד', 'חרדי מודרני', 'אחר'],
+  communities: ['ליטאית', 'חסידית', 'ספרדית', 'חב"ד', 'חוזרים בתשובה', 'אחר'],
 };
 export const JOIN_MESSAGE = 'תודה! נבדוק את הפרטים ונחזור אליך בהודעה.';
 

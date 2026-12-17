@@ -37,7 +37,7 @@ export function eligibility(m: Pick<Member, 'birthYear' | 'maritalStatus' | 'chi
   if (age === null) reasons.push('חסרה שנת לידה בכרטיס החבר');
   else if (age < 18 || age > 30) reasons.push(`גיל ${age} (נדרש 18 עד 30)`);
   if (!m.maritalStatus) reasons.push('חסר מצב משפחתי בכרטיס החבר');
-  else if (!['SINGLE', 'DIVORCED'].includes(m.maritalStatus)) reasons.push('נדרש רווק/ה או גרוש/ה');
+  else if (!['SINGLE', 'DIVORCED', 'DIVORCED_NO_CHILDREN'].includes(m.maritalStatus)) reasons.push('נדרש רווק/ה או גרוש/ה ללא ילדים');
   if (m.childrenCount === null) reasons.push('חסר מספר ילדים בכרטיס החבר');
   else if (m.childrenCount > 0) reasons.push('יש ילדים (נדרש ללא ילדים)');
   return { eligible: reasons.length === 0, reasons };

@@ -24,8 +24,10 @@ export const eventLabel: Record<string, string> = {
   QUESTIONNAIRE_FILLED: 'שאלון מולא', INVITED_PERSONAL: 'הזמנה לפגישה אישית', MEETING_SCHEDULED: 'נקבעה פגישה אישית', MEETING_HELD: 'פגישה אישית התקיימה',
   ATTENDANCE_FIXED: 'תוקן סימון הנוכחות', NOT_NOW: 'כרגע לא מתאים', ACCEPTED: 'התקבל', AUTO_AIR: 'באוויר (אוטומטי)', AUTO_FADED: 'התנדף (אוטומטי)', ASSIGNED: 'שיוך לרכז',
 };
-export const howHeardOptions: Record<string, string> = { FRIEND: 'חבר/ה', SOCIAL: 'רשתות חברתיות', EVENT: 'אירוע או הרצאה', ORGANIZATION: 'גורם מפנה או ארגון', WEBSITE: 'חיפוש באינטרנט', OTHER: 'אחר' };
-export const communityOptions = ['ליטאי', 'חסידי', 'ספרדי / מזרחי', 'חב"ד', 'חרדי מודרני', 'אחר'];
+/** תוויות לתצוגה, כולל ערכים ישנים (EVENT, WEBSITE) שנשמרו לפני שהרשימה הוחלפה לפי טופס האתר */
+export const howHeardOptions: Record<string, string> = { FRIEND: 'חברים', SOCIAL: 'רשתות חברתיות', ORGANIZATION: 'המלצת איש מקצוע / ארגון אחר', OTHER: 'אחר', EVENT: 'אירוע או הרצאה', WEBSITE: 'חיפוש באינטרנט' };
+export const howHeardChoices = ['FRIEND', 'SOCIAL', 'ORGANIZATION', 'OTHER'];
+export const communityOptions = ['ליטאית', 'חסידית', 'ספרדית', 'חב"ד', 'חוזרים בתשובה', 'אחר'];
 export const meetingDecisionLabel: Record<string, string> = { ACCEPT: 'קבלה', REJECT: 'דחייה', NOT_NOW: 'כרגע לא מתאים' };
 export const signupDecisionLabel: Record<string, string> = { NO_SHOW: 'לא הגיע', REJECT: 'נדחה', ACCEPT: 'התקבל', PERSONAL: 'הוזמן לפגישה אישית' };
 export const settingLabel: Record<string, string> = {

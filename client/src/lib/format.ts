@@ -39,7 +39,12 @@ export const maritalLabel: Record<string, string> = {
   DIVORCED: 'גרוש/ה',
   WIDOWED: 'אלמן/ה',
   SEPARATED: 'פרוד/ה',
+  DIVORCED_NO_CHILDREN: 'גרוש/ה ללא ילדים',
+  DIVORCED_WITH_CHILDREN: 'גרוש/ה + ילדים',
+  OTHER: 'אחר',
 };
+/** האפשרויות בבחירה בטופס הצטרפות (לפי טופס האתר). הערכים הישנים נשארים לתצוגה בלבד */
+export const maritalChoices = ['SINGLE', 'MARRIED', 'DIVORCED_NO_CHILDREN', 'DIVORCED_WITH_CHILDREN', 'OTHER'];
 export const statusLabel: Record<WorkshopStatus, string> = {
   DRAFT: 'טיוטה',
   PUBLISHED: 'מפורסם באתר',

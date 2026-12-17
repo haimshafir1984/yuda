@@ -283,6 +283,16 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 `GET /join/options` מחזיר את שדות החובה ואת אפשרויות הבחירה (`value` לשליחה, `label` להצגה). בשדה `community` שולחים את הטקסט עצמו.
 
+**הרשימות לפי טופס האתר (17.12).** מומלץ לבנות את הבחירות ישירות מ-`/join/options`:
+
+| שדה | ערכים (value ← תווית) |
+|---|---|
+| `maritalStatus` | `SINGLE` רווק/ה, `MARRIED` נשוי/נשואה, `DIVORCED_NO_CHILDREN` גרוש/ה ללא ילדים, `DIVORCED_WITH_CHILDREN` גרוש/ה + ילדים, `OTHER` אחר |
+| `howHeard` | `FRIEND` חברים, `SOCIAL` רשתות חברתיות, `ORGANIZATION` המלצת איש מקצוע / ארגון אחר, `OTHER` אחר |
+| `community` (טקסט) | ליטאית, חסידית, ספרדית, חב"ד, חוזרים בתשובה, אחר |
+
+שולחים את ה-`value` ולא את התווית. ערך לא מוכר ב-`maritalStatus` או ב-`howHeard` מחזיר `400`. את `howHeard` לא כותבים גם בטקסט החופשי.
+
 `POST /join`
 
 | שדה | חובה | הערות |
