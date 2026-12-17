@@ -231,10 +231,44 @@ describe('בקרוב, הצבעות ורעיונות', () => {
     await member();
     const board = (await api().post('/api/proposals').send({ name: 'הצעה בדויה', published: true }).expect(201)).body;
     const proposals = (await api().get(`${SITE}/proposals`).expect(200)).body;
-    expect(proposals).toEqual([{ id: board.proposals[0].id, name: 'הצעה בדויה' }]);
+    expect(proposals).toEqual([{ id: board.proposals[0].id, name: 'הצעה בדויה', editUrl: '/workshops/vote' }]);
     await api().post(`${SITE}/proposals/${proposals[0].id}/vote`).send({ phone: PHONE }).expect(200);
     await api().post(`${SITE}/ideas`).send({ phone: PHONE, text: 'רעיון בדוי', type: 'WORKSHOP', wantsToLead: true }).expect(201);
     expect((await prisma.memberIdea.findFirstOrThrow()).text).toBe('סוג: סדנה · רוצה להוביל: כן\nרעיון בדוי');
     await api().get(`${SITE}/soon`).expect(200);
+  });
+});
+
+describe('קישור ישיר לעריכה ב-CRM (editUrl)', () => {
+  const saved = process.env.PUBLIC_BASE_URL;
+  afterEach(() => { if (saved === undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL = saved; });
+
+  it('כל פעילות, סדרה, מחזור והצבעה כוללים קישור למסך העריכה', async () => {
+    process.env.PUBLIC_BASE_URL = 'https://crm.example.test/';
+    const id = await activity();
+    const list = (await api().get(`${SITE}/activities`).expect(200)).body.items;
+    expect(list.find((a: { id: number }) => a.id === id).editUrl).toBe(`https://crm.example.test/workshops/${id}`);
+    expect((await api().get(`${SITE}/activities/${id}`).expect(200)).body.editUrl).toBe(`https://crm.example.test/workshops/${id}`);
+
+    const cycle = await prisma.scholarshipCycle.create({ data: { name: 'מחזור בדוי', year: 2027, registrationOpen: true } });
+    const cycles = (await api().get(`${SITE}/scholarships/cycles`).expect(200)).body.items;
+    expect(cycles.find((c: { id: number }) => c.id === cycle.id).editUrl).toBe(`https://crm.example.test/scholarships/${cycle.id}`);
+
+    const s = (await api().post('/api/study/series').send({ name: 'סדרה בדויה', year: 2027, season: 'WINTER', startDate: addDays(todayDateOnly(), 30) }).expect(201)).body;
+    await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN' }).expect(200);
+    const series = (await api().get(`${SITE}/study/series`).expect(200)).body.items;
+    expect(series.find((x: { id: number }) => x.id === s.id).editUrl).toBe(`https://crm.example.test/study?tab=series&series=${s.id}`);
+
+    await api().post('/api/study/votes/items').send({ kind: 'TOPIC', name: 'נושא בדוי' }).expect(201);
+    const item = await prisma.studyVoteItem.findFirstOrThrow({ where: { name: 'נושא בדוי' } });
+    await api().put(`/api/study/votes/items/${item.id}`).send({ openNow: true }).expect(200);
+    const votes = (await api().get(`${SITE}/study/votes`).expect(200)).body;
+    expect(votes.topics[0].editUrl).toBe('https://crm.example.test/study?tab=votes');
+  });
+
+  it('בלי כתובת בסיס מוגדרת מוחזר נתיב יחסי', async () => {
+    delete process.env.PUBLIC_BASE_URL;
+    const id = await activity();
+    expect((await api().get(`${SITE}/activities/${id}`).expect(200)).body.editUrl).toBe(`/workshops/${id}`);
   });
 });

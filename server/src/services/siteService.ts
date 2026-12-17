@@ -10,6 +10,7 @@ import * as study from './studyService';
 import { createRequest } from './serviceRequestService';
 import { answerLines, listRequestQuestions } from './requestQuestionService';
 import { addIdea } from './voteService';
+import { crmUrl } from '../lib/crmLinks';
 import { waitlistOpen } from './waitlistService';
 
 /** בפעילויות האלה ההשתתפות נקבעת על ידי הצוות */
@@ -43,6 +44,8 @@ function siteActivity(w: Row) {
   const live = w.status === 'PUBLISHED' || w.status === 'ONGOING';
   return {
     id: w.id,
+    /** קישור ישיר למסך העריכה ב-CRM (נפתח רק לצוות מחובר) */
+    editUrl: crmUrl(`/workshops/${w.id}`),
     kind: w.kind,
     name: w.name,
     subtitle: w.subtitle,

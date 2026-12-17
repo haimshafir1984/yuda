@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
@@ -278,7 +278,9 @@ function SeriesTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['study', 'series'], queryFn: () => api.get<SeriesRow[]>('/study/series') });
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  // קישור ישיר מהאתר: /study?tab=series&series=7 פותח את כרטיס הסדרה
+  const [open, setOpen] = useState<number | null>(() => Number(params.get('series')) || null);
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   const cols: Column<SeriesRow>[] = [
@@ -339,10 +341,12 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
 
 export default function StudyPage() {
   const canEdit = useCan('workshops');
+  const [params] = useSearchParams();
+  const tab = ['club', 'series', 'votes', 'vouchers'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'club';
   return (
     <div>
       <PageHeader title="צא ולמד" subtitle="מועדון סגור, סדרות, נקודות, הצבעות ושוברים." />
-      <Tabs defaultValue="club">
+      <Tabs defaultValue={tab}>
         <TabsList tabs={[{ value: 'club', label: 'המועדון' }, { value: 'series', label: 'סדרות' }, { value: 'votes', label: 'הצבעות' }, { value: 'vouchers', label: 'שוברים' }]} />
         <TabsContent value="club"><ClubTab canEdit={canEdit} /></TabsContent>
         <TabsContent value="series"><SeriesTab canEdit={canEdit} /></TabsContent>

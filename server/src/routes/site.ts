@@ -12,6 +12,7 @@ import * as study from '../services/studyService';
 import * as site from '../services/siteService';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
+import { crmUrl } from '../lib/crmLinks';
 import { publicPhoneSchema, publicRegisterSchema } from '../validation';
 import { fileName, rawFile } from './treatmentExtras';
 
@@ -46,22 +47,26 @@ r.post('/activities/:id/waitlist', asyncHandler(async (req, res) => {
 }));
 
 // ---------- "בקרוב", "הצביעו והשפיעו" ורעיונות ----------
-r.get('/soon', asyncHandler(async (_req, res) => res.json(await soon.publicSoon())));
+r.get('/soon', asyncHandler(async (_req, res) => res.json((await soon.publicSoon()).map((x) => ({ ...x, editUrl: crmUrl('/workshops/soon') })))));
 r.post('/soon/:id/interest', asyncHandler(async (req, res) => res.json(await soon.addInterest(idParam(req), await memberByPhone(req.body)))));
-r.get('/proposals', asyncHandler(async (_req, res) => res.json(await vote.publicProposals())));
+r.get('/proposals', asyncHandler(async (_req, res) => res.json((await vote.publicProposals()).map((x) => ({ ...x, editUrl: crmUrl('/workshops/vote') })))));
 r.post('/proposals/:id/vote', asyncHandler(async (req, res) => res.json(await vote.vote(idParam(req), await memberByPhone(req.body)))));
 r.post('/ideas', asyncHandler(async (req, res) => res.status(201).json(await site.submitIdea(site.ideaSchema.parse(req.body)))));
 
 // ---------- תכנית מלגות לסטודנטים ----------
-r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: await scholarships.openCycles() })));
+r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: (await scholarships.openCycles()).map((x) => ({ ...x, editUrl: crmUrl(`/scholarships/${x.id}`) })) })));
 r.post('/scholarships/cycles/:id/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyForScholarship(idParam(req), site.scholarshipApplySchema.parse(req.body)))));
 r.post('/scholarships/reminder', asyncHandler(async (req, res) => res.status(201).json(await site.requestScholarshipReminder(site.reminderSchema.parse(req.body)))));
 
 // ---------- צא ולמד: מועדון, סדרות והצבעות ----------
-r.get('/study/series', asyncHandler(async (_req, res) => res.json({ items: await study.openSeries() })));
+r.get('/study/series', asyncHandler(async (_req, res) => res.json({ items: (await study.openSeries()).map((x) => ({ ...x, editUrl: crmUrl(`/study?tab=series&series=${x.id}`) })) })));
 r.post('/study/club/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyToStudyClub(site.studyApplySchema.parse(req.body)))));
 r.post('/study/series/:id/register', asyncHandler(async (req, res) => res.status(201).json(await site.registerToStudySeries(idParam(req), site.studyRegisterSchema.parse(req.body)))));
-r.get('/study/votes', asyncHandler(async (_req, res) => res.json(await study.openVoteItems())));
+r.get('/study/votes', asyncHandler(async (_req, res) => {
+  const v = await study.openVoteItems();
+  const link = <T extends object>(x: T) => ({ ...x, editUrl: crmUrl('/study?tab=votes') });
+  res.json({ options: v.options.map(link), topics: v.topics.map(link) });
+}));
 r.post('/study/votes', asyncHandler(async (req, res) => res.status(201).json(await site.castStudyVote(site.studyVoteSchema.parse(req.body)))));
 
 // ---------- הצטרפות, בקשות סיוע ויצירת קשר ----------
