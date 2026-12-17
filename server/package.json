@@ -15,6 +15,7 @@
     "import:members": "tsx src/cli/importMembers.ts",
     "db:migrate": "prisma migrate deploy && prisma generate",
     "db:seed": "tsx prisma/seed.ts",
+    "seed:reg-tests": "tsx prisma/seedRegistrationTests.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },
