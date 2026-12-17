@@ -168,17 +168,24 @@ describe('סדרות והרשמה', () => {
     expect(card).toMatchObject({ isMember: true, series: [{ attended: 1, held: 1 }] });
   });
 
-  it('רשימת האתר כוללת רק סדרות פתוחות לרישום', async () => {
-    await series({}, false);
+  it('רשימת האתר כוללת פתוחות, מתקיימות כעת ונסגרו, עם סטטוס, ובלי טיוטות', async () => {
+    await series({}, false); // טיוטה
     const open = await series({ name: 'פתוחה' });
-    const items = (await api().get(`${SITE}/series`).expect(200)).body.items as { id: number; name: string }[];
-    expect(items.map((i) => i.id)).toEqual([open]);
+    const running = await series({ name: 'מתקיימת', startDate: addDays(todayDateOnly(), -3) });
+    const done = await series({ name: 'נסגרה' });
+    await api().put(`/api/study/series/${done}`).send({ status: 'FINISHED' }).expect(200);
+    const items = (await api().get(`${SITE}/series`).expect(200)).body.items as { id: number; status: string; registrationOpen: boolean }[];
+    expect(items.map((i) => [i.id, i.status, i.registrationOpen])).toEqual([[open, 'OPEN', true], [running, 'RUNNING', false], [done, 'FINISHED', false]]);
+    const member = await clubMember();
+    expect((await register(running, member.phone)).status).toBe(409); // רק פתוחה ניתנת להרשמה
   });
 });
 
 describe('הצבעות', () => {
   it('חבר מועדון מצביע רק על מה שפתוח, ולא-חבר נדחה', async () => {
-    const opt = (await api().post('/api/study/votes/items').send({ kind: 'OPTION', name: 'מוסר ואמונה' }).expect(201)).body.options[0];
+    const sid = await series({ name: 'מוסר ואמונה' });
+    await api().put(`/api/study/series/${sid}`).send({ status: 'FINISHED' }).expect(200);
+    const opt = (await api().get('/api/study/votes').expect(200)).body.options[0];
     const topic = (await api().post('/api/study/votes/items').send({ kind: 'TOPIC', name: 'חסידות' }).expect(201)).body.topics[0];
     const voter = await clubMember();
     const stranger = await member();
@@ -196,7 +203,9 @@ describe('הצבעות', () => {
   });
 
   it('אפשרות לא נערכת, נושא שצבר 5 הצבעות נעול, ופריט עם הצבעות לא נמחק', async () => {
-    const opt = (await api().post('/api/study/votes/items').send({ kind: 'OPTION', name: 'א' }).expect(201)).body.options[0];
+    const sid = await series({ name: 'א' });
+    await api().put(`/api/study/series/${sid}`).send({ status: 'FINISHED' }).expect(200);
+    const opt = (await api().get('/api/study/votes').expect(200)).body.options[0];
     const topic = (await api().post('/api/study/votes/items').send({ kind: 'TOPIC', name: 'ב' }).expect(201)).body.topics[0];
     await api().put(`/api/study/votes/items/${opt.id}`).send({ name: 'חדש' }).expect(409);
     await api().put(`/api/study/votes/items/${topic.id}`).send({ name: 'ב2' }).expect(200);
@@ -207,8 +216,24 @@ describe('הצבעות', () => {
     }
     await api().put(`/api/study/votes/items/${topic.id}`).send({ name: 'ב3' }).expect(409);
     await api().delete(`/api/study/votes/items/${topic.id}`).expect(409);
-    await api().delete(`/api/study/votes/items/${opt.id}`).expect(200);
+    await api().delete(`/api/study/votes/items/${opt.id}`).expect(409);
     await api().post('/api/study/votes/items').send({ kind: 'TOPIC', name: 'ב2' }).expect(409);
+  });
+
+  it('כל סדרה שהסתיימה הופכת לאפשרות הצבעה, סגורה עד שהצוות פותח, בלי כפילות', async () => {
+    const running = await series({ name: 'סדרה פעילה' });
+    const done = await series({ name: 'סדרה שהסתיימה' });
+    await api().put(`/api/study/series/${done}`).send({ status: 'FINISHED' }).expect(200);
+    const v = (await api().get('/api/study/votes').expect(200)).body;
+    expect(v.options.map((o: { name: string }) => o.name)).toEqual(['סדרה שהסתיימה']);
+    expect(v.options[0].openNow).toBe(false);
+    expect((await api().get(`${SITE}/votes`).expect(200)).body.options).toEqual([]);
+    await api().get('/api/study/votes').expect(200); // הרצה חוזרת לא יוצרת כפילות
+    expect((await api().get('/api/study/votes').expect(200)).body.options).toHaveLength(1);
+    await api().put(`/api/study/votes/items/${v.options[0].id}`).send({ openNow: true }).expect(200);
+    expect((await api().get(`${SITE}/votes`).expect(200)).body.options.map((o: { name: string }) => o.name)).toEqual(['סדרה שהסתיימה']);
+    await api().post('/api/study/votes/items').send({ kind: 'OPTION', name: 'ידני' }).expect(400);
+    expect(running).toBeGreaterThan(0);
   });
 });
 

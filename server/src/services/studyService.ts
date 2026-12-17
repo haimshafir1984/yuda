@@ -263,6 +263,7 @@ export async function updateSeries(id: number, input: z.infer<typeof seriesUpdat
     data.endDate = s.sessions.at(-1)?.date ?? todayDateOnly();
   }
   await prisma.studySeries.update({ where: { id }, data });
+  if (status === 'FINISHED') await syncArchiveOptions();
   await createWeeklySessions(id);
   return seriesDetail(id);
 }
@@ -400,10 +401,11 @@ export async function addRegistration(seriesId: number, input: z.infer<typeof re
   return seriesDetail(seriesId);
 }
 
+/** סדרות לאתר: פתוחות להרשמה, מתקיימות כעת ונסגרו (הסתיימו). טיוטה לא נשלחת. `status` אומר איזו מהן, ורק OPEN ניתנת להרשמה */
 export async function openSeries() {
-  const rows = await prisma.studySeries.findMany({ where: { status: 'OPEN' }, include: { sessions: { orderBy: { date: 'asc' } } }, orderBy: { id: 'asc' } });
-  return Promise.all(rows.filter((s) => statusOf(s) === 'OPEN').map(async (s) => ({
-    id: s.id, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
+  const rows = await prisma.studySeries.findMany({ where: { status: { not: 'DRAFT' } }, include: { sessions: { orderBy: { date: 'asc' } } }, orderBy: { id: 'asc' } });
+  return Promise.all(rows.map(async (s) => ({
+    id: s.id, status: statusOf(s) as 'OPEN' | 'RUNNING' | 'FINISHED', registrationOpen: statusOf(s) === 'OPEN', endDate: s.endDate, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
     sessionsCount: s.sessions.length || s.sessionsCount, lecturerName: await vendorName(s.vendorId), pageUrl: s.pageUrl,
     startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: s.participationGrant, minAge: s.minAge, maxAge: s.maxAge,
   })));
@@ -448,13 +450,25 @@ export const castVoteSchema = z.object({
 });
 const RENAME_LIMIT = 5;
 
+/** אפשרויות ההצבעה הן רשימת הסדרות שהסתיימו (ארכיון הסדרות). כל סדרה שנסגרה מקבלת אפשרות, סגורה להצבעה עד שהצוות פותח אותה */
+export async function syncArchiveOptions() {
+  const [finished, existing] = await Promise.all([
+    prisma.studySeries.findMany({ where: { status: 'FINISHED' }, select: { name: true } }),
+    prisma.studyVoteItem.findMany({ where: { kind: 'OPTION' }, select: { name: true } }),
+  ]);
+  const have = new Set(existing.map((e) => e.name));
+  const missing = [...new Set(finished.map((s) => s.name))].filter((n) => !have.has(n));
+  if (missing.length) await prisma.studyVoteItem.createMany({ data: missing.map((name) => ({ kind: 'OPTION', name })) });
+}
+
 export async function voteOverview(sort: 'votes' | 'open' | 'last' = 'votes') {
+  await syncArchiveOptions();
   const items = await prisma.studyVoteItem.findMany({ include: { windows: { orderBy: { id: 'asc' } }, choices: { include: { unit: true } } } });
   const rows = items.map((i) => ({
     id: i.id, kind: i.kind, name: i.name, openNow: i.openNow, votes: i.choices.length,
     lastVoteAt: i.choices.reduce<string | null>((m, c) => { const t = c.unit.createdAt.toISOString(); return !m || t > m ? t : m; }, null),
     windows: i.windows.map((w) => ({ openedAt: w.openedAt, closedAt: w.closedAt })),
-    canDelete: i.choices.length === 0, canRename: i.kind === 'TOPIC' && i.choices.length < RENAME_LIMIT,
+    canDelete: i.kind === 'TOPIC' && i.choices.length === 0, canRename: i.kind === 'TOPIC' && i.choices.length < RENAME_LIMIT,
   }));
   rows.sort((a, b) => sort === 'open' ? Number(b.openNow) - Number(a.openNow) || b.votes - a.votes : sort === 'last' ? (b.lastVoteAt ?? '').localeCompare(a.lastVoteAt ?? '') : b.votes - a.votes || a.name.localeCompare(b.name));
   const units = await prisma.studyVoteUnit.findMany({ include: { member: true, choices: { include: { item: true } } }, orderBy: { id: 'desc' }, take: 300 });
@@ -467,6 +481,7 @@ export async function voteOverview(sort: 'votes' | 'open' | 'last' = 'votes') {
 }
 
 export async function addVoteItem(input: z.infer<typeof voteItemSchema>) {
+  if (input.kind === 'OPTION') throw new AppError(400, 'VALIDATION', 'אפשרויות נוצרות לבד מסדרות שהסתיימו. כאן מוסיפים נושאים בלבד', { fields: { kind: 'אפשר להוסיף נושא בלבד' } });
   if (await prisma.studyVoteItem.findFirst({ where: { kind: input.kind, name: input.name } })) throw new AppError(409, 'DUPLICATE', 'פריט בשם הזה כבר קיים');
   await prisma.studyVoteItem.create({ data: { kind: input.kind, name: input.name } });
   return voteOverview();
@@ -495,12 +510,14 @@ export async function updateVoteItem(id: number, input: z.infer<typeof voteItemU
 export async function deleteVoteItem(id: number) {
   const item = await prisma.studyVoteItem.findUnique({ where: { id }, include: { _count: { select: { choices: true } } } });
   if (!item) throw notFound('הפריט');
+  if (item.kind === 'OPTION') throw new AppError(409, 'ARCHIVE_OPTION', 'אפשרות נובעת מסדרה שהסתיימה ולכן לא נמחקת. אפשר לסגור אותה להצבעה');
   if (item._count.choices) throw new AppError(409, 'HAS_VOTES', 'הפריט צבר הצבעות ולכן לא נמחק. אפשר לסגור אותו להצבעה');
   await prisma.studyVoteItem.delete({ where: { id } });
   return voteOverview();
 }
 
 export async function openVoteItems() {
+  await syncArchiveOptions();
   const items = await prisma.studyVoteItem.findMany({ where: { openNow: true }, orderBy: { id: 'asc' } });
   return { options: items.filter((i) => i.kind === 'OPTION').map((i) => ({ id: i.id, name: i.name })), topics: items.filter((i) => i.kind === 'TOPIC').map((i) => ({ id: i.id, name: i.name })) };
 }

@@ -327,7 +327,7 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-2">
         <Field label="מיון"><Select value={sort} onChange={(e) => setSort(e.target.value)}><option value="votes">לפי מספר הצבעות</option><option value="open">פתוחים קודם</option><option value="last">הצבעה אחרונה</option></Select></Field>
-        {canEdit && <><Field label="סוג"><Select value={add.kind} onChange={(e) => setAdd({ ...add, kind: e.target.value })}><option value="TOPIC">נושא</option><option value="OPTION">אפשרות</option></Select></Field>
+        {canEdit && <><Field label="סוג"><Select value={add.kind} onChange={(e) => setAdd({ ...add, kind: e.target.value })}><option value="TOPIC">נושא</option></Select></Field>
           <Field label="שם"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
           <Button variant="primary" disabled={!add.name.trim()} loading={create.isPending} onClick={() => create.mutate(undefined)}>הוספה</Button></>}
       </div>
