@@ -12,6 +12,7 @@ import { z } from 'zod';
 import * as forms from '../forms/formsService';
 import * as intake from '../intake/intakeService';
 import { questionnaireSchema } from '../intake/questionnaire';
+import * as attendanceLinks from '../services/attendanceLinkService';
 import { publicPhoneSchema, publicRegisterSchema } from '../validation';
 
 export const publicRouter = Router();
@@ -59,6 +60,9 @@ publicRouter.post('/workshops/:id/waitlist', asyncHandler(async (req, res) => {
 }));
 publicRouter.get('/rsvp/:token', asyncHandler(async (req, res) => res.json(await rsvp.rsvpInfo(String(req.params.token)))));
 publicRouter.post('/rsvp/:token/confirm', asyncHandler(async (req, res) => res.json(await rsvp.rsvpConfirm(String(req.params.token)))));
+publicRouter.get('/attendance/:token', asyncHandler(async (req, res) => res.json(await attendanceLinks.attendanceLinkInfo(String(req.params.token)))));
+publicRouter.put('/attendance/:token', asyncHandler(async (req, res) => res.json(await attendanceLinks.markViaLink(String(req.params.token), attendanceLinks.markSchema.parse(req.body)))));
+publicRouter.post('/attendance/:token/mark-absent', asyncHandler(async (req, res) => res.json(await attendanceLinks.markRemainingViaLink(String(req.params.token)))));
 publicRouter.get('/shabbat/:token', asyncHandler(async (req, res) => res.json(await shabbat.shabbatInfo(String(req.params.token)))));
 publicRouter.post('/shabbat/:token/confirm', asyncHandler(async (req, res) => res.json(await shabbat.shabbatConfirm(String(req.params.token)))));
 publicRouter.post('/shabbat/:token/decline', asyncHandler(async (req, res) => res.json(await shabbat.shabbatDecline(String(req.params.token)))));

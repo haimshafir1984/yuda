@@ -22,10 +22,13 @@ function UpdateDetails({ phone, demoCode }: { phone: string; demoCode: string })
   const [email, setEmail] = useState('');
   const [channel, setChannel] = useState('');
   const [code, setCode] = useState('');
+  const [open, setOpen] = useState(false);
   const save = useMutation({ mutationFn: () => api.post('/me/update', { phone, code, email, preferredChannel: channel || undefined }) });
+  // הטופס מוצג רק אחרי לחיצה על הכפתור (בקשת המאפיינת)
+  if (!open) return <div><Button onClick={() => setOpen(true)}>עדכון פרטים והעדפות</Button></div>;
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="font-semibold text-slate-900">עדכון פרטים</h2>
+      <h2 className="font-semibold text-slate-900">עדכון פרטים והעדפות</h2>
       <Field label="מייל חדש (לא חובה)"><Input ltr type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
       <fieldset className="flex gap-5 text-sm">
         <legend className="mb-1 font-medium text-slate-700">איך לשלוח לך הודעות?</legend>
@@ -36,7 +39,10 @@ function UpdateDetails({ phone, demoCode }: { phone: string; demoCode: string })
       <Field label="קוד אימות" hint={`בהדגמה הקוד הוא ${demoCode}`}><Input ltr inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
       {save.error && <InlineAlert tone="red">{save.error instanceof ApiError ? save.error.message : 'אירעה שגיאה'}</InlineAlert>}
       {save.isSuccess && <InlineAlert tone="green">הפרטים עודכנו.</InlineAlert>}
-      <Button variant="primary" loading={save.isPending} disabled={!code.trim() || (!email.trim() && !channel)} onClick={() => save.mutate()}>שמירה</Button>
+      <div className="flex gap-2">
+        <Button variant="primary" loading={save.isPending} disabled={!code.trim() || (!email.trim() && !channel)} onClick={() => save.mutate()}>שמירה</Button>
+        <Button onClick={() => setOpen(false)} disabled={save.isPending}>סגירה</Button>
+      </div>
     </Card>
   );
 }
@@ -106,24 +112,32 @@ export default function MyEvents() {
               <Button size="sm" onClick={logout}>התנתקות</Button>
             </Card>
             <Card>
-              <h1 className="border-b border-slate-200 p-4 text-lg font-bold text-slate-900">האירועים שאני רשום/ה אליהם</h1>
+              <h1 className="border-b border-slate-200 p-4 text-lg font-bold text-slate-900">אירועים וסדנאות שאני רשום/ה אליהם</h1>
               {done && <div className="p-3"><InlineAlert tone="green">{done}</InlineAlert></div>}
-              {!data.events.length && !data.programs.length ? <EmptyState title="אינך רשום/ה לאף אירוע, סדנה או תכנית כרגע" /> : (
+              {!data.events.length ? <EmptyState title="אינך רשום/ה לאף אירוע או סדנה כרגע" /> : (
                 // רשימה ולא טבלה: בטלפון כפתור הביטול חייב להיראות
-                <ul aria-label="האירועים שלי" className="divide-y divide-slate-100">
+                <ul aria-label="אירועים וסדנאות שלי" className="divide-y divide-slate-100">
                   {data.events.map((r) => row(
                     `e${r.registrationId}`, r.name,
                     `${kindLabel[r.kind]} · ${fmtDateRange(r.startDate, r.endDate)}${r.startTime ? ` · ${r.startTime}` : ''}`,
                     { name: r.name, isPaid: r.isPaid, path: '/me/cancel', id: { registrationId: r.registrationId } },
                   ))}
+                </ul>
+              )}
+            </Card>
+            <h2 className="pt-2 text-lg font-bold text-slate-900">תכניות שאני משתתף/ת בהן</h2>
+            {!data.programs.length && !data.study && <Card><EmptyState title="אינך משתתף/ת באף תכנית כרגע" /></Card>}
+            {data.programs.length > 0 && (
+              <Card>
+                <ul aria-label="תכניות שלי" className="divide-y divide-slate-100">
                   {data.programs.map((r) => row(
                     `p${r.participantId}`, r.name,
                     `תכנית מלגות${r.startDate ? ` · ${fmtDateRange(r.startDate, r.endDate)}` : ''}`,
                     { name: r.name, isPaid: false, path: '/me/leave-program', id: { participantId: r.participantId } },
                   ))}
                 </ul>
-              )}
-            </Card>
+              </Card>
+            )}
             {data.study && <MyStudy area={data.study} phone={phone} demoCode={data.demoCode} onChange={(d) => setData((p) => (p ? { ...p, ...d } : p))} />}
             <UpdateDetails phone={phone} demoCode={data.demoCode} />
           </div>

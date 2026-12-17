@@ -91,6 +91,7 @@ export async function resetDb() {
   await prisma.vendor.deleteMany();
   await prisma.vendorDomain.deleteMany();
   await prisma.registrationAnswer.deleteMany();
+  await prisma.attendanceLink.deleteMany();
   await prisma.attendance.deleteMany();
   await prisma.memberRestriction.deleteMany();
   await prisma.registration.deleteMany();

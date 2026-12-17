@@ -499,6 +499,11 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
   const [pending, setPending] = useState<number | null>(null);
 
   const [confirmAbsent, setConfirmAbsent] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkEmail, setLinkEmail] = useState('');
+  const sendLink = useAction(() => api.post<{ sentTo: string }>(`/sessions/${sessionId}/attendance-link`, linkEmail.trim() ? { email: linkEmail.trim() } : {}), {
+    success: 'הקישור נשלח למייל', onSuccess: () => { setLinkOpen(false); setLinkEmail(''); },
+  });
   const markAbsent = useAction(() => api.post(`/sessions/${sessionId}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setConfirmAbsent(false) });
   const att = useQuery({ queryKey: ['session-attendance', sessionId], queryFn: () => api.get<SessionAttendance>(`/sessions/${sessionId}/attendance`), enabled: !!sessionId });
   const mark = useAction(
@@ -544,7 +549,19 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
 
   return (
     <Card>
-      <div className="border-b border-slate-100 px-3 py-2"><Button size="sm" onClick={() => setSessionId(null)}>חזרה לרשימת המפגשים</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+        <Button size="sm" onClick={() => setSessionId(null)}>חזרה לרשימת המפגשים</Button>
+        <Button size="sm" onClick={() => setLinkOpen(true)}>שלח לי למייל קישור לסימון מהנייד</Button>
+      </div>
+      <Dialog
+        open={linkOpen}
+        onOpenChange={(o) => !o && !sendLink.isPending && setLinkOpen(false)}
+        title="קישור לסימון נוכחות מהנייד"
+        description="נשלח קישור לדף פשוט שנפתח יפה בנייד: שם הסדנה, המפגש, התאריך והשעות, ורשימת הנרשמים לסימון. הקישור פג יומיים אחרי המפגש."
+        footer={<><Button variant="primary" loading={sendLink.isPending} onClick={() => sendLink.mutate(undefined)}>שליחה</Button><Button onClick={() => setLinkOpen(false)} disabled={sendLink.isPending}>ביטול</Button></>}
+      >
+        <Field label="למייל אחר (לא חובה)" hint="ריק: נשלח למייל שמוגדר למשתמש שלך"><Input ltr type="email" value={linkEmail} onChange={(e) => setLinkEmail(e.target.value)} /></Field>
+      </Dialog>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-3">
         <Field label="מפגש" className="w-72 max-w-full">
           <Select value={sessionId ?? ''} onChange={(e) => setSessionId(Number(e.target.value))}>

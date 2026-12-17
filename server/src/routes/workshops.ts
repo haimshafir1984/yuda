@@ -9,6 +9,7 @@ import * as files from '../services/registrationFiles';
 import { fileName, rawFile } from './treatmentExtras';
 import { currentActorName } from '../auth/context';
 import { z } from 'zod';
+import * as attendanceLinks from '../services/attendanceLinkService';
 import {
   attendanceSchema,
   cancelSchema,
@@ -132,6 +133,7 @@ workshopsRouter.put(
   }),
 );
 
+workshopsRouter.post('/sessions/:id/attendance-link', asyncHandler(async (req, res) => res.json(await attendanceLinks.sendAttendanceLink(idParam(req), attendanceLinks.sendLinkSchema.parse(req.body ?? {})))));
 workshopsRouter.post('/sessions/:id/attendance/mark-absent', asyncHandler(async (req, res) => res.json(await regs.markRemainingAbsent(idParam(req)))));
 
 // קבצים כתשובה לשאלת הרשמה

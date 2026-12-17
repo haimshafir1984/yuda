@@ -162,7 +162,22 @@ model WorkshopSession {
   attendance Attendance[]
   guestAttendance GuestAttendance[]
   confirmations   AttendanceConfirmation[]
+  attendanceLinks AttendanceLink[]
   @@index([workshopId, date])
+}
+
+/// קישור אישי לסימון נוכחות במפגש מהנייד, בלי מעטפת המערכת. נשלח במייל לאיש צוות, ופג יומיים אחרי המפגש
+model AttendanceLink {
+  id        Int      @id @default(autoincrement())
+  sessionId Int
+  token     String   @unique
+  sentTo    String
+  createdBy String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  session WorkshopSession @relation(fields: [sessionId], references: [id])
+  @@index([sessionId])
 }
 
 model Registration {

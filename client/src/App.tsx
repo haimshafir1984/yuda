@@ -40,6 +40,7 @@ import MemberCreate from './pages/members/MemberCreate';
 import MembersList from './pages/members/MembersList';
 import MyEvents from './pages/MyEvents';
 import PublicRegister from './pages/PublicRegister';
+import PublicAttendance from './pages/PublicAttendance';
 import { ComingSoonPage, PublicVotePage, RsvpPage, ShabbatRsvpPage } from './pages/PublicExtras';
 import SoonPage from './pages/workshops/SoonPage';
 import StudyPage from './pages/study/StudyPage';
@@ -127,6 +128,7 @@ export default function App() {
       <Route path="/join" element={<JoinPage />} />
       <Route path="/form/:token" element={<PublicForm />} />
       <Route path="/rsvp/:token" element={<RsvpPage />} />
+      <Route path="/attendance/:token" element={<PublicAttendance />} />
       <Route path="/shabbat/:token" element={<ShabbatRsvpPage />} />
       <Route path="/therapist-report/:token" element={<PublicTherapistReport />} />
       <Route path="/treatment-feedback/:token" element={<PublicTreatmentFeedback />} />
