@@ -11,6 +11,7 @@ import * as RQ from '../src/services/serviceRequestService';
 import * as SW from '../src/services/socialWorkService';
 import { seedRegistrationTests } from './seedRegistrationTests';
 import { seedShowcase } from './seedShowcase';
+import { seedStudyDemo } from './seedStudyDemo';
 
 const prisma = new PrismaClient();
 
@@ -521,6 +522,7 @@ async function main() {
   await seedRequirementGaps(members);
   await seedShowcase(prisma, members);
   if (process.env.SEED_REGISTRATION_TESTS === '1') await seedRegistrationTests(prisma);
+  if (process.env.SEED_STUDY_DEMO === '1') await seedStudyDemo(prisma);
   const [mc, wc, rc, tc, qc, pc] = await Promise.all([prisma.member.count(), prisma.workshop.count(), prisma.registration.count(), prisma.psychologicalTreatment.count(), prisma.serviceRequest.count(), prisma.socialWorkProcess.count()]);
   console.log(`Seed complete: ${mc} members, ${wc} workshops, ${rc} registrations, ${tc} treatments, ${qc} service requests, ${pc} social-work processes.`);
 }

@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate deploy && prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "seed:reg-tests": "tsx prisma/seedRegistrationTests.ts",
+    "seed:study-demo": "tsx prisma/seedStudyDemo.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },
