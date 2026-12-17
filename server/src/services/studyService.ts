@@ -153,9 +153,16 @@ const seriesFields = {
   pageUrl: text(500),
   minAge: z.number().int().min(0).max(120).nullish(),
   maxAge: z.number().int().min(0).max(120).nullish(),
+  startTime: timeField,
+  endTime: timeField,
+  description: text(3000),
+  participationGrant: z.number().min(0).max(100_000).nullish(),
 };
-export const seriesCreateSchema = z.object(seriesFields);
-export const seriesUpdateSchema = z.object(seriesFields).partial().extend({ status: z.enum(['DRAFT', 'OPEN', 'FINISHED']).optional() });
+const timesOrder = (v: { startTime?: string | null; endTime?: string | null }, ctx: z.RefinementCtx) => {
+  if (v.startTime && v.endTime && v.endTime <= v.startTime) ctx.addIssue({ code: 'custom', path: ['endTime'], message: 'שעת הסיום חייבת להיות אחרי שעת ההתחלה' });
+};
+export const seriesCreateSchema = z.object(seriesFields).superRefine(timesOrder);
+export const seriesUpdateSchema = z.object(seriesFields).partial().extend({ status: z.enum(['DRAFT', 'OPEN', 'FINISHED']).optional() }).superRefine(timesOrder);
 export const sessionSchema = z.object({ date: dateField, startTime: timeField, endTime: timeField, lecturerFee: z.number().min(0).max(100_000).nullish() });
 const regIds = z.array(z.number().int().positive());
 // onTime ו-backOnTime לא חובה: כשלא נשלחו, הסימון הקיים נשמר
@@ -199,6 +206,7 @@ async function seriesDto(s: SeriesRow) {
     id: s.id, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, sessionsCount: s.sessionsCount,
     vendorId: s.vendorId, lecturerName: await vendorName(s.vendorId), startDate: s.startDate, endDate: s.endDate, pageUrl: s.pageUrl,
     minAge: s.minAge, maxAge: s.maxAge, status,
+    startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: s.participationGrant,
     registrantsPending: s.registrations.filter((r) => r.status === 'PENDING').length,
     participantsCount: participants.length,
     sessionsHeld: held,
@@ -229,11 +237,11 @@ async function createWeeklySessions(seriesId: number) {
   if (s.sessions.length || s.weekday === null || !s.startDate || !s.sessionsCount) return;
   let d = s.startDate;
   while (parseDateOnly(d).getUTCDay() !== s.weekday) d = addDays(d, 1);
-  await prisma.studySeriesSession.createMany({ data: Array.from({ length: s.sessionsCount }, (_, i) => ({ seriesId, date: addDays(d, 7 * i) })) });
+  await prisma.studySeriesSession.createMany({ data: Array.from({ length: s.sessionsCount }, (_, i) => ({ seriesId, date: addDays(d, 7 * i), startTime: s.startTime, endTime: s.endTime })) });
 }
 
 export async function createSeries(input: z.infer<typeof seriesCreateSchema>) {
-  const s = await prisma.studySeries.create({ data: { name: input.name, year: input.year, season: input.season, weekday: input.weekday ?? null, sessionsCount: input.sessionsCount ?? null, vendorId: input.vendorId ?? null, startDate: input.startDate ?? null, pageUrl: input.pageUrl ?? null, minAge: input.minAge ?? null, maxAge: input.maxAge ?? null } });
+  const s = await prisma.studySeries.create({ data: { name: input.name, year: input.year, season: input.season, weekday: input.weekday ?? null, sessionsCount: input.sessionsCount ?? null, vendorId: input.vendorId ?? null, startDate: input.startDate ?? null, pageUrl: input.pageUrl ?? null, minAge: input.minAge ?? null, maxAge: input.maxAge ?? null, startTime: input.startTime ?? null, endTime: input.endTime ?? null, description: input.description ?? null, participationGrant: input.participationGrant ?? null } });
   await createWeeklySessions(s.id);
   return seriesDetail(s.id);
 }
@@ -397,7 +405,14 @@ export async function openSeries() {
   return Promise.all(rows.filter((s) => statusOf(s) === 'OPEN').map(async (s) => ({
     id: s.id, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
     sessionsCount: s.sessions.length || s.sessionsCount, lecturerName: await vendorName(s.vendorId), pageUrl: s.pageUrl,
+    startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: s.participationGrant, minAge: s.minAge, maxAge: s.maxAge,
   })));
+}
+
+/** ספקים שאפשר לבחור כמרצה בסדרה (לא מטפלים) */
+export async function lecturers() {
+  const rows = await prisma.vendor.findMany({ where: { kind: 'REGULAR' }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+  return rows;
 }
 
 /** כרטיס חבר: מצב המועדון והסדרות שלקח בהן חלק */

@@ -211,3 +211,35 @@ describe('הצבעות', () => {
     await api().post('/api/study/votes/items').send({ kind: 'TOPIC', name: 'ב2' }).expect(409);
   });
 });
+
+describe('נתוני הסדרה לכרטיס באתר', () => {
+  it('נשמרים, מוחזרים לאתר, ושעות הסדרה עוברות למפגשים שנוצרו', async () => {
+    const lecturer = await prisma.vendor.create({ data: { name: 'מרצה בדוי', kind: 'REGULAR' } });
+    await prisma.vendor.create({ data: { name: 'מטפל בדוי', kind: 'THERAPIST' } });
+    const lecturers = (await api().get('/api/study/lecturers').expect(200)).body;
+    expect(lecturers).toEqual([{ id: lecturer.id, name: 'מרצה בדוי' }]);
+
+    const id = await series({
+      vendorId: lecturer.id, startTime: '18:00', endTime: '20:00', participationGrant: 600, minAge: 18, maxAge: 30,
+      pageUrl: 'https://example.com/series', description: 'פסקה ראשונה\n\nפסקה שנייה',
+    });
+    const d = await detail(id);
+    expect(d.sessions.every((x: { startTime: string; endTime: string }) => x.startTime === '18:00' && x.endTime === '20:00')).toBe(true);
+
+    const item = (await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id);
+    expect(item).toMatchObject({
+      lecturerName: 'מרצה בדוי', startTime: '18:00', endTime: '20:00', participationGrant: 600, minAge: 18, maxAge: 30,
+      pageUrl: 'https://example.com/series', description: 'פסקה ראשונה\n\nפסקה שנייה',
+    });
+
+    await api().put(`/api/study/series/${id}`).send({ participationGrant: null, description: '' }).expect(200);
+    const after = (await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id);
+    expect(after.participationGrant).toBeNull();
+    expect(after.description).toBeNull();
+  });
+
+  it('שעת סיום לפני שעת ההתחלה נדחית', async () => {
+    const res = await api().post('/api/study/series').send({ name: 'בדוי', year: 2027, season: 'WINTER', startTime: '20:00', endTime: '18:00' }).expect(400);
+    expect(res.body.error.details.fields).toHaveProperty('endTime');
+  });
+});

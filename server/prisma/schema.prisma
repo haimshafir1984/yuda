@@ -2170,6 +2170,10 @@ model StudySeries {
   status        String   @default("DRAFT") // DRAFT | OPEN | RUNNING | FINISHED
   minAge        Int?
   maxAge        Int?
+  startTime     String? // HH:mm, לכרטיס באתר ולמפגשים שנוצרים
+  endTime       String?
+  description   String? // תיאור לאתר, פסקאות מופרדות בשורה ריקה
+  participationGrant Float? // "מלגת השתתפות" בש"ח, כפי שמוצגת באתר
   pointsClosedAt DateTime? // "סיימתי לסמן את הסעיפים הידניים": רק אז מחושב בונוס סיום סדרה
   createdAt     DateTime @default(now())
 

@@ -63,6 +63,7 @@ r.post('/study/club/remind', asyncHandler(async (rq, res) => res.json(await stud
 r.put('/study/registrations/:id/bonus', asyncHandler(async (rq, res) => res.json(await study.setBonus(idParam(rq), study.bonusSchema.parse(rq.body).points))));
 r.post('/study/series/:id/points-close', asyncHandler(async (rq, res) => res.json(await study.closePoints(idParam(rq), true))));
 r.post('/study/series/:id/points-reopen', asyncHandler(async (rq, res) => res.json(await study.closePoints(idParam(rq), false))));
+r.get('/study/lecturers', asyncHandler(async (_rq, res) => res.json(await study.lecturers())));
 r.get('/study/series', asyncHandler(async (_rq, res) => res.json(await study.listSeries())));
 r.post('/study/series', asyncHandler(async (rq, res) => res.status(201).json(await study.createSeries(study.seriesCreateSchema.parse(rq.body)))));
 r.get('/study/series/:id', asyncHandler(async (rq, res) => res.json(await study.seriesDetail(idParam(rq)))));

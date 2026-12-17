@@ -26,7 +26,8 @@ interface Club {
 }
 interface SeriesRow { id: number; name: string; year: number; seasonLabel: string; status: string; startDate: string | null; participantsCount: number; registrantsPending: number; sessionsHeld: number; sessionsCount: number | null; lecturerName: string | null }
 interface SeriesDetail extends SeriesRow {
-  season: string; weekday: number | null; minAge: number | null; maxAge: number | null; pageUrl: string | null;
+  season: string; weekday: number | null; minAge: number | null; maxAge: number | null; pageUrl: string | null; vendorId: number | null;
+  startTime: string | null; endTime: string | null; description: string | null; participationGrant: number | null;
   pointsClosedAt: string | null;
   sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }[];
   registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null }[];
@@ -111,23 +112,74 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
 
 /* ---------- סדרות ---------- */
 
-function NewSeriesDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
-  const [v, setV] = useState({ name: '', year: String(new Date().getFullYear()), season: 'WINTER', weekday: '', startDate: '', sessionsCount: '' });
-  const save = useAction(() => api.post<{ id: number }>('/study/series', {
-    name: v.name, year: Number(v.year), season: v.season, weekday: v.weekday === '' ? null : Number(v.weekday), startDate: v.startDate || null, sessionsCount: v.sessionsCount ? Number(v.sessionsCount) : null,
-  }), { onSuccess: (s) => onCreated(s.id) });
+type SeriesForm = {
+  name: string; year: string; season: string; weekday: string; startDate: string; sessionsCount: string; vendorId: string; pageUrl: string;
+  minAge: string; maxAge: string; startTime: string; endTime: string; description: string; participationGrant: string;
+};
+const emptySeriesForm = (): SeriesForm => ({
+  name: '', year: String(new Date().getFullYear()), season: 'WINTER', weekday: '', startDate: '', sessionsCount: '', vendorId: '', pageUrl: '',
+  minAge: '', maxAge: '', startTime: '', endTime: '', description: '', participationGrant: '',
+});
+const seriesFormOf = (s: SeriesDetail): SeriesForm => ({
+  name: s.name, year: String(s.year), season: s.season, weekday: s.weekday === null ? '' : String(s.weekday), startDate: s.startDate ?? '',
+  sessionsCount: s.sessionsCount ? String(s.sessionsCount) : '', vendorId: s.vendorId ? String(s.vendorId) : '', pageUrl: s.pageUrl ?? '',
+  minAge: s.minAge === null ? '' : String(s.minAge), maxAge: s.maxAge === null ? '' : String(s.maxAge), startTime: s.startTime ?? '', endTime: s.endTime ?? '',
+  description: s.description ?? '', participationGrant: s.participationGrant === null ? '' : String(s.participationGrant),
+});
+const numOrNull = (x: string) => (x.trim() === '' ? null : Number(x));
+const seriesPayload = (v: SeriesForm) => ({
+  name: v.name.trim(), year: Number(v.year), season: v.season, weekday: numOrNull(v.weekday), startDate: v.startDate || null, sessionsCount: numOrNull(v.sessionsCount),
+  vendorId: numOrNull(v.vendorId), pageUrl: v.pageUrl.trim() || null, minAge: numOrNull(v.minAge), maxAge: numOrNull(v.maxAge),
+  startTime: v.startTime || null, endTime: v.endTime || null, description: v.description.trim() || null, participationGrant: numOrNull(v.participationGrant),
+});
+
+/** כל נתוני הסדרה, כולל מה שמוצג בכרטיס באתר */
+function SeriesFields({ v, setV }: { v: SeriesForm; setV: (v: SeriesForm) => void }) {
+  const lecturers = useQuery({ queryKey: ['study', 'lecturers'], queryFn: () => api.get<{ id: number; name: string }[]>('/study/lecturers') });
+  const set = (k: keyof SeriesForm) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="סדרה חדשה" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>יצירה</Button></>}>
+    <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="שם" required><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
-        <Field label="שנה" required><Input type="number" value={v.year} onChange={(e) => setV({ ...v, year: e.target.value })} /></Field>
-        <Field label="עונה" required><Select value={v.season} onChange={(e) => setV({ ...v, season: e.target.value })}><option value="SUMMER">קיץ</option><option value="WINTER">חורף</option><option value="ELUL">אלול</option></Select></Field>
-        <Field label="יום בשבוע"><Select value={v.weekday} onChange={(e) => setV({ ...v, weekday: e.target.value })}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
-        <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={(e) => setV({ ...v, startDate: e.target.value })} /></Field>
-        <Field label="מספר מפגשים"><Input type="number" value={v.sessionsCount} onChange={(e) => setV({ ...v, sessionsCount: e.target.value })} /></Field>
+        <Field label="שם" required><Input value={v.name} onChange={set('name')} /></Field>
+        <Field label="מרצה" hint="ספק מהרשימה בלשונית ספקים. מוצג באתר כ&quot;בהנחיית&quot;"><Select value={v.vendorId} onChange={set('vendorId')}><option value="">טרם נקבע</option>{(lecturers.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
+        <Field label="שנה" required><Input type="number" value={v.year} onChange={set('year')} /></Field>
+        <Field label="עונה" required><Select value={v.season} onChange={set('season')}><option value="SUMMER">קיץ</option><option value="WINTER">חורף</option><option value="ELUL">אלול</option></Select></Field>
+        <Field label="יום בשבוע"><Select value={v.weekday} onChange={set('weekday')}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
+        <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={set('startDate')} /></Field>
+        <Field label="שעת התחלה"><Input type="time" value={v.startTime} onChange={set('startTime')} /></Field>
+        <Field label="שעת סיום"><Input type="time" value={v.endTime} onChange={set('endTime')} /></Field>
+        <Field label="מספר מפגשים"><Input type="number" value={v.sessionsCount} onChange={set('sessionsCount')} /></Field>
+        <Field label="מלגת השתתפות (₪)" hint="כפי שמוצגת באתר"><Input type="number" value={v.participationGrant} onChange={set('participationGrant')} /></Field>
+        <Field label="גיל מינימלי"><Input type="number" value={v.minAge} onChange={set('minAge')} /></Field>
+        <Field label="גיל מקסימלי"><Input type="number" value={v.maxAge} onChange={set('maxAge')} /></Field>
       </div>
-      <p className="mt-2 text-xs text-slate-500">עם יום, תאריך ומספר מפגשים נוצרת לבד רשימת מפגשים שבועית.</p>
+      <Field label="קישור לעמוד הסדרה" hint="הכפתור &quot;לעמוד הסדרה&quot; באתר"><Input value={v.pageUrl} onChange={set('pageUrl')} placeholder="https://" /></Field>
+      <Field label="תיאור לאתר" hint="פסקאות נפרדות בשורה ריקה ביניהן"><Textarea rows={6} value={v.description} onChange={set('description')} /></Field>
+    </div>
+  );
+}
+
+function NewSeriesDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+  const [v, setV] = useState<SeriesForm>(emptySeriesForm);
+  const save = useAction(() => api.post<{ id: number }>('/study/series', seriesPayload(v)), { onSuccess: (s) => onCreated(s.id) });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title="סדרה חדשה" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>יצירה</Button></>}>
+      <SeriesFields v={v} setV={setV} />
+      <p className="mt-2 text-xs text-slate-500">עם יום, תאריך ומספר מפגשים נוצרת לבד רשימת מפגשים שבועית, בשעות שהוגדרו.</p>
     </Dialog>
+  );
+}
+
+/** עריכת פרטי הסדרה. מפגשים שכבר נוצרו לא משתנים */
+function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void }) {
+  const [v, setV] = useState<SeriesForm>(() => seriesFormOf(s));
+  const save = useAction(() => api.put(`/study/series/${s.id}`, seriesPayload(v)), { success: 'נשמר', onSuccess: onSaved });
+  return (
+    <details className="rounded-md border border-slate-200 p-3">
+      <summary className="cursor-pointer font-semibold">פרטי הסדרה והנתונים לאתר</summary>
+      <div className="mt-3 space-y-3"><SeriesFields v={v} setV={setV} />
+        <Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
+    </details>
   );
 }
 
@@ -153,6 +205,7 @@ function SeriesDialog({ id, canEdit, onClose }: { id: number; canEdit: boolean; 
             {s.weekday !== null && <span>יום {weekdayLabel[s.weekday]}</span>}{s.startDate && <span>מ-{fmtDate(s.startDate)}</span>}
             {canEdit && s.status === 'DRAFT' && <Button variant="primary" onClick={() => status.mutate('OPEN')}>פתיחה להרשמה</Button>}
             {canEdit && (s.status === 'OPEN' || s.status === 'RUNNING') && <Button onClick={() => status.mutate('FINISHED')}>סימון כהסתיימה</Button>}</div>
+          {canEdit && <SeriesDetails key={s.id + (s.description ?? '') + s.name} s={s} onSaved={refresh} />}
           <section><h4 className="mb-1 font-semibold">נרשמים</h4>
             <table className="w-full"><tbody>{s.registrations.map((r) => (
               <tr key={r.id} className="border-b border-slate-100"><td className="py-1">{r.name}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
