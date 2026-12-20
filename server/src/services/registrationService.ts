@@ -222,13 +222,14 @@ export async function registerMember(memberId: number, workshopId: number, answe
       // הרשמה מהאתר לערב הורים ממתינה לאישור הצוות
       const parentsEvening = workshop.familyType === 'PARENTS_EVENING';
       const needsApproval = (parentsEvening || workshop.hasAcceptance) && opts.source === 'PUBLIC';
-      if (needsApproval && parentsEvening && !opts.familyChoice) throw new AppError(422, 'FAMILY_CHOICE_REQUIRED', 'יש לבחור עם מי מגיעים');
+      // ערב הורים: "עם מי מגיעים" שאלת חובה מובנית, גם בהוספה ידנית
+      if (parentsEvening && !opts.familyChoice) throw new AppError(422, 'FAMILY_CHOICE_REQUIRED', 'יש לבחור עם מי מגיעים');
       const reg = await tx.registration.create({
         data: {
           memberId, workshopId, source: opts.source,
           ...(opts.payment ? { paymentReference: opts.payment.reference, paymentAmount: opts.payment.amount, paymentReportedAt: new Date() } : {}),
           ...(needsApproval ? { approval: 'PENDING' } : {}),
-          ...(needsApproval && parentsEvening ? { familyChoice: opts.familyChoice, guests: { create: guestsOfChoice(opts.familyChoice!) } } : {}),
+          ...(parentsEvening ? { familyChoice: opts.familyChoice, guests: { create: guestsOfChoice(opts.familyChoice!) } } : {}),
         },
       });
       for (const q of workshop.questions) {
@@ -283,6 +284,7 @@ export async function listWorkshopRegistrations(workshopId: number, includeCance
   });
   return regs.map((r) => ({
     id: r.id,
+    familyChoice: r.familyChoice,
     memberId: r.memberId,
     memberName: `${r.member.firstName} ${r.member.lastName}`,
     phone: r.member.phone,

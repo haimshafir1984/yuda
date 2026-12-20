@@ -43,11 +43,12 @@ export default function PartnershipsPage() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">{p.name}</h2>
-                <p className="text-slate-500">נוצר {fmtDate(p.createdDate)} על ידי {p.createdByName} · {data.data!.methods[p.method]}</p>
+                <p className="text-slate-500">נוצר {fmtDate(p.createdDate)} &nbsp; על ידי {p.createdByName} · {data.data!.methods[p.method]}</p>
               </div>
               {!readOnly && <Button size="sm" onClick={() => setEditing(p)}>עריכה</Button>}
             </div>
-            {p.contacts.length > 0 && <ul className="mt-2 space-y-0.5">{p.contacts.map((c, i) => <li key={i}><b>{c.name}</b>{c.role ? ` · ${c.role}` : ''}{c.phone ? <> · <Ltr>{c.phone}</Ltr></> : null}{c.email ? <> · <Ltr>{c.email}</Ltr></> : null}</li>)}</ul>}
+            {p.contacts.length > 0 && <p className="mt-2 font-medium text-slate-700">איש קשר:</p>}
+            {p.contacts.length > 0 && <ul className="space-y-0.5">{p.contacts.map((c, i) => <li key={i}><b>{c.name}</b>{c.role ? ` · ${c.role}` : ''}{c.phone ? <> · <Ltr>{c.phone}</Ltr></> : null}{c.email ? <> · <Ltr>{c.email}</Ltr></> : null}</li>)}</ul>}
             <dl className="mt-2 grid gap-2 md:grid-cols-3">
               {TEXT_FIELDS.map(([k, label]) => p[k] && <div key={k}><dt className="text-slate-500">{label}</dt><dd className="whitespace-pre-line">{p[k]}</dd></div>)}
             </dl>
@@ -83,16 +84,6 @@ function Editor({ current, methods, onClose }: { current: Partnership | null; me
     <Dialog open onOpenChange={(o) => !o && onClose()} wide title={current ? 'עריכת שת״פ' : 'שת״פ חדש'} footer={<><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button><Button onClick={onClose}>חזרה</Button></>}>
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="שם המענה" required error={errors.name} className="md:col-span-2"><Input value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
-        <Field label="יוצר השת״פ" required error={errors.createdByName}><Input value={f.createdByName} onChange={(e) => set('createdByName', e.target.value)} /></Field>
-        <Field label="תאריך יצירה" error={errors.createdDate}><Input type="date" value={f.createdDate} onChange={(e) => set('createdDate', e.target.value)} /></Field>
-        <Field label="אופן יצירת השת״פ" required error={errors.method}>
-          <Select value={f.method} onChange={(e) => set('method', e.target.value)}>
-            <option value="">בחרו</option>
-            {Object.entries(methods).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </Select>
-        </Field>
-        {f.method === 'MEETING' && MEETING_FIELDS.map(([k, label]) => <Field key={k} label={label} className="md:col-span-2"><Textarea className="!min-h-16" value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>)}
-        {TEXT_FIELDS.map(([k, label]) => <Field key={k} label={label} className="md:col-span-2"><Textarea value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>)}
         <div className="space-y-2 md:col-span-2">
           <p className="text-sm font-medium text-slate-700">אנשי קשר</p>
           {contacts.map((c, i) => (
@@ -107,6 +98,18 @@ function Editor({ current, methods, onClose }: { current: Partnership | null; me
           <Button size="sm" onClick={() => setContacts([...contacts, { name: '', role: '', phone: '', email: '' }])}><Plus className="size-4" aria-hidden /> איש קשר</Button>
           {Object.keys(errors).some((k) => k.startsWith('contacts')) && <InlineAlert tone="red">לכל איש קשר צריך שם.</InlineAlert>}
         </div>
+        <Field label="יוצר השת״פ" required error={errors.createdByName}><Input value={f.createdByName} onChange={(e) => set('createdByName', e.target.value)} /></Field>
+        <Field label="תאריך יצירה" error={errors.createdDate}><Input type="date" value={f.createdDate} onChange={(e) => set('createdDate', e.target.value)} /></Field>
+        <Field label="אופן יצירת השת״פ" required error={errors.method}>
+          <Select value={f.method} onChange={(e) => set('method', e.target.value)}>
+            <option value="">בחרו</option>
+            {Object.entries(methods).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </Select>
+        </Field>
+        {f.method === 'MEETING' && MEETING_FIELDS.map(([k, label]) => (k === 'meetingSummary'
+          ? <Field key={k} label={label} className="md:col-span-2"><Textarea className="!min-h-16" value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>
+          : <Field key={k} label={label}><Input value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>))}
+        {TEXT_FIELDS.map(([k, label]) => <Field key={k} label={label} className="md:col-span-2"><Textarea value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>)}
       </div>
     </Dialog>
   );

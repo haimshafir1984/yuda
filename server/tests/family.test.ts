@@ -81,9 +81,13 @@ describe('ערב הורים', () => {
   it('הרשמה על ידי הצוות מאושרת מיד, ולכל משתתף עד שני אורחים', async () => {
     const w = await mkWorkshop('PARENTS_EVENING');
     const m = await mkMember();
-    const r = await api().post(`/api/workshops/${w.id}/registrations`).send({ memberId: m.id, answers: [] });
+    // "עם מי מגיעים" שאלת חובה גם בהוספה ידנית
+    expect((await api().post(`/api/workshops/${w.id}/registrations`).send({ memberId: m.id, answers: [] })).body.error.code).toBe('FAMILY_CHOICE_REQUIRED');
+    const r = await api().post(`/api/workshops/${w.id}/registrations`).send({ memberId: m.id, answers: [], familyChoice: 'CONSULT' });
     expect(r.status).toBe(201);
     expect((await family(w.id)).registrations[0].approval).toBeNull();
+    const listed = await api().get(`/api/workshops/${w.id}/registrations`);
+    expect(listed.body[0].familyChoice).toBe('CONSULT');
     const three = await api().put(`/api/registrations/${r.body.id}/guests`).send({ guests: [{ relation: 'FATHER' }, { relation: 'MOTHER' }, { relation: 'FATHER' }] });
     expect(three.status).toBe(400);
     expect((await api().put(`/api/registrations/${r.body.id}/guests`).send({ guests: [{ relation: 'OTHER' }] })).status).toBe(400);
@@ -132,7 +136,7 @@ describe('אזור קשר משפחתי', () => {
     const evening = await mkWorkshop('PARENTS_EVENING');
     const came = await mkMember();
     const never = await mkMember();
-    const reg = await api().post(`/api/workshops/${evening.id}/registrations`).send({ memberId: came.id, answers: [] });
+    const reg = await api().post(`/api/workshops/${evening.id}/registrations`).send({ memberId: came.id, answers: [], familyChoice: 'CONSULT' });
     await prisma.attendance.create({ data: { registrationId: reg.body.id, sessionId: evening.sessionId, status: 'PRESENT' } });
     await api().put(`/api/family/members/${never.id}`).send({ suitable: true });
     await api().put(`/api/family/events/${evening.id}/outreach`).send({ memberId: never.id, marked: true });

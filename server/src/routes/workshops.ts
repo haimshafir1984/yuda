@@ -184,7 +184,7 @@ workshopsRouter.post(
   '/workshops/:id/registrations',
   asyncHandler(async (req, res) => {
     const body = registerSchema.parse(req.body);
-    const reg = await regs.registerMember(body.memberId, idParam(req), body.answers, { source: 'ADMIN' });
+    const reg = await regs.registerMember(body.memberId, idParam(req), body.answers, { source: 'ADMIN', familyChoice: body.familyChoice });
     res.status(201).json({ id: reg.id });
   }),
 );

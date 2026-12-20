@@ -14,7 +14,8 @@ import IntakePage from './pages/intake/IntakePage';
 import { InvitationPage, JoinPage, QuestionnairePage } from './pages/intake/PublicIntake';
 import SessionPage from './pages/intake/SessionPage';
 import FamilyPage from './pages/family/FamilyPage';
-import { FamilyFinancePage, FamilyPlansPage } from './pages/family/FamilyExtras';
+import { FamilyFinancePage } from './pages/family/FamilyExtras';
+import FamilyPeoplePage from './pages/family/FamilyPeople';
 import FinancePage from './pages/finance/FinancePage';
 import IncomePage from './pages/finance/IncomePage';
 import OrdersPage from './pages/finance/OrdersPage';
@@ -148,7 +149,8 @@ export default function App() {
           <Route path="/members/import" element={g('members', <ImportMembersPage />)} />
           <Route path="/members/new" element={g('members', <MemberCreate />)} />
           <Route path="/members/:id" element={g('members', <MemberCard />)} />
-          <Route path="/workshops" element={g('workshops', <WorkshopsList />)} />
+          <Route path="/workshops" element={g('workshops', <WorkshopsList fixedKind="WORKSHOP" />)} />
+          <Route path="/events" element={g('workshops', <WorkshopsList fixedKind="EVENT" />)} />
           <Route path="/workshops/new" element={g('workshops', <WorkshopCreate />)} />
           <Route path="/workshops/soon" element={g('workshops', <SoonPage />)} />
           <Route path="/workshops/vote" element={g('workshops', <VotePage />)} />
@@ -181,7 +183,8 @@ export default function App() {
           <Route path="/intake/candidates/:id" element={g('intake', <CandidateCard />)} />
           <Route path="/intake/sessions/:id" element={g('intake', <SessionPage />)} />
           <Route path="/family" element={g('family', <FamilyPage />)} />
-          <Route path="/family/plans" element={g('socialWork', <FamilyPlansPage />)} />
+          <Route path="/family/people" element={g('family', <FamilyPeoplePage />)} />
+          <Route path="/family/plans" element={<Navigate to="/family/people?tab=plans" replace />} />
           {/* פתוח למי שרואה את האזור או את הכספים: ההרשאה נבדקת בשרת */}
           <Route path="/family/finance" element={<FamilyFinancePage />} />
           <Route path="/bureaucracy" element={g('socialWork', <BureaucracyPage />)} />

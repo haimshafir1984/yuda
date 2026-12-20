@@ -26,7 +26,7 @@ export default function SoonPage() {
       <PageHeader
         title='סדנאות "בקרוב"'
         subtitle="כרטיס פרסום מוקדם. כשפותחים את הסדנה עצמה יוצרים כרטיס סדנה חדש, שלא קשור לכרטיס הזה."
-        breadcrumbs={[{ label: 'סדנאות ואירועים', to: '/workshops' }, { label: 'בקרוב' }]}
+        breadcrumbs={[{ label: 'סדנאות', to: '/workshops' }, { label: 'בקרוב' }]}
         actions={<>
           <Button onClick={() => window.open('/coming-soon', '_blank')}><ExternalLink className="size-4" aria-hidden /> דף ציבורי לדוגמה</Button>
           {!readOnly && <Button variant="primary" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> כרטיס חדש</Button>}

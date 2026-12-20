@@ -78,22 +78,24 @@ function CareScreen({ mode }: { mode: 'plans' | 'consultations' }) {
 
   const planCols: Column<PlanRow>[] = [
     { key: 'id', header: 'מזהה', cell: (p) => `#${p.id}` },
-    { key: 'n', header: 'החבר', cell: (p) => <Link to={`/members/${p.memberId}`} onClick={(e) => e.stopPropagation()} className="font-medium text-teal-700 hover:underline">{p.memberName}</Link> },
+    { key: 'n', header: 'החבר', cell: (p) => <span className="font-medium">{p.memberName}</span> },
     { key: 'w', header: 'עו״סית', cell: (p) => p.socialWorker },
     { key: 's', header: 'סטטוס', cell: (p) => <Badge tone={planTone(p.status)}>{m.planStatus[p.status]}</Badge> },
     { key: 'b', header: 'ביטוח לאומי', cell: (p) => (p.subsidized ? <Badge tone="teal">מסובסדת</Badge> : <Badge tone="red">לא משויכת לביטוח לאומי</Badge>) },
     { key: 'st', header: 'הותנעה', cell: (p) => fmtDate(p.startedAt) },
     { key: 'm', header: 'פגישות', cell: (p) => p.meetings ?? 0 },
     { key: 'r', header: 'הפניות פתוחות', cell: (p) => p.openReferrals ?? 0 },
+    { key: 'ml', header: '', cell: (p) => <Link to={`/members/${p.memberId}`} onClick={(e) => e.stopPropagation()} className="text-xs text-slate-500 hover:text-teal-700 hover:underline">כרטיס חבר</Link> },
   ];
   const consCols: Column<ConsultationRow>[] = [
     { key: 'id', header: 'מזהה', cell: (c) => `#${c.id}` },
-    { key: 'n', header: 'החבר', cell: (c) => <Link to={`/members/${c.memberId}`} onClick={(e) => e.stopPropagation()} className="font-medium text-teal-700 hover:underline">{c.memberName}</Link> },
+    { key: 'n', header: 'החבר', cell: (c) => <span className="font-medium">{c.memberName}</span> },
     { key: 'w', header: 'עו״סית', cell: (c) => c.socialWorker },
     { key: 'k', header: 'מהות', cell: (c) => c.natures.map((x) => m.natures[x]).join(', ') },
     { key: 's', header: 'סטטוס', cell: (c) => <Badge tone={c.status === 'ACTIVE' ? 'green' : 'gray'}>{c.status === 'ACTIVE' ? 'פעיל' : 'הסתיים'}</Badge> },
     { key: 'd', header: 'התחלה', cell: (c) => fmtDate(c.startDate) },
     { key: 'm', header: 'פגישות', cell: (c) => c.meetings },
+    { key: 'ml', header: '', cell: (c) => <Link to={`/members/${c.memberId}`} onClick={(e) => e.stopPropagation()} className="text-xs text-slate-500 hover:text-teal-700 hover:underline">כרטיס חבר</Link> },
   ];
 
   return (

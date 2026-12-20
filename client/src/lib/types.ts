@@ -37,6 +37,7 @@ export type WorkshopStatus = 'DRAFT' | 'PUBLISHED' | 'ONGOING' | 'FINISHED' | 'C
 export interface Workshop {
   id: number;
   hidden: boolean;
+  familyType?: string | null;
   kind: 'WORKSHOP' | 'EVENT';
   activityType: string;
   fixedType: string | null;
@@ -129,6 +130,8 @@ export interface Question {
 
 export interface RegistrantRow {
   id: number;
+  /** ערב הורים: עם מי מגיע (FATHER | MOTHER | BOTH | CONSULT) */
+  familyChoice?: string | null;
   memberId: number;
   memberName: string;
   phone: string;

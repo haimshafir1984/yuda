@@ -256,13 +256,14 @@ export default function WorkshopCard() {
   const [publishing, setPublishing] = useState(false);
   const [sending, setSending] = useState(false);
   const { data: w, isLoading, error, refetch } = useQuery({ queryKey: ['workshop', id], queryFn: () => api.get<Workshop>(`/workshops/${id}`) });
+  const listPath = w?.kind === 'EVENT' ? '/events' : '/workshops';
   const readOnly = useEditState().readOnly;
   const canPublish = useCan('workshops', LEVEL.MANAGE);
   const regs = useQuery({ queryKey: ['registrations', id, false], queryFn: () => api.get<RegistrantRow[]>(`/workshops/${id}/registrations`, { includeCancelled: false }) });
   const unpublish = useAction(() => api.post(`/workshops/${id}/unpublish`), { success: 'הפרסום בוטל, והפעילות חזרה לטיוטה' });
   const publish = useAction(() => api.post(`/workshops/${id}/publish`), { success: 'הסטטוס עודכן ל"מפורסם באתר"', onSuccess: () => setPublishing(false) });
   // הסרה: הפעילות וההרשמות אליה נשמרות, ורק לא מוצגות
-  const hide = useAction(() => api.post(`/workshops/${id}/hide`), { success: 'הפעילות הוסרה', onSuccess: () => nav('/workshops') });
+  const hide = useAction(() => api.post(`/workshops/${id}/hide`), { success: 'הפעילות הוסרה', onSuccess: () => nav(listPath) });
   const restore = useAction(() => api.post(`/workshops/${id}/unhide`), { success: 'הפעילות הוחזרה' });
 
   if (isLoading) return <Spinner />;
@@ -287,7 +288,7 @@ export default function WorkshopCard() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'סדנאות ואירועים', to: '/workshops' }, { label: w.name }]}
+        breadcrumbs={[{ label: w.kind === 'EVENT' ? 'אירועים' : 'סדנאות', to: listPath }, { label: w.name }]}
         title={w.name}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -325,7 +326,7 @@ export default function WorkshopCard() {
                 <ExternalLink className="size-4" aria-hidden /> פתח דף רישום לדוגמה
               </Button>
             )}
-            <Button onClick={() => nav('/workshops')}>
+            <Button onClick={() => nav(listPath)}>
               <ArrowRight className="size-4" aria-hidden /> חזרה לרשימה
             </Button>
             {canPublish && (w.hidden ? (

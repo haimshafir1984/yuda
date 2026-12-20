@@ -194,6 +194,27 @@ describe('גישור משפחתי', () => {
   });
 });
 
+describe('גישור משפחתי: עם מי, פגישה עתידית ומשתתפי מפגש חיצוני', () => {
+  it('בחירה מרובה של "עם מי", פגישה עתידית בלי סיכום שנמחקת כשהתאריך מגיע, והמשתתפים במפגש חיצוני מתמלאים לבד', async () => {
+    const m = await mkMember();
+    const c = await api().post('/api/mediations').send({ memberId: m.id, mediator: 'חוי', parents: ['FATHER', 'MOTHER'], initiatedBy: 'MEMBER', need: 'נתק', goal: 'שיחה' });
+    const id = c.body.id;
+    const meeting = await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'MEETING', date: todayDateOnly(), withWhom: ['MEMBER', 'MOTHER'], summary: 'נפגשנו' });
+    expect(meeting.body.contacts[0].withWhom).toBe('MEMBER,MOTHER');
+    const future = await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'FUTURE_MEETING', date: addDays(todayDateOnly(), 3), withWhom: ['FATHER'], summary: 'לא נשמר' });
+    const fc = future.body.contacts.find((x: { kind: string }) => x.kind === 'FUTURE_MEETING');
+    expect(fc.summary).toBeNull();
+    const { purgeArrivedFutureMeetings } = await import('../src/services/mediationService');
+    expect(await purgeArrivedFutureMeetings(new Date())).toBe(0);
+    expect(await purgeArrivedFutureMeetings(new Date(Date.now() + 4 * 86_400_000))).toBe(1);
+    const ext = await api().post('/api/external-parent-meetings').send({ date: todayDateOnly(), place: 'ירושלים', facilitator: 'מנחה' });
+    const externalMeetingId = ext.body[0].id;
+    await api().post(`/api/mediations/${id}/contacts`).send({ kind: 'EXTERNAL_PARENTS_MEETING', externalMeetingId, whoAttended: ['MOTHER'] });
+    const list = await api().get('/api/external-parent-meetings');
+    expect(list.body[0].participants).toContain('אמא של');
+  });
+});
+
 describe('סוג סדנה / אירוע', () => {
   const base = { startDate: addDays(todayDateOnly(), 5), startTime: '10:00', endTime: '12:00' };
 

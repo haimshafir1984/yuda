@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import {
@@ -156,6 +156,9 @@ export function QuestionsTab({ workshop }: { workshop: Workshop }) {
 
 // ======================= נרשמים =======================
 
+/** תיאור קצר לעמודה "מגיע עם" (הנוסח המלא בדף ההרשמה) */
+const CHOICE_SHORT: Record<string, string> = { FATHER: 'אבא', MOTHER: 'אמא', BOTH: 'אבא ואמא', CONSULT: 'רוצה להתייעץ' };
+
 function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; open: boolean; onClose: () => void }) {
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
@@ -165,20 +168,23 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
   const [answers, setAnswers] = useState<Record<number, AnswerValue>>({});
   const [qErrors, setQErrors] = useState<Record<number, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [familyChoice, setFamilyChoice] = useState('');
+  const isEvening = workshop.familyType === 'PARENTS_EVENING';
+  const choices = useQuery({ queryKey: ['family-choices', workshop.id], queryFn: () => api.get<{ choices: Record<string, string> }>(`/workshops/${workshop.id}/family`), enabled: open && isEvening });
 
   const members = useQuery({ queryKey: ['members', 'picker', dq, 'selectable'], queryFn: () => api.get<Paged<MemberRow>>('/members', { q: dq, pageSize: 8, selectable: 'true' }), enabled: open && !member });
   const questions = useQuery({ queryKey: ['questions', workshop.id], queryFn: () => api.get<Question[]>(`/workshops/${workshop.id}/questions`), enabled: open });
 
   useEffect(() => {
     if (!open) {
-      setQ(''); setMember(null); setBlocked(null); setAnswers({}); setQErrors({}); setSubmitError(null);
+      setQ(''); setFamilyChoice(''); setMember(null); setBlocked(null); setAnswers({}); setQErrors({}); setSubmitError(null);
     }
   }, [open]);
 
   const register = useAction(
     () => {
       const payload: AnswerInput[] = (questions.data ?? []).map((qq) => toAnswerInput(qq as QuestionDef, answers[qq.id]));
-      return api.post(`/workshops/${workshop.id}/registrations`, { memberId: member!.id, answers: payload });
+      return api.post(`/workshops/${workshop.id}/registrations`, { memberId: member!.id, answers: payload, ...(isEvening ? { familyChoice } : {}) });
     },
     {
       success: () => `${member?.fullName} נרשם בהצלחה`,
@@ -206,6 +212,7 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
 
   const confirm = () => {
     const errs: Record<number, string> = {};
+    if (isEvening && !familyChoice) { setSubmitError('יש לבחור עם מי מגיעים'); return; }
     for (const qq of questions.data ?? []) {
       const a = answers[qq.id];
       if (isMissing(qq as QuestionDef, a)) errs[qq.id] = 'שאלת חובה';
@@ -238,9 +245,14 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
         </div>
       ) : (
         <div className="space-y-4">
-          <InlineAlert tone="green">
-            {member.fullName} עומד/ת בהגבלות ובקריטריונים של {workshop.kind === 'EVENT' ? 'האירוע' : 'הסדנה'}.
-          </InlineAlert>
+          {isEvening && (
+            <Field label="עם מי מגיעים?" required>
+              <Select value={familyChoice} onChange={(e) => { setFamilyChoice(e.target.value); setSubmitError(null); }}>
+                <option value="">בחירה</option>
+                {Object.entries(choices.data?.choices ?? {}).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </Select>
+            </Field>
+          )}
           {(questions.data ?? []).length > 0 && <h3 className="font-semibold text-slate-900">שאלות הרשמה</h3>}
           {(questions.data ?? []).map((qq) => (
             <QuestionInput key={qq.id} upload={(file) => uploadFile<{ id: number; name: string }>(`/workshops/${workshop.id}/answer-files?member=${member.id}`, file)} q={qq as QuestionDef} value={answers[qq.id]} error={qErrors[qq.id]} onChange={(v) => { setAnswers({ ...answers, [qq.id]: v }); setQErrors({ ...qErrors, [qq.id]: '' }); }} />
@@ -273,7 +285,9 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
 
   const columns: Column<RegistrantRow>[] = [
     { key: 'n', header: 'שם חבר', cell: (r) => <span className="font-medium"><Link className="text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link> {r.approval === 'PENDING' && r.status === 'ACTIVE' && <Badge tone="amber">ממתין לאישור</Badge>}</span> },
-    { key: 'p', header: 'טלפון', cell: (r) => <Ltr>{r.phone}</Ltr> },
+    workshop.familyType === 'PARENTS_EVENING'
+      ? { key: 'p', header: 'מגיע עם', cell: (r) => (r.familyChoice ? (CHOICE_SHORT[r.familyChoice] ?? '—') : '—') }
+      : { key: 'p', header: 'טלפון', cell: (r) => <Ltr>{r.phone}</Ltr> },
     { key: 'd', header: 'תאריך ושעת הרשמה', cell: (r) => fmtDateTime(r.registeredAt) },
     {
       key: 's',
@@ -458,7 +472,7 @@ const STATUS_OPTIONS: { value: Exclude<AttendanceStatus, 'UNMARKED'> | 'UNMARKED
   { value: 'UNMARKED', label: 'טרם סומן' },
 ];
 
-function StatusButtons({ label, value, disabled, onPick }: { label: string; value: AttendanceStatus; disabled: boolean; onPick: (status: AttendanceStatus) => void }) {
+function StatusButtons({ label, value, disabled, onPick, compact }: { label: string; value: AttendanceStatus; disabled: boolean; onPick: (status: AttendanceStatus) => void; compact?: boolean }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-slate-300">
       {STATUS_OPTIONS.map((o) => (
@@ -469,7 +483,7 @@ function StatusButtons({ label, value, disabled, onPick }: { label: string; valu
           aria-checked={value === o.value}
           disabled={disabled}
           onClick={() => value !== o.value && onPick(o.value)}
-          className={`min-h-10 px-3 py-1.5 text-sm disabled:opacity-60 ${
+          className={`${compact ? 'min-h-8 px-2 py-1 text-xs' : 'min-h-10 px-3 py-1.5 text-sm'} disabled:opacity-60 ${
             value === o.value
               ? o.value === 'PRESENT' ? 'bg-emerald-600 text-white' : o.value === 'ABSENT' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white'
               : 'bg-white text-slate-700 hover:bg-slate-50'
@@ -488,135 +502,115 @@ const phaseOf = (s: SessionRow, now = new Date()): SessionPhase => {
   if (now < new Date(`${s.date}T${s.startTime ?? '00:00'}`)) return 'UPCOMING';
   return now > new Date(`${s.date}T${s.endTime ?? '23:59'}`) ? 'DONE' : 'NOW';
 };
-const PHASE: Record<SessionPhase, [string, 'gray' | 'blue' | 'green']> = { UPCOMING: ['טרם התקיים', 'gray'], NOW: ['מתקיים כעת', 'blue'], DONE: ['הסתיים', 'green'] };
-const markState = (s: SessionRow): [string, 'gray' | 'amber' | 'green'] =>
-  !s.expectedCount ? ['אין נרשמים', 'gray'] : !s.markedCount ? ['טרם סומנה נוכחות', 'gray'] : s.markedCount < s.expectedCount ? ['סומנה נוכחות חלקית', 'amber'] : ['סומנה נוכחות', 'green'];
-
-/** לשונית "נוכחות": רשימת המפגשים, ומכל מפגש שהגיעה שעתו נפתח סימון הנוכחות */
+/** לשונית "נוכחות": כל המפגשים במסך אחד. שורה לכל נרשם ועמודה לכל מפגש שהגיעה שעתו. מפגש שעוד לא התקיים לא ניתן לסימון */
 export function AttendanceTab({ workshop }: { workshop: Workshop }) {
   const sessions = useQuery({ queryKey: ['sessions', workshop.id], queryFn: () => api.get<SessionRow[]>(`/workshops/${workshop.id}/sessions`) });
-  const [sessionId, setSessionId] = useState<number | null>(null);
-  const [pending, setPending] = useState<number | null>(null);
+  const started = (sessions.data ?? []).filter((s) => phaseOf(s) !== 'UPCOMING');
+  const upcoming = (sessions.data ?? []).filter((s) => phaseOf(s) === 'UPCOMING');
+  const atts = useQueries({ queries: started.map((s) => ({ queryKey: ['session-attendance', s.id], queryFn: () => api.get<SessionAttendance>(`/sessions/${s.id}/attendance`) })) });
 
-  const [confirmAbsent, setConfirmAbsent] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [absentFor, setAbsentFor] = useState<number | null>(null);
+  const [linkFor, setLinkFor] = useState<number | null>(null);
   const [linkEmail, setLinkEmail] = useState('');
-  const sendLink = useAction(() => api.post<{ sentTo: string }>(`/sessions/${sessionId}/attendance-link`, linkEmail.trim() ? { email: linkEmail.trim() } : {}), {
-    success: 'הקישור נשלח למייל', onSuccess: () => { setLinkOpen(false); setLinkEmail(''); },
+  const sendLink = useAction(() => api.post<{ sentTo: string }>(`/sessions/${linkFor}/attendance-link`, linkEmail.trim() ? { email: linkEmail.trim() } : {}), {
+    success: 'הקישור נשלח למייל', onSuccess: () => { setLinkFor(null); setLinkEmail(''); },
   });
-  const markAbsent = useAction(() => api.post(`/sessions/${sessionId}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setConfirmAbsent(false) });
-  const att = useQuery({ queryKey: ['session-attendance', sessionId], queryFn: () => api.get<SessionAttendance>(`/sessions/${sessionId}/attendance`), enabled: !!sessionId });
+  const markAbsent = useAction(() => api.post(`/sessions/${absentFor}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setAbsentFor(null) });
   const mark = useAction(
-    (v: { registrationId: number; status: AttendanceStatus }) => {
-      setPending(v.registrationId);
-      return api.put(`/sessions/${sessionId}/attendance`, { registrationId: v.registrationId, status: v.status === 'UNMARKED' ? null : v.status });
+    (v: { sessionId: number; registrationId: number; status: AttendanceStatus }) => {
+      setPending(`${v.sessionId}:${v.registrationId}`);
+      return api.put(`/sessions/${v.sessionId}/attendance`, { registrationId: v.registrationId, status: v.status === 'UNMARKED' ? null : v.status });
     },
     { success: 'הנוכחות נשמרה', onSuccess: () => setPending(null), onError: () => setPending(null) },
   );
-
   const markGuest = useAction(
-    (v: { guestId: number; status: AttendanceStatus }) => api.put(`/sessions/${sessionId}/guest-attendance`, { guestId: v.guestId, status: v.status === 'UNMARKED' ? null : v.status }),
+    (v: { sessionId: number; guestId: number; status: AttendanceStatus }) => api.put(`/sessions/${v.sessionId}/guest-attendance`, { guestId: v.guestId, status: v.status === 'UNMARKED' ? null : v.status }),
     { success: 'הנוכחות נשמרה' },
   );
 
   if (sessions.isLoading) return <Spinner />;
   if (sessions.error) return <ErrorBlock error={sessions.error} onRetry={() => sessions.refetch()} />;
   if (!sessions.data?.length) return <Card><EmptyState title="אין מפגשים" text="יש להגדיר מועדים בלשונית 'פרטים כלליים' לפני סימון נוכחות." /></Card>;
+  if (!started.length) return <Card><EmptyState title="עוד לא התקיים מפגש" text={`סימון נוכחות נפתח בשעת תחילת המפגש הראשון (${fmtDate(upcoming[0].date)}${upcoming[0].startTime ? `, ${upcoming[0].startTime}` : ''}).`} /></Card>;
+  const failed = atts.find((a) => a.error);
+  if (failed) return <ErrorBlock error={failed.error} onRetry={() => atts.forEach((a) => void a.refetch())} />;
+  if (atts.some((a) => !a.data)) return <Spinner />;
 
-  if (!sessionId) {
-    return (
-      <Card>
-        <ul aria-label="מפגשים" className="divide-y divide-slate-100">
-          {sessions.data.map((s) => {
-            const phase = phaseOf(s);
-            const [markLabel, markTone] = markState(s);
-            return (
-              <li key={s.id} className={`flex flex-wrap items-center justify-between gap-2 px-3 py-3 ${phase === 'UPCOMING' ? 'bg-slate-50 text-slate-400' : ''}`}>
-                <span className="flex flex-wrap items-center gap-2 text-sm">
-                  <b>מפגש {s.number}</b>
-                  <span>{fmtDate(s.date)}{s.startTime ? ` · ${fmtTimeRange(s.startTime, s.endTime)}` : ''}</span>
-                  <Badge tone={PHASE[phase][1]}>{PHASE[phase][0]}</Badge>
-                  {phase !== 'UPCOMING' && <Badge tone={markTone}>{markLabel}</Badge>}
-                </span>
-                {phase !== 'UPCOMING' && <Button size="sm" variant="primary" onClick={() => setSessionId(s.id)}>סמן נוכחות</Button>}
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-    );
+  const data = atts.map((a) => a.data!);
+  // הנרשמים והאורחים מכל המפגשים, לפי סדר ההופעה
+  const people = new Map<number, { name: string; phone: string; guests: Map<number, string> }>();
+  for (const d of data) for (const r of d.rows) {
+    const p = people.get(r.registrationId) ?? { name: r.memberName, phone: r.phone, guests: new Map<number, string>() };
+    for (const g of r.guests) p.guests.set(g.id, g.label);
+    people.set(r.registrationId, p);
   }
+  const rowOf = (i: number, registrationId: number) => data[i].rows.find((r) => r.registrationId === registrationId);
+  const absentData = absentFor ? data.find((d) => d.session.id === absentFor) : undefined;
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
-        <Button size="sm" onClick={() => setSessionId(null)}>חזרה לרשימת המפגשים</Button>
-        <Button size="sm" onClick={() => setLinkOpen(true)}>שלח לי למייל קישור לסימון מהנייד</Button>
+      <div className="overflow-x-auto">
+        <table aria-label="נוכחות בכל המפגשים" className="w-full min-w-max text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50 align-bottom">
+              <th scope="col" className="px-3 py-2 text-start font-semibold text-slate-700">נרשם/ת</th>
+              {data.map((d) => (
+                <th key={d.session.id} scope="col" className="px-3 py-2 text-start font-normal">
+                  <div className="font-semibold text-slate-900">מפגש {d.session.number}</div>
+                  <div className="text-xs text-slate-500">{fmtDate(d.session.date)}{d.session.startTime ? ` · ${fmtTimeRange(d.session.startTime, d.session.endTime)}` : ''}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <Badge tone="green">נוכחים {d.summary.present}/{d.summary.registered}</Badge>
+                    {d.summary.unmarked > 0 && <Badge tone="amber">טרם סומנו {d.summary.unmarked}</Badge>}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <Button size="sm" onClick={() => setLinkFor(d.session.id)}>קישור לנייד</Button>
+                    {d.summary.unmarked > 0 && d.session.date <= todayStr() && <Button size="sm" onClick={() => setAbsentFor(d.session.id)}>את כל שלא סומן: לא הגיע</Button>}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {people.size === 0 && <tr><td colSpan={data.length + 1}><EmptyState title="אין נרשמים פעילים" text="יש לרשום חברים בטאב 'נרשמים' כדי לסמן נוכחות." /></td></tr>}
+            {[...people].map(([registrationId, p]) => (
+              <Fragment key={registrationId}>
+                <tr>
+                  <th scope="row" className="px-3 py-2 text-start font-normal"><span className="block font-medium text-slate-900">{p.name}</span><span className="text-xs text-slate-500"><Ltr>{p.phone}</Ltr></span></th>
+                  {data.map((d, i) => {
+                    const r = rowOf(i, registrationId);
+                    return <td key={d.session.id} className="px-3 py-2">{r ? <StatusButtons compact label={`נוכחות של ${p.name} במפגש ${d.session.number}`} value={r.status} disabled={pending === `${d.session.id}:${registrationId}`} onPick={(status) => mark.mutate({ sessionId: d.session.id, registrationId, status })} /> : <span className="text-xs text-slate-400">לא רשום/ה</span>}</td>;
+                  })}
+                </tr>
+                {[...p.guests].map(([guestId, label]) => (
+                  <tr key={`g${guestId}`} className="bg-slate-50/60">
+                    <th scope="row" className="py-1.5 ps-8 pe-3 text-start text-xs font-normal text-slate-700">אורח: {label}</th>
+                    {data.map((d, i) => {
+                      const g = rowOf(i, registrationId)?.guests.find((x) => x.id === guestId);
+                      return <td key={d.session.id} className="px-3 py-1.5">{g ? <StatusButtons compact label={`נוכחות ${label} במפגש ${d.session.number}`} value={g.status} disabled={markGuest.isPending} onPick={(status) => markGuest.mutate({ sessionId: d.session.id, guestId, status })} /> : null}</td>;
+                    })}
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
       </div>
+      {upcoming.length > 0 && <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">מפגשים שעוד לא התקיימו (נפתחים לסימון בשעת תחילתם): {upcoming.map((s) => `מפגש ${s.number}, ${fmtDate(s.date)}`).join(' · ')}</p>}
       <Dialog
-        open={linkOpen}
-        onOpenChange={(o) => !o && !sendLink.isPending && setLinkOpen(false)}
+        open={linkFor !== null}
+        onOpenChange={(o) => !o && !sendLink.isPending && setLinkFor(null)}
         title="קישור לסימון נוכחות מהנייד"
         description="נשלח קישור לדף פשוט שנפתח יפה בנייד: שם הסדנה, המפגש, התאריך והשעות, ורשימת הנרשמים לסימון. הקישור פג יומיים אחרי המפגש."
-        footer={<><Button variant="primary" loading={sendLink.isPending} onClick={() => sendLink.mutate(undefined)}>שליחה</Button><Button onClick={() => setLinkOpen(false)} disabled={sendLink.isPending}>ביטול</Button></>}
+        footer={<><Button variant="primary" loading={sendLink.isPending} onClick={() => sendLink.mutate(undefined)}>שליחה</Button><Button onClick={() => setLinkFor(null)} disabled={sendLink.isPending}>ביטול</Button></>}
       >
         <Field label="למייל אחר (לא חובה)" hint="ריק: נשלח למייל שמוגדר למשתמש שלך"><Input ltr type="email" value={linkEmail} onChange={(e) => setLinkEmail(e.target.value)} /></Field>
       </Dialog>
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-3">
-        <Field label="מפגש" className="w-72 max-w-full">
-          <Select value={sessionId ?? ''} onChange={(e) => setSessionId(Number(e.target.value))}>
-            {sessions.data.filter((s) => phaseOf(s) !== 'UPCOMING').map((s) => (
-              <option key={s.id} value={s.id}>
-                מפגש {s.number} · {fmtDate(s.date)} {s.startTime ? `· ${fmtTimeRange(s.startTime, s.endTime)}` : ''}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {att.data && (
-          <div className="flex flex-wrap gap-2" aria-label="סיכום נוכחות">
-            <Badge tone="gray">נרשמים: {att.data.summary.registered}</Badge>
-            <Badge tone="green">נוכחים: {att.data.summary.present}</Badge>
-            <Badge tone="red">נעדרים: {att.data.summary.absent}</Badge>
-            <Badge tone="amber">טרם סומנו: {att.data.summary.unmarked}</Badge>
-          </div>
-        )}
-      </div>
-      {att.error ? <ErrorBlock error={att.error} onRetry={() => att.refetch()} /> : !att.data ? <Spinner /> : !att.data.rows.length ? (
-        <EmptyState title="אין נרשמים פעילים" text="יש לרשום חברים בטאב 'נרשמים' כדי לסמן נוכחות." />
-      ) : (
-        // רשימה ולא טבלה: גם בטלפון השם נשאר צמוד לכפתורי הסימון
-        <ul aria-label="נוכחות במפגש" className="divide-y divide-slate-100">
-          {att.data.rows.map((r) => (
-            <li key={r.registrationId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-              <span className="min-w-0">
-                <span className="block font-medium text-slate-900">{r.memberName}</span>
-                <span className="text-xs text-slate-500"><Ltr>{r.phone}</Ltr></span>
-              </span>
-              <StatusButtons label={`נוכחות של ${r.memberName}`} value={r.status} disabled={pending === r.registrationId} onPick={(status) => mark.mutate({ registrationId: r.registrationId, status })} />
-              {r.guests.length > 0 && (
-                <ul className="w-full space-y-2 border-s-2 border-slate-200 ps-3">
-                  {r.guests.map((g) => (
-                    <li key={g.id} className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm text-slate-700">אורח: {g.label}</span>
-                      <StatusButtons label={`נוכחות ${g.label} של ${r.memberName}`} value={g.status} disabled={markGuest.isPending} onPick={(status) => markGuest.mutate({ guestId: g.id, status })} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {att.data && att.data.summary.unmarked > 0 && att.data.session.date <= todayStr() && (
-        <div className="border-t border-slate-100 px-3 py-2">
-          <Button size="sm" onClick={() => setConfirmAbsent(true)}>סימון כל מי שלא סומן כ"לא הגיע" ({att.data.summary.unmarked})</Button>
-        </div>
-      )}
       <ConfirmDialog
-        open={confirmAbsent}
-        onOpenChange={setConfirmAbsent}
+        open={absentFor !== null}
+        onOpenChange={(o) => !o && setAbsentFor(null)}
         title='סימון "לא הגיע"'
-        description={att.data ? `${att.data.summary.unmarked === 1 ? 'נרשם אחד שעוד לא סומן יירשם כ"לא הגיע", והדבר ייספר בחריגות שלו' : `${att.data.summary.unmarked} נרשמים שעוד לא סומנו יירשמו כ"לא הגיע", והדבר ייספר בחריגות שלהם`}. כדאי לעשות את זה אחרי שסימנתם את כל מי שהגיע.` : ''}
+        description={absentData ? `${absentData.summary.unmarked === 1 ? 'נרשם אחד שעוד לא סומן יירשם כ"לא הגיע", והדבר ייספר בחריגות שלו' : `${absentData.summary.unmarked} נרשמים שעוד לא סומנו יירשמו כ"לא הגיע", והדבר ייספר בחריגות שלהם`} (מפגש ${absentData.session.number}).` : ''}
         confirmLabel="סימון"
         loading={markAbsent.isPending}
         onConfirm={() => markAbsent.mutate(undefined)}

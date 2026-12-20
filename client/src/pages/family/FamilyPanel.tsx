@@ -8,6 +8,7 @@ import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert
 import { api, ApiError } from '../../lib/api';
 import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
+import { PeopleList } from './FamilyPeople';
 
 interface Guest { id: number; relation: string; relationOther: string | null; attendance: Record<string, string> }
 interface Reg { id: number; memberId: number; memberName: string; approval: string | null; familyChoice: string | null; guests: Guest[] }
@@ -36,7 +37,7 @@ export default function FamilyPanel({ workshopId }: { workshopId: number }) {
   return (
     <div className="space-y-4">
       <Settings key={`${d.familyType}-${d.linkedWorkshopId}`} workshopId={workshopId} d={d} readOnly={readOnly} />
-      {d.familyType === 'PARENTS_EVENING' && <Evening d={d} readOnly={readOnly} />}
+      {d.familyType === 'PARENTS_EVENING' && <Evening d={d} readOnly={readOnly} workshopId={workshopId} />}
       {d.familyType === 'SUMMARY' && (
         <InlineAlert tone="blue">
           מפגש סיכום של <Link className="underline" to={`/workshops/${d.linkedWorkshopId}`}>{d.linkedWorkshopName}</Link>. אין בו הרשמה מהאתר: את המשתתפים מוסיפים בלשונית "נרשמים", ונוכחות מסמנים כרגיל.
@@ -81,7 +82,7 @@ function Settings({ workshopId, d, readOnly }: { workshopId: number; d: Data; re
   );
 }
 
-function Evening({ d, readOnly }: { d: Data; readOnly: boolean }) {
+function Evening({ d, readOnly, workshopId }: { d: Data; readOnly: boolean; workshopId: number }) {
   const { can } = useAuth();
   const [editing, setEditing] = useState<Reg | null>(null);
   const decide = useAction((v: { id: number; what: 'approve' | 'reject' }) => api.post(`/registrations/${v.id}/${v.what}`), { success: 'ההרשמה עודכנה' });
@@ -109,7 +110,11 @@ function Evening({ d, readOnly }: { d: Data; readOnly: boolean }) {
         </Card>
       )}
       {can('family') && (
-        <p className="text-sm"><Link className="text-teal-700 underline" to="/family">רשימות לקראת ערב הורים</Link>: מי סומנו כמתאימים, מי עוד לא השתתפו, וסימון למי לפנות.</p>
+        <Card className="p-4">
+          <h2 className="mb-1 font-semibold">רשימת עזר</h2>
+          <p className="mb-3 text-sm text-slate-500">מי סומנו כמתאימים, מי עוד לא השתתפו, וסימון למי לפנות לקראת הערב. הסימון "מתאים" מתעדכן גם בכרטיס החבר.</p>
+          <PeopleList outreachFor={workshopId} />
+        </Card>
       )}
       <Card className="p-4">
         <h2 className="mb-1 font-semibold">משתתפים ואורחים</h2>

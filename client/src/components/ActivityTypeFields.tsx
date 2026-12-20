@@ -18,7 +18,7 @@ export default function ActivityTypeFields({ kind, v, onChange, errors = {} }: {
     <Field label="תכנית סדרה" required error={errors.seriesName} className="max-w-sm"><Select value={v.seriesName} onChange={(e) => onChange({ seriesName: e.target.value })}><option value="">בחירה</option>{list(seriesNames, v.seriesName).map((o) => <option key={o} value={o}>{o}</option>)}</Select></Field>
   );
   const insurance = <Checkbox label={kind === 'EVENT' ? 'האירוע משויך לביטוח לאומי' : 'הסדנה משויכת לביטוח לאומי'} checked={v.nationalInsurance} onChange={(c) => onChange({ nationalInsurance: c })} />;
-  const internal = <Checkbox label={`${kind === 'EVENT' ? 'אירוע פנימי' : 'סדנה פנימית'}: לא מתפרסם באתר, ועובר סטטוסים לפי המועד`} checked={v.isInternal} onChange={(c) => onChange({ isInternal: c })} />;
+  const internal = <Checkbox label={kind === 'EVENT' ? 'אירוע פנימי: לא מתפרסם באתר' : 'סדנה פנימית: לא מתפרסמת באתר'} checked={v.isInternal} onChange={(c) => onChange({ isInternal: c })} />;
 
   if (kind === 'WORKSHOP') {
     // סדנה: אין אירוע קבוע, חג או יומולדת, ולכן הם מתאפסים בכל שינוי כאן

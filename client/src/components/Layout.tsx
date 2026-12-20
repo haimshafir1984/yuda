@@ -20,7 +20,8 @@ const NAV: NavGroup[] = [
     { to: '/intake', label: 'קבלת חברים', icon: UserPlus, area: 'intake' },
   ] },
   { key: 'community', title: 'חברתי', items: [
-    { to: '/workshops', label: 'סדנאות ואירועים', icon: CalendarDays, area: 'workshops' },
+    { to: '/workshops', label: 'סדנאות', icon: CalendarDays, area: 'workshops' },
+    { to: '/events', label: 'אירועים', icon: CalendarHeart, area: 'workshops' },
     { to: '/shabbat-meals', label: 'סעודות שבת', icon: Utensils, area: 'workshops' },
     { to: '/scholarships', label: 'תכנית מלגות', icon: GraduationCap, area: 'workshops' },
     { to: '/study', label: 'צא ולמד', icon: BookOpen, area: 'workshops' },
@@ -35,10 +36,13 @@ const NAV: NavGroup[] = [
     { to: '/treatments', label: 'ליווי טיפול פסיכולוגי (שפ"ח)', icon: HeartHandshake, area: 'treatments' },
     { to: '/social-events', label: 'אירועים סוציאליים', icon: Sparkles, area: 'socialWork' },
     { to: '/complaints', label: 'דיווחים ותלונות', icon: ShieldAlert, area: 'socialWork' },
-    { to: '/soon/social-calendar', label: 'יומן עו"ס ופגישות', icon: CalendarHeart, area: 'socialWork', soon: true },
     { to: '/partnerships', label: 'שיתופי פעולה', icon: HandHeart, area: 'socialWork' },
   ] },
-  { key: 'family', items: [{ to: '/family', label: 'קשר משפחתי', icon: UsersRound, area: 'family', also: ['/mediations'] }] },
+  { key: 'family', title: 'קשר משפחתי', items: [
+    { to: '/family', label: 'אירועי קשר משפחתי', icon: UsersRound, area: 'family', end: true },
+    { to: '/mediations', label: 'גישור משפחתי', icon: MessagesSquare, area: 'family', also: ['/family/external-meetings'] },
+    { to: '/family/people', label: 'תכניות ואנשים', icon: LifeBuoy, area: 'family' },
+  ] },
   { key: 'forms', items: [{ to: '/forms', label: 'שאלונים ומשובים', icon: ClipboardCheck, area: 'forms' }] },
   { key: 'national-insurance', items: [{ to: '/soon/national-insurance', label: 'ביטוח לאומי', icon: ShieldCheck, area: 'reports', soon: true }] },
   { key: 'finance', title: 'כספים', items: [

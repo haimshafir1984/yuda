@@ -101,16 +101,14 @@ export function MediationCard() {
   const { readOnly } = useEditState();
   const q = useQuery({ queryKey: ['mediation', id], queryFn: () => api.get<Mediation>(`/mediations/${id}`) });
   const [adding, setAdding] = useState<string | null>(null);
-  const blank = { date: todayStr(), withWhom: 'MEMBER', summary: '', effect: '', externalMeetingId: '', whoAttended: [] as string[] };
+  const blank = { date: todayStr(), withWhom: ['MEMBER'] as string[], summary: '', effect: '', externalMeetingId: '', whoAttended: [] as string[] };
   const external = useQuery({ queryKey: ['external-parent-meetings'], queryFn: () => api.get<{ id: number; date: string; place: string | null; facilitator: string | null }[]>('/external-parent-meetings') });
-  const [newMeeting, setNewMeeting] = useState<{ date: string; place: string; facilitator: string; participants: string } | null>(null);
-  const addMeeting = useAction(() => api.post('/external-parent-meetings', newMeeting), { success: 'מפגש ההורים נוסף לרשימה', onSuccess: () => setNewMeeting(null) });
   const [c, setC] = useState(blank);
   const [cErr, setCErr] = useState('');
   const [finishing, setFinishing] = useState(false);
   const [fin, setFin] = useState({ endDate: todayStr(), goalAchieved: 'yes', endSummary: '' });
 
-  const addContact = useAction(() => api.post(`/mediations/${id}/contacts`, { kind: adding, ...c, date: adding === 'EXTERNAL_PARENTS_MEETING' ? undefined : c.date, withWhom: adding === 'CALL' ? c.withWhom : null, externalMeetingId: c.externalMeetingId ? Number(c.externalMeetingId) : null }), {
+  const addContact = useAction(() => api.post(`/mediations/${id}/contacts`, { kind: adding, ...c, date: adding === 'EXTERNAL_PARENTS_MEETING' ? undefined : c.date, withWhom: adding === 'CALL' || adding === 'MEETING' || adding === 'FUTURE_MEETING' ? c.withWhom : null, externalMeetingId: c.externalMeetingId ? Number(c.externalMeetingId) : null }), {
     success: 'התיעוד נוסף', silentCodes: ['VALIDATION'], onSuccess: () => { setAdding(null); setC(blank); }, onError: (e: ApiError) => setCErr(Object.values(e.fields)[0] ?? e.message),
   });
   const finish = useAction(() => api.post(`/mediations/${id}/finish`, { endDate: fin.endDate, goalAchieved: fin.goalAchieved === 'yes', endSummary: fin.endSummary }), { success: 'הגישור הסתיים', onSuccess: () => setFinishing(false) });
@@ -121,12 +119,13 @@ export function MediationCard() {
   const m = q.data;
   const finished = m.status === 'FINISHED';
   const byKind = (kinds: string[]) => m.contacts.filter((x) => kinds.includes(x.kind));
+  const withWhomText = (v: string | null, other: string | null) => (v ? v.split(',').filter(Boolean).map((k) => (k === 'OTHER' && other ? other : withWhomLabel[k])).join(', ') : '—');
   const cols = (kind: 'call' | 'meeting' | 'external'): Column<MediationContact>[] => [
     { key: 'd', header: 'תאריך', cell: (x) => fmtDate(x.date) },
-    ...(kind === 'call' ? [{ key: 'w', header: 'עם מי', cell: (x: MediationContact) => (x.withWhom ? withWhomLabel[x.withWhom] : '—') }] : []),
-    ...(kind === 'meeting' ? [{ key: 'k', header: 'סוג', cell: (x: MediationContact) => <Badge tone={x.kind === 'FUTURE_MEETING' ? 'blue' : 'gray'}>{mediationContactLabel[x.kind]}</Badge> }] : []),
+    ...(kind === 'call' ? [{ key: 'w', header: 'עם מי', cell: (x: MediationContact) => withWhomText(x.withWhom, m.parentsOther) }] : []),
+    ...(kind === 'meeting' ? [{ key: 'w', header: 'עם מי', cell: (x: MediationContact) => withWhomText(x.withWhom, m.parentsOther) }, { key: 'k', header: 'סוג', cell: (x: MediationContact) => <Badge tone={x.kind === 'FUTURE_MEETING' ? 'blue' : 'gray'}>{mediationContactLabel[x.kind]}</Badge> }] : []),
     ...(kind === 'external' ? [{ key: 'p', header: 'מקום', cell: (x: MediationContact) => x.place ?? '—' }, { key: 'who', header: 'מי השתתף', cell: (x: MediationContact) => x.whoAttended.map((w) => parentLabel[w]).join(', ') || '—' }, { key: 'e', header: 'איך השפיעה ההשתתפות', cell: (x: MediationContact) => x.effect ?? '—' }] : []),
-    { key: 's', header: 'סיכום', cell: (x) => <span className="whitespace-pre-line">{x.summary ?? '—'}</span> },
+    ...(kind === 'external' ? [] : [{ key: 's', header: 'סיכום', cell: (x: MediationContact) => (x.kind === 'FUTURE_MEETING' ? '' : <span className="whitespace-pre-line">{x.summary ?? '—'}</span>) }]),
   ];
   const addBtn = (kind: string, label: string) => <Button variant="primary" size="sm" disabled={readOnly || finished} onClick={() => { setCErr(''); setC(blank); setAdding(kind); }}><Plus className="size-4" aria-hidden /> {label}</Button>;
 
@@ -168,7 +167,16 @@ export function MediationCard() {
         <div className="space-y-4">
           {adding !== 'EXTERNAL_PARENTS_MEETING' && <Field label="תאריך" required><Input type="date" className="max-w-56" value={c.date} onChange={(e) => setC({ ...c, date: e.target.value })} /></Field>}
           {cErr && <InlineAlert tone="red">{cErr}</InlineAlert>}
-          {adding === 'CALL' && <Field label="עם מי"><Select value={c.withWhom} onChange={(e) => setC({ ...c, withWhom: e.target.value })}>{Object.entries(withWhomLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>}
+          {(adding === 'CALL' || adding === 'MEETING' || adding === 'FUTURE_MEETING') && (
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium text-slate-700">עם מי</legend>
+              <div className="flex flex-wrap gap-4">
+                {Object.entries(withWhomLabel).map(([k, l]) => (
+                  <Checkbox key={k} label={k === 'OTHER' && m.parentsOther ? m.parentsOther : l} checked={c.withWhom.includes(k)} onChange={(on) => setC({ ...c, withWhom: on ? [...c.withWhom, k] : c.withWhom.filter((x) => x !== k) })} />
+                ))}
+              </div>
+            </fieldset>
+          )}
           {adding === 'EXTERNAL_PARENTS_MEETING' && <>
             <Field label="בחירת המפגש" required>
               <Select value={c.externalMeetingId} onChange={(e) => { setC({ ...c, externalMeetingId: e.target.value }); setCErr(''); }}>
@@ -176,17 +184,6 @@ export function MediationCard() {
                 {(external.data ?? []).map((x) => <option key={x.id} value={x.id}>{fmtDate(x.date)}{x.place ? `, ${x.place}` : ''}{x.facilitator ? ` (${x.facilitator})` : ''}</option>)}
               </Select>
             </Field>
-            {newMeeting ? (
-              <div className="space-y-2 rounded-md border border-slate-200 p-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="תאריך המפגש"><Input type="date" value={newMeeting.date} onChange={(e) => setNewMeeting({ ...newMeeting, date: e.target.value })} /></Field>
-                  <Field label="מקום"><Input value={newMeeting.place} onChange={(e) => setNewMeeting({ ...newMeeting, place: e.target.value })} /></Field>
-                  <Field label="המנחה"><Input value={newMeeting.facilitator} onChange={(e) => setNewMeeting({ ...newMeeting, facilitator: e.target.value })} /></Field>
-                  <Field label="המשתתפים" hint="למשל: אבא של..."><Input value={newMeeting.participants} onChange={(e) => setNewMeeting({ ...newMeeting, participants: e.target.value })} /></Field>
-                </div>
-                <div className="flex gap-2"><Button size="sm" variant="primary" loading={addMeeting.isPending} onClick={() => addMeeting.mutate(undefined)}>הוסף לרשימה</Button><Button size="sm" onClick={() => setNewMeeting(null)}>ביטול</Button></div>
-              </div>
-            ) : <Button size="sm" onClick={() => setNewMeeting({ date: todayStr(), place: '', facilitator: '', participants: '' })}>מפגש שלא ברשימה</Button>}
             {m.parents.length > 1 && (
               <fieldset>
                 <legend className="mb-1 text-sm font-medium text-slate-700">מי השתתף?</legend>
@@ -195,7 +192,7 @@ export function MediationCard() {
             )}
             <Field label="איך השפיעה ההשתתפות במפגש" hint="המגשר כותב"><Textarea className="min-h-16" value={c.effect} onChange={(e) => setC({ ...c, effect: e.target.value })} /></Field>
           </>}
-          <Field label="סיכום"><Textarea className="min-h-20" value={c.summary} onChange={(e) => setC({ ...c, summary: e.target.value })} /></Field>
+          {adding !== 'FUTURE_MEETING' && adding !== 'EXTERNAL_PARENTS_MEETING' && <Field label="סיכום"><Textarea className="min-h-20" value={c.summary} onChange={(e) => setC({ ...c, summary: e.target.value })} /></Field>}
         </div>
       </Dialog>
       <Dialog open={finishing} onOpenChange={(o) => !o && !finish.isPending && setFinishing(false)} title="סיום הגישור"

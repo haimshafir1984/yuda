@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { parseDateOnly, toDateOnly, todayDateOnly } from '../lib/dates';
+import { registerTickHook } from '../messaging/scheduler';
 
 /** גישור משפחתי מול בני משפחה (הורים): כרטיס נפרד מתהליך ליווי עו"ס */
 
@@ -39,7 +40,8 @@ export const mediationUpdateSchema = z.object({
 export const contactSchema = z.object({
   kind: z.enum(CONTACT_KINDS),
   date: dateStr.optional(),
-  withWhom: z.enum(WITH_WHOM).nullish(),
+  // אפשר לבחור כמה משתתפים (בשיחה ובפגישה). נשמר כרשימה מופרדת בפסיקים
+  withWhom: z.union([z.enum(WITH_WHOM), z.array(z.enum(WITH_WHOM))]).nullish(),
   summary: optStr(3000),
   effect: optStr(2000),
   externalMeetingId: z.number().int().nullish(), // למפגש הורים חיצוני: בוחרים את המפגש
@@ -53,6 +55,23 @@ export const externalMeetingSchema = z.object({
   facilitator: optStr(120),
   participants: optStr(1000),
 });
+
+const RELATION_NAME: Record<string, string> = { FATHER: 'אבא', MOTHER: 'אמא', OTHER: 'אחר' };
+
+/** "המשתתפים" במפגש הורים חיצוני מתמלא אוטומטית מסימון ההורים שהשתתפו בכרטיסי הגישור */
+async function refreshExternalParticipants(meetingId: number) {
+  const contacts = await prisma.mediationContact.findMany({ where: { externalMeetingId: meetingId }, include: { mediation: { include: { member: true } } }, orderBy: { id: 'asc' } });
+  const names = contacts.flatMap((k) => (k.whoAttended ?? '').split(',').filter(Boolean).map((r) => `${RELATION_NAME[r] ?? r} של ${k.mediation.member.firstName} ${k.mediation.member.lastName}`));
+  await prisma.externalParentsMeeting.update({ where: { id: meetingId }, data: { participants: names.join(', ') || null } });
+}
+
+/** פגישה עתידית נמחקת מעצמה כשהתאריך שלה מגיע: אם התקיימה, מוסיפים פגישה רגילה עם סיכום */
+export async function purgeArrivedFutureMeetings(now = new Date()) {
+  const today = parseDateOnly(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  const r = await prisma.mediationContact.deleteMany({ where: { kind: 'FUTURE_MEETING', date: { lte: today } } });
+  return r.count;
+}
+registerTickHook(async (now) => { await purgeArrivedFutureMeetings(now); });
 
 export async function listExternalMeetings() {
   const rows = await prisma.externalParentsMeeting.findMany({ orderBy: [{ date: 'desc' }, { id: 'desc' }] });
@@ -166,14 +185,16 @@ export async function addContact(id: number, input: z.infer<typeof contactSchema
       caseId: id,
       kind: input.kind,
       date: meeting ? meeting.date : parseDateOnly(input.date!),
-      withWhom: external ? null : input.withWhom ?? null,
-      summary: input.summary ?? null,
+      withWhom: external ? null : ([] as string[]).concat(input.withWhom ?? []).filter((v, i, a) => a.indexOf(v) === i).join(',') || null,
+      // בפגישה עתידית אין סיכום: הפגישה עוד לא התקיימה
+      summary: input.kind === 'FUTURE_MEETING' ? null : input.summary ?? null,
       place: meeting?.place ?? null,
       effect: external ? input.effect ?? null : null,
       externalMeetingId: meeting?.id ?? null,
       whoAttended: who.join(',') || null,
     },
   });
+  if (meeting) await refreshExternalParticipants(meeting.id);
   return getMediation(id);
 }
 

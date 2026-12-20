@@ -177,7 +177,7 @@ export const answersSchema = z
   .array(z.object({ questionId: z.number().int(), fileId: z.number().int().positive().nullish(), textValue: z.string().max(2000).nullish(), optionId: z.number().int().nullish(), optionIds: z.array(z.number().int()).nullish() }))
   .default([]);
 
-export const registerSchema = z.object({ memberId: z.number().int(), answers: answersSchema });
+export const registerSchema = z.object({ memberId: z.number().int(), answers: answersSchema, familyChoice: z.enum(['FATHER', 'MOTHER', 'BOTH', 'CONSULT']).nullish() });
 export const cancelSchema = z.object({ reason: optStr(300) });
 export const restrictionSchema = z
   .object({

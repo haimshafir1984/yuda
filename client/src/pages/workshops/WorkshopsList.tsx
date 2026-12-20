@@ -12,7 +12,8 @@ import type { Workshop } from '../../lib/types';
 
 export const statusTone = (s: string) => (s === 'ONGOING' ? 'green' : s === 'PUBLISHED' ? 'blue' : s === 'CANCELLED' ? 'red' : s === 'FINISHED' ? 'gray' : 'amber') as 'green' | 'blue' | 'red' | 'gray' | 'amber';
 
-export default function WorkshopsList() {
+/** סדנאות ואירועים הם שני חלקים נפרדים בתפריט. fixedKind קובע איזה חלק מוצג */
+export default function WorkshopsList({ fixedKind }: { fixedKind?: 'WORKSHOP' | 'EVENT' }) {
   const nav = useNavigate();
   const canEdit = useCan('workshops');
   const canRemove = useCan('workshops', LEVEL.MANAGE);
@@ -22,7 +23,9 @@ export default function WorkshopsList() {
   const ownOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR'; // רק הפעילויות ששויכו אליו, בלי יצירת חדשות
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState(fixedKind ?? '');
+  const isEvents = fixedKind === 'EVENT';
+  const noun = fixedKind === 'WORKSHOP' ? 'סדנאות' : isEvents ? 'אירועים' : 'סדנאות ואירועים';
   const [sort, setSort] = useState('startDate');
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const dq = useDebounced(q);
@@ -40,8 +43,8 @@ export default function WorkshopsList() {
   const open = (w: Workshop) => nav(`/workshops/${w.id}`);
   const extraLinks = !ownOnly && (
     <div className="mb-3 flex flex-wrap gap-2">
-      <Button size="sm" onClick={() => nav('/workshops/soon')}>סדנאות "בקרוב"</Button>
-      <Button size="sm" onClick={() => nav('/workshops/vote')}>הצביעו והשפיעו</Button>
+      {!isEvents && <Button size="sm" onClick={() => nav('/workshops/soon')}>סדנאות "בקרוב"</Button>}
+      {!isEvents && <Button size="sm" onClick={() => nav('/workshops/vote')}>הצביעו והשפיעו</Button>}
       <Button size="sm" onClick={() => nav('/workshops/settings')}>הגדרות סדנאות ואירועים</Button>
     </div>
   );
@@ -90,20 +93,24 @@ export default function WorkshopsList() {
     },
   ];
 
-  const filtered = !!(dq || status || kind);
+  const filtered = !!(dq || status || (kind && !fixedKind));
   return (
     <>
       <PageHeader
-        title="סדנאות ואירועים"
-        breadcrumbs={[{ label: 'סדנאות ואירועים' }]}
+        title={noun}
+        breadcrumbs={[{ label: noun }]}
         actions={ownOnly ? undefined : (
           <>
-            <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=WORKSHOP')}>
-              <Plus className="size-4" aria-hidden /> סדנה חדשה
-            </Button>
-            <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=EVENT')}>
-              <Plus className="size-4" aria-hidden /> אירוע חדש
-            </Button>
+            {!isEvents && (
+              <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=WORKSHOP')}>
+                <Plus className="size-4" aria-hidden /> סדנה חדשה
+              </Button>
+            )}
+            {fixedKind !== 'WORKSHOP' && (
+              <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/workshops/new?kind=EVENT')}>
+                <Plus className="size-4" aria-hidden /> אירוע חדש
+              </Button>
+            )}
           </>
         )}
       />
@@ -119,11 +126,13 @@ export default function WorkshopsList() {
             <option value="">כל הסטטוסים</option>
             {Object.entries(statusLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </Select>
-          <Select aria-label="סינון לפי סוג" className="w-36" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">כל הסוגים</option>
-            <option value="WORKSHOP">סדנה</option>
-            <option value="EVENT">אירוע</option>
-          </Select>
+          {!fixedKind && (
+            <Select aria-label="סינון לפי סוג" className="w-36" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">כל הסוגים</option>
+              <option value="WORKSHOP">סדנה</option>
+              <option value="EVENT">אירוע</option>
+            </Select>
+          )}
         </div>
         {isLoading ? (
           <Spinner />

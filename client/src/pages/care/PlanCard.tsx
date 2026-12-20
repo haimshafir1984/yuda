@@ -133,7 +133,7 @@ function BackgroundTab({ p, meta }: { p: PlanFull; meta: CareMeta }) {
     ['שם העו״סית', p.socialWorker],
     ['פתיחת כרטיס התכנית', fmtDate(p.createdAt)],
     ['התנעת התכנית', p.startedAt ? fmtDate(p.startedAt) : '—'],
-    [finished ? 'תאריך הסיום בפועל' : 'תאריך הסיום המתוכנן', fmtDate(finished ? p.endedAt : p.plannedEndDate) || '—'],
+    finished ? ['תאריך הסיום בפועל', fmtDate(p.endedAt) || '—'] : ['משך התכנית', 'התכנית תימשך שנה מרגע ההתנעה'],
   ];
   return (
     <div className="space-y-4">

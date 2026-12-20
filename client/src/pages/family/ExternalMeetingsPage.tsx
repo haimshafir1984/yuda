@@ -9,7 +9,7 @@ import { fmtDate, todayStr } from '../../lib/format';
 import FamilySectionNav from './FamilySectionNav';
 
 interface Meeting { id: number; date: string; place: string | null; facilitator: string | null; participants: string | null }
-const blank = { date: todayStr(), place: '', facilitator: '', participants: '' };
+const blank = { date: todayStr(), place: '', facilitator: '' };
 
 /**
  * מפגשי הורים חיצוניים: לא מתקיימים אצלנו ולא אנחנו מנחים אותם.
@@ -30,6 +30,7 @@ export default function ExternalMeetingsPage() {
     { key: 'd', header: 'תאריך', cell: (m) => fmtDate(m.date) },
     { key: 'p', header: 'מקום', cell: (m) => m.place ?? '—' },
     { key: 'f', header: 'המנחה', cell: (m) => m.facilitator ?? '—' },
+    // מתמלא אוטומטית מסימון ההורים שהשתתפו בכרטיסי הגישור
     { key: 'x', header: 'המשתתפים', cell: (m) => m.participants ?? '—' },
   ];
 
@@ -53,7 +54,6 @@ export default function ExternalMeetingsPage() {
           <Field label="תאריך" required error={errors.date}><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
           <Field label="מקום" error={errors.place}><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Field>
           <Field label="המנחה" error={errors.facilitator}><Input value={f.facilitator} onChange={(e) => setF({ ...f, facilitator: e.target.value })} /></Field>
-          <Field label="המשתתפים" hint="למשל: אבא של X, אמא של Y" error={errors.participants}><Input value={f.participants} onChange={(e) => setF({ ...f, participants: e.target.value })} /></Field>
           {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
         </div>
       </Dialog>
