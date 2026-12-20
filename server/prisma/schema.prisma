@@ -1142,6 +1142,7 @@ model CareEntry {
   claimTypes     String?
   needCodes      String? // צרכים שעלו (לספירה מול הצורך)
   partnerName    String?
+  details        String? // JSON: פירוט ההתערבויות שנפתחת להן רשימה (זכויות, שיח טיפולי, תביעה אחרת)
   format         String? // FRONTAL | ZOOM
   duration       String? // UP_TO_30 | 30_TO_60 | HOUR | OVER_HOUR
   summary        String?

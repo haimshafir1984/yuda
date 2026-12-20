@@ -219,11 +219,11 @@ async function seedCare(prisma: PrismaClient, members: Members) {
     const plan = await care.createPlan(care.planCreateSchema.parse({ memberId: M('לאה דהן'), socialWorker: 'שירה אדלר', acceptException: true, yehudaApproval: true }));
     await care.updatePlan(plan.id, care.planUpdateSchema.parse({
       background: 'מעוניינת לחזק קשרים חברתיים ולקבל מידע על זכויות. נתונים בדויים להדגמה.',
-      needs: [{ code: 'SOCIAL_TIES' }, { code: 'RIGHTS_MEDIATION' }],
-      responses: [{ code: 'SW_ACCOMPANIMENT' }, { code: 'WORKSHOPS' }, { code: 'COMMUNITY_EVENTS' }],
+      needs: [{ code: 'SOCIAL_TIES', detail: 'להכיר אנשים חדשים' }, { code: 'WORK_EDUCATION', detail: 'בירור אפשרויות לימוד' }],
+      responses: [{ code: 'SW_ACCOMPANIMENT', detail: 'פגישה שבועית' }, { code: 'WORKSHOPS', detail: 'סדנה אחת בסמסטר' }, { code: 'COMMUNITY_EVENTS', detail: 'ארוחות שישי' }],
     }));
     await care.startPlan(plan.id);
-    await care.addPlanEntry(plan.id, entry({ kind: 'MEETING', date: iso(0), topics: ['ONGOING_FOLLOWUP'], needCodes: ['SOCIAL_TIES'], format: 'FRONTAL', duration: 'HOUR', summary: 'פגישת פתיחה: הוגדרו מטרות ראשונות.' }));
+    await care.addPlanEntry(plan.id, entry({ kind: 'MEETING', date: iso(0), interventions: ['STUDY_GUIDANCE', 'INFO_ACCESS', 'THERAPEUTIC_TALK'], details: { info: ['HOUSING', 'NATIONAL_INSURANCE'], talk: ['SOCIAL'] }, format: 'FRONTAL', duration: 'HOUR', summary: 'פגישת פתיחה: הוגדרו מטרות ראשונות.' }));
   }
 
   if (!(await prisma.personalPlan.findFirst({ where: { memberId: M('נעמי סבג') } }))) {

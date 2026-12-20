@@ -19,15 +19,15 @@ function DetailedPicker({ groups, value, onChange, required }: { groups: { title
   return (
     <div className="space-y-3">
       {groups.map((g) => (
-        <fieldset key={g.title}>
-          <legend className="mb-1 text-sm font-semibold text-slate-700">{g.title}</legend>
+        <fieldset key={g.title || 'top'}>
+          {g.title && <legend className="mb-1 text-sm font-semibold text-slate-700">{g.title}</legend>}
           <div className="space-y-2">
             {Object.entries(g.items).map(([code, label]) => {
               const chosen = find(code);
               return (
                 <div key={code} className="flex flex-wrap items-center gap-2">
                   <span className="w-64"><Checkbox label={code === required ? <>{label} <span className="text-red-600" aria-hidden>*</span><span className="sr-only">(חובה)</span></> : label} checked={!!chosen} onChange={(c) => onChange(c ? [...value, { code, detail: '' }] : value.filter((v) => v.code !== code))} /></span>
-                  {chosen && <Input aria-label={`פירוט: ${label}`} placeholder="פירוט קצר" className="min-w-56 flex-1" value={chosen.detail} onChange={(e) => onChange(value.map((v) => (v.code === code ? { ...v, detail: e.target.value } : v)))} />}
+                  {chosen && <Input aria-label={`פירוט: ${label}`} placeholder="פירוט קצר (חובה)" required className="min-w-56 flex-1" value={chosen.detail} onChange={(e) => onChange(value.map((v) => (v.code === code ? { ...v, detail: e.target.value } : v)))} />}
                 </div>
               );
             })}
@@ -46,7 +46,7 @@ function BuildForm({ p, meta, onDone }: { p: PlanFull; meta: CareMeta; onDone: (
   const setExt = (i: number, patch: Partial<PlanFull['externalCurrent'][number]>) => setF({ ...f, externalCurrent: f.externalCurrent.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (
     <Card className="space-y-5 p-5">
-      <Field label="רקע"><Textarea className="min-h-24" value={f.background} onChange={(e) => setF({ ...f, background: e.target.value })} /></Field>
+      <Field label="רקע" required hint="חובה לפני ההתנעה"><Textarea className="min-h-24" value={f.background} onChange={(e) => setF({ ...f, background: e.target.value })} /></Field>
       <div><h3 className="mb-2 font-semibold text-slate-900">הצרכים של החבר</h3><DetailedPicker groups={meta.needGroups} value={f.needs} onChange={(needs) => setF({ ...f, needs })} /></div>
       <div>
         <h3 className="mb-2 font-semibold text-slate-900">מענים חיצוניים שהוא מקבל כיום</h3>
@@ -62,10 +62,26 @@ function BuildForm({ p, meta, onDone }: { p: PlanFull; meta: CareMeta; onDone: (
           <Button size="sm" onClick={() => setF({ ...f, externalCurrent: [...f.externalCurrent, { type: Object.keys(meta.externalTypes)[0], provider: Object.keys(meta.externalProviders)[0], detail: '' }] })}><Plus className="size-4" aria-hidden /> הוסף מענה</Button>
         </div>
       </div>
-      <div><h3 className="mb-2 font-semibold text-slate-900">המענים שיקבל בחצר</h3><DetailedPicker groups={responseGroups} value={f.responses} onChange={(responses) => setF({ ...f, responses })} required={meta.alwaysResponse} /><p className="mt-2 text-xs text-slate-500">ליווי עו״ס (*) הוא מענה חובה, ובלעדיו אי אפשר להתניע את התכנית.</p></div>
+      <div><h3 className="mb-2 font-semibold text-slate-900">המענים שיקבל בחצר</h3><DetailedPicker groups={responseGroups} value={f.responses} onChange={(responses) => setF({ ...f, responses })} required={meta.alwaysResponse} /><p className="mt-2 text-xs text-slate-500">ליווי עו״ס (*) הוא מענה חובה. רקע ופירוט קצר ליד כל צורך וכל מענה שסומנו הם חובה, ובלעדיהם אי אפשר להתניע את התכנית. עד ההתנעה אפשר לשמור טיוטה.</p></div>
       {error && <InlineAlert tone="red">{error}</InlineAlert>}
       <div className="flex gap-2"><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button><Button onClick={onDone} disabled={save.isPending}>ביטול</Button></div>
     </Card>
+  );
+}
+
+/** מימוש ליווי עו״ס: כל ההתערבויות מצטברות כאן, מתחת לכותרות משנה לפי הקטגוריה */
+function SwSections({ p, meta }: { p: PlanFull; meta: CareMeta }) {
+  const sections = Object.entries(meta.swSections).filter(([k]) => p.realization.swSections[k]?.length);
+  if (!sections.length) return <span className="text-slate-400">עדיין אין</span>;
+  return (
+    <div className="space-y-3">
+      {sections.map(([k, label]) => (
+        <div key={k}>
+          <h4 className="mb-0.5 text-xs font-semibold text-slate-600">ליווי אישי ע״י עו״ס - {label}</h4>
+          <ul className="space-y-0.5">{p.realization.swSections[k].map((i, n) => <li key={n}>{fmtDate(i.date)}: {i.text}</li>)}</ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -87,14 +103,14 @@ function PlanAndRealization({ p, meta }: { p: PlanFull; meta: CareMeta }) {
             {p.needs.map((n) => (
               <tr key={n.code} className="border-b border-slate-100 align-top">
                 <td className="p-3"><Badge tone="blue">צורך</Badge> <b>{needText(meta, n.code)}</b>{n.detail && <span className="block text-slate-600">{n.detail}</span>}</td>
-                <td className="p-3">{r.needCounts[n.code] ? `עלה ${r.needCounts[n.code]} פעמים בפגישות ובשיחות` : <span className="text-slate-400">עדיין לא עלה</span>}</td>
+                <td className="p-3 text-slate-400" aria-label="אין מימוש מול צרכים">—</td>
               </tr>
             ))}
             {p.responses.map((x) => (
               <tr key={x.code} className="border-b border-slate-100 align-top">
                 <td className="p-3"><Badge tone="teal">מענה</Badge> <b>{responseText(meta, x.code)}</b>{x.detail && <span className="block text-slate-600">{x.detail}</span>}</td>
                 <td className="p-3">
-                  {(r.byResponse[x.code] ?? []).length ? (
+                  {x.code === meta.alwaysResponse ? <SwSections p={p} meta={meta} /> : (r.byResponse[x.code] ?? []).length ? (
                     <ul className="space-y-0.5">{r.byResponse[x.code].slice(0, 8).map((i, k) => <li key={k}>{fmtDate(i.date)}: {i.text}</li>)}{r.byResponse[x.code].length > 8 && <li className="text-slate-500">ועוד {r.byResponse[x.code].length - 8}</li>}</ul>
                   ) : <span className="text-slate-400">עדיין אין</span>}
                 </td>
@@ -238,7 +254,7 @@ export default function PlanCard() {
         <TabsContent value="referrals"><ReferralsCard meta={m} referrals={p.referrals} /></TabsContent>
       </Tabs>
 
-      <EntryDialog meta={m} kind={entryKind} url={`/plans/${p.id}/entries`} isPlan planStatus={p.status} needs={p.needs.map((n) => n.code)} openReferrals={p.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />
+      <EntryDialog meta={m} kind={entryKind} url={`/plans/${p.id}/entries`} isPlan planStatus={p.status} openReferrals={p.referrals.filter((r) => r.open)} onClose={() => setEntryKind(null)} />
       <ConfirmDialog open={confirm === 'start'} onOpenChange={(o) => !o && setConfirm(null)} title="התנעת התכנית" confirmLabel="התנע" loading={start.isPending} onConfirm={() => start.mutate(undefined)}
         description={p.subsidized ? `מרגע ההתנעה ${p.memberName} משויך לביטוח לאומי. מכסה: ${m.quota.used} מתוך ${m.quota.limit}.` : 'התכנית תותנע ללא שיוך לביטוח לאומי.'} />
       <ConfirmDialog open={confirm === 'discard'} onOpenChange={(o) => !o && setConfirm(null)} title="העברה לסל המחזור" confirmLabel="העבר" loading={discard.isPending} onConfirm={() => discard.mutate(undefined)} description="לטיוטה שלא יצאה לפועל. אפשר לשחזר אותה." />

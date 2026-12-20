@@ -6,7 +6,7 @@ import { AppError, notFound } from '../errors';
 import { addDays, ageFromBirthYear, parseDateOnly, toDateOnly, todayDateOnly } from '../lib/dates';
 import {
   ACTIVITY_NEEDS_DETAIL, ACTIVITY_TYPES, ALWAYS_RESPONSE, CLAIM_TYPES, CLOSED_REFERRALS, DURATIONS, ENTRY_KINDS, EXTERNAL_PROVIDERS, EXTERNAL_TYPES, FORMATS, INTERVENTIONS, NATURES, NEED_GROUPS,
-  PLAN_END_REASONS, REFERRAL_STATUS, RESPONSE_GROUPS, RIGHTS_TOPICS, SUPPORT_TOPICS,
+  CLAIM_SECTION, INFO_SECTION, INFO_TOPICS, INTERVENTION_SECTION, LEGACY_NEEDS, PLAN_END_REASONS, REFERRAL_STATUS, RESPONSE_GROUPS, RIGHTS_TOPICS, SUPPORT_TOPICS, SW_SECTIONS, TALK_TOPICS,
 } from './careMeta';
 
 /**
@@ -19,7 +19,7 @@ const optStr = (max = 3000) => z.preprocess(emptyToNull, z.string().trim().max(m
 const dateStr = z.string({ required_error: 'יש לבחור תאריך' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין');
 const optDate = z.preprocess(emptyToNull, dateStr.nullable().optional());
 const keys = (r: Record<string, string>) => Object.keys(r) as [string, ...string[]];
-const NEEDS = Object.assign({}, ...NEED_GROUPS.map((g) => g.items)) as Record<string, string>;
+const NEEDS = Object.assign({}, LEGACY_NEEDS, ...NEED_GROUPS.map((g) => g.items)) as Record<string, string>;
 const RESPONSES = Object.assign({}, ...RESPONSE_GROUPS.map((g) => g.items)) as Record<string, string>;
 const isResponse = (code: string) => code in RESPONSES || (code.startsWith('REF:') && code.slice(4) in EXTERNAL_TYPES);
 const fieldError = (field: string, message: string) => new AppError(400, 'VALIDATION', message, { fields: { [field]: message } });
@@ -100,8 +100,21 @@ async function loadPlan(id: number) {
   return p;
 }
 
+/** פירוט התערבויות שנפתחת להן רשימה. נשמר כ-JSON בתיעוד */
+const detailsSchema = z.object({
+  info: z.array(z.enum(keys(INFO_TOPICS))).default([]),
+  infoOther: optStr(200),
+  claimOther: optStr(200),
+  talk: z.array(z.enum(keys(TALK_TOPICS))).default([]),
+});
+type EntryDetails = { info: string[]; infoOther: string | null; claimOther: string | null; talk: string[] };
+const parseDetails = (v: string | null): EntryDetails => {
+  const d = v ? (JSON.parse(v) as Partial<EntryDetails>) : {};
+  return { info: d.info ?? [], infoOther: d.infoOther ?? null, claimOther: d.claimOther ?? null, talk: d.talk ?? [] };
+};
+
 const entryDto = (e: CareEntry) => ({
-  id: e.id, kind: e.kind, date: toDateOnly(e.date)!, topics: csv(e.topics), interventions: csv(e.interventions), claimTypes: csv(e.claimTypes), needCodes: csv(e.needCodes),
+  id: e.id, kind: e.kind, date: toDateOnly(e.date)!, topics: csv(e.topics), interventions: csv(e.interventions), claimTypes: csv(e.claimTypes), needCodes: csv(e.needCodes), details: parseDetails(e.details),
   partnerName: e.partnerName, format: e.format, duration: e.duration, summary: e.summary, contactName: e.contactName, contactRole: e.contactRole, responseCode: e.responseCode, author: e.author,
 });
 const referralDto = (r: CareReferral) => ({
@@ -141,6 +154,26 @@ export async function listPlans(f: { status?: string; socialWorker?: string; mem
   }));
 }
 
+/** ההתערבויות של פגישה אחת, כל אחת עם הכותרת שמתחתיה היא מופיעה במימוש (לפי המסמך של המאפיינת) */
+function interventionLines(e: CareEntry): { section: string; text: string }[] {
+  const d = parseDetails(e.details);
+  const claims = csv(e.claimTypes);
+  const out: { section: string; text: string }[] = [];
+  for (const code of csv(e.interventions)) {
+    const label = INTERVENTIONS[code] ?? code;
+    if (code === 'INFO_ACCESS' && d.info.length) {
+      for (const t of d.info) out.push({ section: INFO_SECTION[t] ?? 'RIGHTS', text: `${label}: ${t === 'OTHER_TOPIC' && d.infoOther ? `אחר, ${d.infoOther}` : INFO_TOPICS[t]}` });
+    } else if (code === 'CLAIM' && claims.length) {
+      for (const t of claims) out.push({ section: CLAIM_SECTION[t] ?? 'RIGHTS', text: `${label}: ${t === 'OTHER_CLAIM' && d.claimOther ? `אחר, ${d.claimOther}` : CLAIM_TYPES[t]}` });
+    } else if (code === 'THERAPEUTIC_TALK' && d.talk.length) {
+      for (const t of d.talk) out.push({ section: 'TALK', text: TALK_TOPICS[t] });
+    } else if (INTERVENTION_SECTION[code]) {
+      out.push({ section: INTERVENTION_SECTION[code], text: label });
+    }
+  }
+  return out;
+}
+
 /** מימוש התכנית בפועל: פעילות מתועדת ששייכת למענה שהוגדר משתבצת מולו אוטומטית */
 async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
   const planned = json<{ code: string; detail: string }>(p.responses);
@@ -150,6 +183,7 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
   // מענה שלא תוכנן אבל קרה בפועל (למשל סדנה שנרשם אליה) מוצג גם הוא במימוש
   const push = (code: string, date: Date, text: string) => { (items[code] ??= []).push({ date: toDateOnly(date)!, text }); };
   const activities: { date: string; type: string; text: string }[] = [];
+  const swSections: Record<string, { date: string; text: string }[]> = {};
   const codeOf = (w: { activityType: string; socialType: string | null; kind: string }) =>
     w.activityType === 'SERIES' ? 'SERIES' : w.socialType === 'BUREAUCRACY_HAPPENING' ? 'HAPPENING' : w.kind === 'EVENT' ? 'COMMUNITY_EVENTS' : 'WORKSHOPS';
 
@@ -182,18 +216,13 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
   for (const e of p.entries) {
     if (e.kind === 'ACTIVITY' && e.responseCode?.startsWith('ACT:')) activities.push({ date: toDateOnly(e.date)!, type: e.responseCode.slice(4), text: e.summary ?? '' });
     else if (e.kind === 'ACTIVITY' && e.responseCode) push(e.responseCode, e.date, e.summary ?? 'פעילות לא מתועדת');
-    else if (e.kind === 'MEETING' || e.kind === 'CALL') {
-      push(ALWAYS_RESPONSE, e.date, ENTRY_KINDS[e.kind]);
+    else if (e.kind === 'MEETING') {
+      // כל ההתערבויות נרשמות מול "תהליך ליווי על ידי עו"ס", מתחת לכותרת משנה לפי הקטגוריה. מול הצרכים אין מימוש
+      for (const l of interventionLines(e)) (swSections[l.section] ??= []).push({ date: toDateOnly(e.date)!, text: l.text });
       // קישור לגורם חיצוני בפגישה מתועד מול סוג המענה שנבחר
-      if (e.kind === 'MEETING' && e.responseCode?.startsWith('REF:')) push(e.responseCode, e.date, e.partnerName ?? 'גורם חיצוני');
+      if (e.responseCode?.startsWith('REF:')) push(e.responseCode, e.date, e.partnerName ?? 'גורם חיצוני');
     }
   }
-
-  // כל פעם שצורך שהוגדר עלה בפגישה או בשיחה: +1 מולו
-  const needCounts: Record<string, number> = {};
-  for (const e of p.entries) for (const n of csv(e.needCodes)) needCounts[n] = (needCounts[n] ?? 0) + 1;
-  const interventionCounts: Record<string, number> = {};
-  for (const e of p.entries) for (const n of csv(e.interventions)) interventionCounts[n] = (interventionCounts[n] ?? 0) + 1;
 
   let timeline: { elapsedDays: number; totalDays: number; percent: number } | null = null;
   if (from && p.plannedEndDate) {
@@ -203,11 +232,11 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
   }
   for (const list of Object.values(items)) list.sort((a, b) => b.date.localeCompare(a.date));
   activities.sort((a, b) => b.date.localeCompare(a.date));
+  for (const list of Object.values(swSections)) list.sort((a, b) => b.date.localeCompare(a.date));
   return {
     byResponse: items,
+    swSections,
     activities,
-    needCounts,
-    interventionCounts,
     meetings: p.entries.filter((e) => e.kind === 'MEETING').length,
     successfulReferrals: p.referrals.filter((r) => r.status === 'STARTED').map(referralDto),
     timeline,
@@ -301,6 +330,10 @@ export async function startPlan(id: number) {
     throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש לסמן ליווי עו"ס (מענה חובה)');
   if (json<{ code: string }>(p.responses).filter((r) => r.code !== ALWAYS_RESPONSE).length === 0)
     throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש להגדיר לפחות מענה אחד מלבד ליווי העו"ס');
+  // רקע חובה, ופירוט קצר חובה ליד כל צורך וכל מענה שסומנו
+  if (!p.background?.trim()) throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש למלא את הרקע (חובה)');
+  if ([...json<{ detail: string }>(p.needs), ...json<{ detail: string }>(p.responses)].some((x) => !x.detail?.trim()))
+    throw new AppError(422, 'PLAN_INCOMPLETE', 'לפני ההתנעה יש למלא פירוט קצר ליד כל צורך וכל מענה שסומנו (חובה)');
   if (p.subsidized && !p.member.nationalInsurance) {
     const q = await quota();
     if (q.used >= q.limit) throw new AppError(409, 'QUOTA_FULL', `מכסת השיוכים לביטוח לאומי לשנת ${q.year} מלאה (${q.used} מתוך ${q.limit})`);
@@ -351,6 +384,7 @@ export const entrySchema = z.object({
   interventions: z.array(z.enum(keys(INTERVENTIONS))).default([]),
   claimTypes: z.array(z.enum(keys(CLAIM_TYPES))).default([]),
   needCodes: z.array(z.string()).default([]),
+  details: detailsSchema.default({}),
   partnerName: optStr(200),
   format: z.preprocess(emptyToNull, z.enum(keys(FORMATS)).nullable().optional()),
   duration: z.preprocess(emptyToNull, z.enum(keys(DURATIONS)).nullable().optional()),
@@ -374,11 +408,13 @@ function validateEntry(e: EntryInput, target: 'plan' | 'consultation', planStatu
   if (e.kind === 'EXTERNAL' && !e.contactName) throw fieldError('contactName', 'יש להזין את שם הגורם');
   if (!e.summary && e.kind !== 'ACTIVITY') throw fieldError('summary', e.kind === 'MEETING' && target === 'plan' ? 'סיכום פגישה הוא שדה חובה' : 'יש להזין פרטים');
   if (e.kind === 'MEETING' && target === 'plan') {
-    if (!e.topics.some((t) => t in SUPPORT_TOPICS)) throw fieldError('topics', 'חובה לבחור בניית תוכנית אישית או מעקב וליווי שוטף');
-    // לפני התנעה רק בניית תכנית, אחרי התנעה רק מעקב וליווי שוטף
-    if (planStatus === 'DRAFT' && !e.topics.includes('BUILD_PLAN')) throw fieldError('topics', 'לפני התנעת התכנית יש לבחור בניית תוכנית אישית');
-    if (planStatus === 'ACTIVE' && !e.topics.includes('ONGOING_FOLLOWUP')) throw fieldError('topics', 'אחרי התנעת התכנית יש לבחור מעקב וליווי שוטף');
+    if (e.interventions.includes('INFO_ACCESS')) {
+      if (!e.details.info.length) throw fieldError('info', 'יש לבחור איזה זכויות ושירותים');
+      if (e.details.info.includes('OTHER_TOPIC') && !e.details.infoOther) throw fieldError('infoOther', 'יש לפרט');
+    }
     if (e.interventions.includes('CLAIM') && !e.claimTypes.length) throw fieldError('claimTypes', 'יש לבחור את סוג התביעה');
+    if (e.interventions.includes('CLAIM') && e.claimTypes.includes('OTHER_CLAIM') && !e.details.claimOther) throw fieldError('claimOther', 'יש לפרט');
+    if (e.interventions.includes('THERAPEUTIC_TALK') && !e.details.talk.length) throw fieldError('talk', 'יש לבחור את נושא השיח');
     if (e.interventions.includes('EXTERNAL_PARTNER') && !e.partnerName) throw fieldError('partnerName', 'יש להזין את שם הגורם');
     if (e.interventions.includes('EXTERNAL_PARTNER') && !(e.responseCode?.startsWith('REF:') && e.responseCode.slice(4) in EXTERNAL_TYPES)) throw fieldError('responseCode', 'יש לבחור את סוג המענה');
   }
@@ -396,6 +432,12 @@ async function saveEntry(owner: { planId?: number; consultationId?: number }, e:
         interventions: e.interventions.join(',') || null,
         claimTypes: e.interventions.includes('CLAIM') ? e.claimTypes.join(',') || null : null,
         needCodes: e.needCodes.join(',') || null,
+        details: meeting ? JSON.stringify({
+          info: e.interventions.includes('INFO_ACCESS') ? e.details.info : [],
+          infoOther: e.interventions.includes('INFO_ACCESS') && e.details.info.includes('OTHER_TOPIC') ? e.details.infoOther ?? null : null,
+          claimOther: e.interventions.includes('CLAIM') && e.claimTypes.includes('OTHER_CLAIM') ? e.details.claimOther ?? null : null,
+          talk: e.interventions.includes('THERAPEUTIC_TALK') ? e.details.talk : [],
+        }) : null,
         partnerName: e.interventions.includes('EXTERNAL_PARTNER') ? e.partnerName ?? null : null,
         format: meeting ? e.format ?? 'FRONTAL' : null,
         duration: meeting ? e.duration ?? 'HOUR' : null,
@@ -422,10 +464,10 @@ async function saveEntry(owner: { planId?: number; consultationId?: number }, e:
 export async function addPlanEntry(planId: number, input: EntryInput) {
   const p = await loadPlan(planId);
   requireOpen(p);
-  // לפני התנעה אין התערבויות וצרכים מהתכנית בפגישה
-  const entry = input.kind === 'MEETING' && p.status === 'DRAFT'
-    ? { ...input, topics: input.topics.filter((t) => t !== 'ONGOING_FOLLOWUP'), interventions: [], claimTypes: [], partnerName: null, needCodes: [] }
-    : input.kind === 'MEETING' ? { ...input, topics: input.topics.filter((t) => t !== 'BUILD_PLAN') } : input;
+  // לפני התנעה אין התערבויות בפגישה. נושאי הפגישה וצרכים שעלו בוטלו, ולכן לא נשמרים
+  const entry = input.kind === 'MEETING'
+    ? { ...input, topics: [], needCodes: [], ...(p.status === 'DRAFT' ? { interventions: [], claimTypes: [], partnerName: null, details: detailsSchema.parse({}) } : {}) }
+    : input;
   validateEntry(entry, 'plan', p.status);
   await saveEntry({ planId }, entry);
   return getPlan(planId);

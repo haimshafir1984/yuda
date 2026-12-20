@@ -19,6 +19,11 @@ export interface CareMeta {
   supportTopics: Labels;
   rightsTopics: Labels;
   interventions: Labels;
+  interventionGroups: { title: string; items: string[] }[];
+  infoTopics: Labels;
+  talkTopics: Labels;
+  swSections: Labels;
+  legacyNeeds: Labels;
   claimTypes: Labels;
   formats: Labels;
   durations: Labels;
@@ -32,8 +37,9 @@ export interface CareMeta {
   natures: Labels;
   quota: { year: number; limit: number; used: number };
 }
+export interface EntryDetails { info: string[]; infoOther: string | null; claimOther: string | null; talk: string[] }
 export interface CareEntry {
-  id: number; kind: string; date: string; topics: string[]; interventions: string[]; claimTypes: string[]; needCodes: string[]; partnerName: string | null; format: string | null; duration: string | null;
+  id: number; kind: string; date: string; topics: string[]; interventions: string[]; claimTypes: string[]; needCodes: string[]; details: EntryDetails; partnerName: string | null; format: string | null; duration: string | null;
   summary: string | null; contactName: string | null; contactRole: string | null; responseCode: string | null; author: string | null;
 }
 export interface CareReferral { id: number; orgName: string; referredAt: string; status: string; statusUpdatedAt: string; open: boolean }
@@ -52,8 +58,7 @@ export interface PlanFull extends PlanRow {
   referrals: CareReferral[];
   realization: {
     byResponse: Record<string, { date: string; text: string }[]>;
-    needCounts: Record<string, number>;
-    interventionCounts: Record<string, number>;
+    swSections: Record<string, { date: string; text: string }[]>;
     meetings: number;
     successfulReferrals: CareReferral[];
     timeline: { elapsedDays: number; totalDays: number; percent: number } | null;
@@ -81,7 +86,7 @@ export const responseText = (meta: CareMeta, code: string) => {
   for (const g of meta.responseGroups) if (g.items[code]) return g.items[code];
   return code;
 };
-export const needText = (meta: CareMeta, code: string) => meta.needGroups.map((g) => g.items[code]).find(Boolean) ?? code;
+export const needText = (meta: CareMeta, code: string) => meta.needGroups.map((g) => g.items[code]).find(Boolean) ?? meta.legacyNeeds[code] ?? code;
 const list = (codes: string[], labels: Labels) => codes.map((c) => labels[c] ?? c).join(', ');
 
 export function CheckList({ legend, options, value, onChange, error, hideLegend, small }: { legend: string; options: Labels; value: string[]; onChange: (v: string[]) => void; error?: string; hideLegend?: boolean; small?: boolean }) {
@@ -97,13 +102,13 @@ export function CheckList({ legend, options, value, onChange, error, hideLegend,
 }
 
 const blank = (kind: string) => ({
-  kind, date: todayStr(), topics: [] as string[], interventions: [] as string[], claimTypes: [] as string[], needCodes: [] as string[], partnerName: '', format: 'FRONTAL', duration: 'HOUR',
+  kind, date: todayStr(), topics: [] as string[], interventions: [] as string[], claimTypes: [] as string[], needCodes: [] as string[], details: { info: [] as string[], infoOther: '', claimOther: '', talk: [] as string[] }, partnerName: '', format: 'FRONTAL', duration: 'HOUR',
   summary: '', contactName: '', contactRole: '', responseCode: '', referralUpdates: {} as Record<number, string>,
 });
 
 /** הוספת תיעוד: פגישה, שיחה, התכתבות, אינטראקציה עם גורם חיצוני, ביטול, או פעילות לא מתועדת */
-export function EntryDialog({ meta, kind, url, isPlan, planStatus, needs, openReferrals, onClose }: {
-  meta: CareMeta; kind: string | null; url: string; isPlan: boolean; planStatus?: string; needs: string[]; openReferrals: CareReferral[]; onClose: () => void;
+export function EntryDialog({ meta, kind, url, isPlan, planStatus, openReferrals, onClose }: {
+  meta: CareMeta; kind: string | null; url: string; isPlan: boolean; planStatus?: string; openReferrals: CareReferral[]; onClose: () => void;
 }) {
   const [f, setF] = useState(blank(''));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -114,10 +119,10 @@ export function EntryDialog({ meta, kind, url, isPlan, planStatus, needs, openRe
     { success: 'התיעוד נשמר', silentCodes: ['VALIDATION'], onSuccess: close, onError: (e: ApiError) => setErrors(e.code === 'VALIDATION' ? e.fields : { _: e.message }) },
   );
   const planMeeting = isPlan && f.kind === 'MEETING';
-  // לפני התנעה רק בניית תכנית, אחרי התנעה רק מעקב וליווי שוטף
-  const supportOptions = planMeeting && planStatus === 'DRAFT' ? { BUILD_PLAN: meta.supportTopics.BUILD_PLAN } : planMeeting && planStatus === 'ACTIVE' ? { ONGOING_FOLLOWUP: meta.supportTopics.ONGOING_FOLLOWUP } : meta.supportTopics;
   const activityNeedsDetail = f.kind === 'ACTIVITY' && meta.activityDetailTypes.includes(f.responseCode.replace('ACT:', ''));
   const set = <K extends keyof ReturnType<typeof blank>>(k: K, v: ReturnType<typeof blank>[K]) => { setF((p) => ({ ...p, [k]: v })); setErrors((p) => ({ ...p, [k]: '' })); };
+  const setDetail = <K extends keyof EntryDetails>(k: K, v: ReturnType<typeof blank>['details'][K]) => { setF((p) => ({ ...p, details: { ...p.details, [k]: v } })); setErrors((p) => ({ ...p, [k]: '' })); };
+  const tick = (code: string, checked: boolean) => set('interventions', checked ? [...f.interventions, code] : f.interventions.filter((x) => x !== code));
   const summaryLabel = planMeeting ? 'סיכום פגישה' : f.kind === 'CANCELLED' ? 'תיאור הביטול' : 'פרטים';
 
   return (
@@ -143,16 +148,32 @@ export function EntryDialog({ meta, kind, url, isPlan, planStatus, needs, openRe
           )}
           {planMeeting && (
             <>
-              <section className="space-y-5 rounded-lg border border-slate-200 p-4">
-                <h3 className="text-base font-bold text-slate-900">נושאים שעלו בפגישה</h3>
-                <CheckList legend="תמיכה וליווי אישי" options={supportOptions} value={f.topics} onChange={(v) => set('topics', v)} error={errors.topics} />
-                <CheckList legend="מיצוי זכויות" options={meta.rightsTopics} value={f.topics} onChange={(v) => set('topics', v)} />
-              </section>
               {planStatus !== 'DRAFT' && (
                 <section className="space-y-5 rounded-lg border border-slate-200 p-4">
                   <h3 className="text-base font-bold text-slate-900">התערבויות בפגישה</h3>
-                  <CheckList hideLegend legend="התערבויות בפגישה" options={meta.interventions} value={f.interventions} onChange={(v) => set('interventions', v)} />
-                  {f.interventions.includes('CLAIM') && <CheckList small legend="סוג התביעה" options={meta.claimTypes} value={f.claimTypes} onChange={(v) => set('claimTypes', v)} error={errors.claimTypes} />}
+                  {meta.interventionGroups.map((g) => (
+                    <div key={g.title || 'last'} className="space-y-3">
+                      {g.title && <h4 className="text-sm font-semibold text-slate-800">{g.title}</h4>}
+                      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                        {g.items.map((code) => <Checkbox key={code} label={meta.interventions[code]} checked={f.interventions.includes(code)} onChange={(c) => tick(code, c)} />)}
+                      </div>
+                      {g.items.includes('INFO_ACCESS') && f.interventions.includes('INFO_ACCESS') && (
+                        <div className="space-y-2 rounded-md bg-slate-50 p-3">
+                          <CheckList small legend="איזה זכויות ושירותים?" options={meta.infoTopics} value={f.details.info} onChange={(v) => setDetail('info', v)} error={errors.info} />
+                          {f.details.info.includes('OTHER_TOPIC') && <Field label="אחר" required error={errors.infoOther}><Input value={f.details.infoOther} onChange={(e) => setDetail('infoOther', e.target.value)} /></Field>}
+                        </div>
+                      )}
+                      {g.items.includes('CLAIM') && f.interventions.includes('CLAIM') && (
+                        <div className="space-y-2 rounded-md bg-slate-50 p-3">
+                          <CheckList small legend="סוג התביעה" options={meta.claimTypes} value={f.claimTypes} onChange={(v) => set('claimTypes', v)} error={errors.claimTypes} />
+                          {f.claimTypes.includes('OTHER_CLAIM') && <Field label="אחר" required error={errors.claimOther}><Input value={f.details.claimOther} onChange={(e) => setDetail('claimOther', e.target.value)} /></Field>}
+                        </div>
+                      )}
+                      {g.items.includes('THERAPEUTIC_TALK') && f.interventions.includes('THERAPEUTIC_TALK') && (
+                        <div className="rounded-md bg-slate-50 p-3"><CheckList small legend="על מה היה השיח?" options={meta.talkTopics} value={f.details.talk} onChange={(v) => setDetail('talk', v)} error={errors.talk} /></div>
+                      )}
+                    </div>
+                  ))}
                   {f.interventions.includes('EXTERNAL_PARTNER') && (
                     <div className="space-y-4">
                       <Field label="סוג המענה" required error={errors.responseCode} hint="הרשימה זהה לבניית התכנית. הקישור מתועד מול המענה הזה במימוש">
@@ -168,9 +189,6 @@ export function EntryDialog({ meta, kind, url, isPlan, planStatus, needs, openRe
                 <Field label="משך הפגישה"><Select value={f.duration} onChange={(e) => set('duration', e.target.value)}>{Object.entries(meta.durations).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
               </div>
             </>
-          )}
-          {isPlan && planStatus !== 'DRAFT' && ['MEETING', 'CALL'].includes(f.kind) && needs.length > 0 && (
-            <CheckList legend="צרכים מהתכנית שעלו (נספרים במימוש)" options={Object.fromEntries(needs.map((c) => [c, needText(meta, c)]))} value={f.needCodes} onChange={(v) => set('needCodes', v)} />
           )}
           {f.kind === 'MEETING' && openReferrals.length > 0 && (
             <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3">
@@ -255,7 +273,9 @@ export function TimelineTable({ meta, entries }: { meta: CareMeta; entries: Care
                   <dl className="grid gap-3 sm:grid-cols-2">
                     {e.topics.length > 0 && row('נושאים שעלו בפגישה', list(e.topics, { ...meta.supportTopics, ...meta.rightsTopics }))}
                     {e.interventions.length > 0 && row('התערבויות בפגישה', list(e.interventions, meta.interventions))}
-                    {e.claimTypes.length > 0 && row('סוג התביעה', list(e.claimTypes, meta.claimTypes))}
+                    {e.details.info.length > 0 && row('זכויות ושירותים שהונגשו', list(e.details.info, meta.infoTopics) + (e.details.infoOther ? ` (${e.details.infoOther})` : ''))}
+                    {e.claimTypes.length > 0 && row('סוג התביעה', list(e.claimTypes, meta.claimTypes) + (e.details.claimOther ? ` (${e.details.claimOther})` : ''))}
+                    {e.details.talk.length > 0 && row('נושאי השיח הטיפולי', list(e.details.talk, meta.talkTopics))}
                     {e.partnerName && row('שם הגורם החיצוני', e.partnerName)}
                     {e.responseCode?.startsWith('REF:') && row('סוג המענה', responseText(meta, e.responseCode))}
                     {e.contactName && row('הגורם', `${e.contactName}${e.contactRole ? `, ${e.contactRole}` : ''}`)}

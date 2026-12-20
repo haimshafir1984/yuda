@@ -27,7 +27,7 @@ const build = (id: number) =>
     background: 'רקע',
     needs: [{ code: 'WORK_EDUCATION', detail: 'השלמת בגרויות' }],
     externalCurrent: [{ type: 'REHAB_BASKET', provider: 'HEALTH_MINISTRY', detail: 'חונך' }],
-    responses: [{ code: 'SW_ACCOMPANIMENT', detail: '' }, { code: 'WORKSHOPS', detail: 'סדנת קריירה' }, { code: 'REF:MENTORING', detail: '' }],
+    responses: [{ code: 'SW_ACCOMPANIMENT', detail: 'ליווי שוטף' }, { code: 'WORKSHOPS', detail: 'סדנת קריירה' }, { code: 'REF:MENTORING', detail: 'מנטורינג' }],
   });
 const startedPlan = async (memberId: number) => {
   const p = await mkPlan(memberId);
@@ -38,7 +38,7 @@ const startedPlan = async (memberId: number) => {
 };
 const member = async (id: number) => (await api().get(`/api/members/${id}`)).body;
 const meeting = (planId: number, over: Record<string, unknown> = {}) =>
-  api().post(`/api/plans/${planId}/entries`).send({ kind: 'MEETING', date: todayDateOnly(), topics: ['ONGOING_FOLLOWUP'], summary: 'סיכום', ...over });
+  api().post(`/api/plans/${planId}/entries`).send({ kind: 'MEETING', date: todayDateOnly(), summary: 'סיכום', ...over });
 
 beforeEach(async () => {
   await resetDb();
@@ -122,6 +122,24 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect(r.body.error.message).toContain('ליווי עו"ס');
   });
 
+  it('רקע חובה, ופירוט קצר חובה ליד כל צורך ומענה שסומנו: בלי זה אי אפשר להתניע, אבל אפשר לשמור טיוטה', async () => {
+    const p = await mkPlan(await mkMember());
+    const draft = { needs: [{ code: 'WORK_EDUCATION', detail: '' }], responses: [{ code: 'SW_ACCOMPANIMENT', detail: 'ליווי' }, { code: 'WORKSHOPS', detail: 'סדנה' }] };
+    await api().put(`/api/plans/${p.id}`).send({ ...draft, background: '' }).expect(200);
+    expect((await api().post(`/api/plans/${p.id}/start`)).body.error.message).toContain('הרקע');
+    await api().put(`/api/plans/${p.id}`).send({ background: 'רקע' }).expect(200);
+    expect((await api().post(`/api/plans/${p.id}/start`)).body.error.message).toContain('פירוט קצר');
+    await api().put(`/api/plans/${p.id}`).send({ needs: [{ code: 'WORK_EDUCATION', detail: 'בגרויות' }] }).expect(200);
+    expect((await api().post(`/api/plans/${p.id}/start`)).status).toBe(200);
+  });
+
+  it('הצורך "מיצוי זכויות ותיווך לשירותים" בוטל: לא מוצע בבחירה, אבל תכנית ישנה שהוגדר בה עדיין נשמרת', async () => {
+    const groups = (await api().get('/api/care-meta')).body.needGroups as { items: Record<string, string> }[];
+    expect(groups.some((g) => 'RIGHTS_MEDIATION' in g.items)).toBe(false);
+    const p = await mkPlan(await mkMember());
+    expect((await api().put(`/api/plans/${p.id}`).send({ needs: [{ code: 'RIGHTS_MEDIATION', detail: 'ישן' }] })).status).toBe(200);
+  });
+
   it('סל מחזור לטיוטה שלא הותנעה, עם שחזור; תכנית פעילה לא עוברת לסל', async () => {
     const p = await mkPlan(await mkMember());
     expect((await api().post(`/api/plans/${p.id}/discard`)).body.status).toBe('DISCARDED');
@@ -132,9 +150,12 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect((await api().post(`/api/plans/${active.id}/discard`)).status).toBe(409);
   });
 
-  it('פגישה: חובה נושא תמיכה וסיכום, סוג תביעה ושם גורם; ברירות מחדל פרונטלי ושעה', async () => {
+  it('פגישה: חובה סיכום, רשימות שנפתחות בהתערבויות, סוג תביעה ושם גורם; ברירות מחדל פרונטלי ושעה', async () => {
     const p = await startedPlan(await mkMember());
-    expect((await meeting(p.id, { topics: ['HOUSING'] })).body.error.details.fields.topics).toBeTruthy();
+    expect((await meeting(p.id, { interventions: ['INFO_ACCESS'] })).body.error.details.fields.info).toBeTruthy();
+    expect((await meeting(p.id, { interventions: ['INFO_ACCESS'], details: { info: ['OTHER_TOPIC'] } })).body.error.details.fields.infoOther).toBeTruthy();
+    expect((await meeting(p.id, { interventions: ['THERAPEUTIC_TALK'] })).body.error.details.fields.talk).toBeTruthy();
+    expect((await meeting(p.id, { interventions: ['CLAIM'], claimTypes: ['OTHER_CLAIM'] })).body.error.details.fields.claimOther).toBeTruthy();
     expect((await meeting(p.id, { summary: '' })).body.error.details.fields.summary).toBeTruthy();
     expect((await meeting(p.id, { interventions: ['CLAIM'] })).body.error.details.fields.claimTypes).toBeTruthy();
     expect((await meeting(p.id, { interventions: ['EXTERNAL_PARTNER'] })).body.error.details.fields.partnerName).toBeTruthy();
@@ -143,15 +164,31 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect(ok.body.entries[0]).toMatchObject({ format: 'FRONTAL', duration: 'HOUR' });
   });
 
-  it('פגישה לפני התנעה: רק בניית תכנית, בלי התערבויות; אחרי התנעה: רק מעקב וליווי שוטף', async () => {
+  it('פגישה לפני התנעה: בלי התערבויות; נושאי הפגישה והצרכים שעלו בוטלו ולא נשמרים', async () => {
     const draft = await mkPlan(await mkMember());
-    expect((await meeting(draft.id, { topics: ['ONGOING_FOLLOWUP'] })).body.error.details.fields.topics).toBeTruthy();
     const ok = await meeting(draft.id, { topics: ['BUILD_PLAN'], interventions: ['CLAIM'], claimTypes: ['GENERAL_DISABILITY'], needCodes: ['WORK_EDUCATION'] });
     expect(ok.status).toBe(201);
-    expect(ok.body.entries[0]).toMatchObject({ interventions: [], needCodes: [] });
+    expect(ok.body.entries[0]).toMatchObject({ topics: [], interventions: [], needCodes: [] });
     const started = await startedPlan(await mkMember());
-    expect((await meeting(started.id, { topics: ['BUILD_PLAN'] })).body.error.details.fields.topics).toBeTruthy();
-    expect((await meeting(started.id, { topics: ['ONGOING_FOLLOWUP'] })).status).toBe(201);
+    expect((await meeting(started.id, { topics: ['HOUSING'], needCodes: ['WORK_EDUCATION'] })).body.entries[0]).toMatchObject({ topics: [], needCodes: [] });
+  });
+
+  it('מימוש: כל ההתערבויות מצטברות מול ליווי עו"ס בכותרות משנה לפי המסמך, ומול הצרכים אין מימוש', async () => {
+    const p = await startedPlan(await mkMember());
+    await meeting(p.id, {
+      interventions: ['STUDY_GUIDANCE', 'INFO_ACCESS', 'CLAIM', 'COMMITTEE_DOCS', 'DOCUMENTS', 'THERAPEUTIC_TALK'],
+      claimTypes: ['GENERAL_DISABILITY', 'ARNONA_DISCOUNT'],
+      details: { info: ['NATIONAL_INSURANCE', 'HOUSING', 'EMPLOYMENT'], talk: ['FAMILY'] },
+    }).expect(201);
+    const real = (await api().get(`/api/plans/${p.id}`)).body.realization;
+    const texts = (s: string) => (real.swSections[s] as { text: string }[]).map((x) => x.text).sort();
+    expect(texts('STUDIES_WORK')).toEqual(['הכוונה ללימודים', 'הנגשת מידע על זכויות ושירותים: תעסוקה']);
+    expect(texts('RIGHTS')).toEqual(['הגשת תביעה: הנחה בארנונה', 'הנגשת מידע על זכויות ושירותים: דיור']);
+    expect(texts('REHAB')).toEqual(['איסוף מסמכים לוועדה', 'הגשת תביעה: נכות כללית לביטוח לאומי', 'הנגשת מידע על זכויות ושירותים: ביטוח לאומי']);
+    expect(texts('BUREAU')).toEqual(['איסוף מסמכים']);
+    expect(texts('TALK')).toEqual(['שיח על קשרים משפחתיים']);
+    expect(real.needCounts).toBeUndefined();
+    expect(real.byResponse.SW_ACCOMPANIMENT).toEqual([]);
   });
 
   it('פעילות לא מתועדת: סוג, פירוט בשלושה האחרונים, וחמישי בחצר רק ביום חמישי', async () => {
@@ -179,7 +216,7 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect(second.body.realization.byResponse['REF:MENTORING']).toHaveLength(2);
   });
 
-  it('מימוש: נוכחות בפעילות ששייכת למענה משתבצת אוטומטית, צרכים נספרים, ופעילות לא מתועדת מוזנת ידנית', async () => {
+  it('מימוש: נוכחות בפעילות ששייכת למענה משתבצת אוטומטית, ופעילות לא מתועדת מוזנת ידנית', async () => {
     const id = await mkMember();
     const p = await startedPlan(id);
     const w = await api().post('/api/workshops').send({ kind: 'WORKSHOP', name: 'סדנת קריירה', startDate: todayDateOnly(), startTime: '10:00', endTime: '12:00' });
@@ -187,8 +224,8 @@ describe('בניית תכנית ומחזור חיים', () => {
     const reg = await api().post(`/api/workshops/${w.body.id}/registrations`).send({ memberId: id });
     const session = await prisma.workshopSession.findFirstOrThrow({ where: { workshopId: w.body.id } });
     await prisma.attendance.create({ data: { registrationId: reg.body.id, sessionId: session.id, status: 'PRESENT' } });
-    await meeting(p.id, { needCodes: ['WORK_EDUCATION'] });
-    await meeting(p.id, { needCodes: ['WORK_EDUCATION'] });
+    await meeting(p.id);
+    await meeting(p.id);
     // פעילות בקהילה לא הוגדרה כמענה, אבל נוכחות בה מופיעה במימוש
     const ev = await api().post('/api/workshops').send({ kind: 'EVENT', name: 'אירוע קהילה', startDate: todayDateOnly(), startTime: '10:00', endTime: '12:00' });
     const evReg = await prisma.registration.create({ data: { memberId: id, workshopId: ev.body.id } });
@@ -200,8 +237,6 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect(real.byResponse.WORKSHOPS.map((x: { text: string }) => x.text)).toEqual(['סדנת קריירה']);
     expect(real.byResponse.COMMUNITY_EVENTS.map((x: { text: string }) => x.text)).toEqual(['אירוע קהילה']);
     expect(real.activities).toEqual([{ date: todayDateOnly(), type: 'YARD_ACTIVITY', text: 'גינון בחצר' }]);
-    expect(real.byResponse.SW_ACCOMPANIMENT).toHaveLength(2);
-    expect(real.needCounts.WORK_EDUCATION).toBe(2);
     expect(real.meetings).toBe(2);
     await prisma.personalPlan.update({ where: { id: p.id }, data: { startedAt: parseDateOnly(addDays(todayDateOnly(), -73)), plannedEndDate: parseDateOnly(addDays(todayDateOnly(), 292)) } });
     expect((await api().get(`/api/plans/${p.id}`)).body.realization.timeline.percent).toBeGreaterThanOrEqual(19);
