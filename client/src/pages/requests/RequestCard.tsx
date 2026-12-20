@@ -201,7 +201,7 @@ function HandlingTab({ r }: { r: ServiceRequest }) {
           <Button onClick={() => setAction('decision')}>קביעת החלטה</Button>
           <Button onClick={() => setAction('priority')}>שינוי עדיפות</Button>
           <Button onClick={() => setAction('close')}>סגירת פנייה</Button>
-          {(canSocial || canTreat || (canFamily && r.type === 'FAMILY_MEDIATION')) && <Button variant="primary" aria-expanded={followUp} onClick={() => setFollowUp(!followUp)}>פתיחת תהליך המשך</Button>}
+          {(canSocial || canTreat || (canFamily && r.type === 'FAMILY_MEDIATION')) && <Button aria-expanded={followUp} onClick={() => setFollowUp(!followUp)}>פתיחת תהליך המשך</Button>}
         </div>
         {r.decision && <p className="mt-3 text-sm text-slate-700">החלטה אחרונה: <strong>{decisionLabel[r.decision]}</strong></p>}
       </Card>
@@ -279,7 +279,7 @@ export default function RequestCard() {
   if (isLoading) return <Spinner />;
   if (error || !r) return <ErrorBlock error={error ?? new Error('הפנייה לא נמצאה')} onRetry={() => refetch()} />;
   const tabs = [
-    { value: 'details', label: 'פרטי פנייה' }, { value: 'handling', label: 'טיפול והיסטוריה' }, { value: 'related', label: 'תהליכים קשורים' },
+    { value: 'details', label: 'פרטי פנייה' }, { value: 'handling', label: 'טיפול בפניה' }, { value: 'related', label: 'תהליכים קשורים' },
   ];
   return (
     <>
