@@ -122,8 +122,13 @@ function DetailsTab({ c, canEdit }: Props) {
           <Field label="תאריך סיום" hint="מתמלא כשהמחזור מסומן כהסתיים"><Input readOnly disabled value={c.endDate ? fmtDate(c.endDate) : ''} placeholder="—" /></Field>
           <Field label="לינק לדף השיווק באתר"><Input ltr value={v.marketingUrl} onChange={(e) => setV({ ...v, marketingUrl: e.target.value })} /></Field>
           <div className="flex items-end"><Checkbox label="המחזור משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(x) => setV({ ...v, nationalInsurance: x })} /></div>
-          <Field label="בונוס מיוחד: אחוז השתתפות מינימלי" hint="לא חובה. מחושב כשהמחזור מסומן כהסתיים."><Input type="number" min={1} max={100} value={v.bonusMinPercent} onChange={(e) => setV({ ...v, bonusMinPercent: e.target.value })} /></Field>
-          <Field label="בונוס מיוחד: סכום בש״ח"><Input type="number" min={0} value={v.bonusAmount} onChange={(e) => setV({ ...v, bonusAmount: e.target.value })} /></Field>
+          <div className="space-y-2 sm:col-span-2">
+            <h3 className="text-sm font-semibold text-slate-900">בונוס מיוחד</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="אחוז השתתפות מינימלי" hint="לא חובה. מחושב כשהמחזור מסומן כהסתיים."><Input type="number" min={1} max={100} value={v.bonusMinPercent} onChange={(e) => setV({ ...v, bonusMinPercent: e.target.value })} /></Field>
+          <Field label="סכום בש״ח"><Input type="number" min={0} value={v.bonusAmount} onChange={(e) => setV({ ...v, bonusAmount: e.target.value })} /></Field>
+            </div>
+          </div>
         </fieldset>
         {canEdit && <Button variant="primary" className="mt-3" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>}
       </Card>
@@ -515,20 +520,19 @@ export default function CyclePage() {
         <TabsContent value="content"><ContentTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="lecturers">
           <Card className="space-y-4 p-4">
-            <LecturersEditor cycleId={c.id} lecturers={c.lecturers} disabled={!canEdit} />
-            {running && c.lecturers.map((l) => {
+            <LecturersEditor cycleId={c.id} lecturers={c.lecturers} disabled={!canEdit} sessionsFor={!running ? undefined : (l) => {
               const taught = c.sessions.filter((s) => s.vendorId === l.vendorId);
-              return (
-                <div key={l.id} className="text-sm">
-                  <h3 className="mb-2 font-semibold"><Link className="text-teal-700 hover:underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link>: {taught.length} מפגשים</h3>
+              return {
+                title: <><Link className="text-teal-700 hover:underline" to={`/vendors/${l.vendorId}`}>{l.name}</Link>: {taught.length} מפגשים</>,
+                list: (
                   <ul className="space-y-2">{taught.map((s) => <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-slate-50 px-3 py-2">
                     <span>{fmtDate(s.date)}</span><Badge tone={s.kind === 'BONDING' ? 'blue' : 'gray'}>{sessionKindLabel[s.kind]}</Badge>
                     <span>{s.held === null ? 'טרם התקיים' : s.held ? 'התקיים' : 'לא התקיים'}</span><span>{fmtMoney(s.price)}</span><span>{s.paid ? 'שולם' : 'לא שולם'}</span>
                     <button type="button" className="text-teal-700 hover:underline" onClick={() => { setTab('sessions'); setFocusId(s.id); }}>כרטיס המפגש</button>
                   </li>)}</ul>
-                </div>
-              );
-            })}
+                ),
+              };
+            }} />
           </Card>
         </TabsContent>
         <TabsContent value="candidates"><CandidatesTab c={c} canEdit={canEdit} /></TabsContent>
