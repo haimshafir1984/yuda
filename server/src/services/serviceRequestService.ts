@@ -2,8 +2,8 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { currentActorName, currentUser } from '../auth/context';
-import { Area, LEVEL, MATRIX, REQUEST_SCOPE } from '../auth/permissions';
 import { pickAssignee } from '../auth/users';
+import { Area, LEVEL, MATRIX, REQUEST_SCOPE } from '../auth/permissions';
 import { AppError, notFound } from '../errors';
 import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import {
@@ -87,8 +87,8 @@ export async function listRequests(query: RequestListQuery) {
 }
 
 export async function createRequest(input: z.infer<typeof requestCreateSchema>) {
-  // שיוך אוטומטי לפי קטגוריה כשלא נבחר אחראי (נבדק לפני הטרנזקציה, כי SQLite עובד בחיבור יחיד)
-  const auto = input.assignee ? null : await pickAssignee(input.type, currentUser());
+  // שיוך אוטומטי רק לבריאות (אחות) ולגישור (מגשר). כל פנייה אחרת בלי גורם מטפל נשארת "לא שויך" (הערת המאפיינת)
+  const auto = input.assignee || (input.type !== 'HEALTH' && input.type !== 'FAMILY_MEDIATION') ? null : await pickAssignee(input.type, currentUser());
   const assignee = input.assignee ?? auto;
   const id = await prisma.$transaction(async (tx) => {
     const member = await tx.member.findUnique({ where: { id: input.memberId } });

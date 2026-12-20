@@ -131,15 +131,15 @@ describe('מטריצת הרשאות לפי תפקיד', () => {
 describe('עו"סית רואה ופועלת גם על רשומות של אחרות (לפי האפיון)', () => {
   it('פניות: עו"סית רגילה פועלת גם על פנייה של עו"סית אחרת, והמנהל הכללי חסום', async () => {
     const hers = await mkRequest('SUPPORT', NAMES.shira);
-    const free = await mkRequest('RIGHTS'); // ללא אחראי: ישויך אוטומטית לעו"סית הראשית
-    expect(free.assignee).toBe(NAMES.lead);
+    const free = await mkRequest('RIGHTS'); // ללא אחראי: נשארת לא משויכת (שיוך אוטומטי רק לבריאות וגישור)
+    expect(free.assignee ?? null).toBeNull();
     expect((await as('ronit').post(`/api/service-requests/${hers.id}/notes`, { text: 'המשך טיפול' })).status).toBe(201);
     expect((await as('manager').get(`/api/service-requests/${hers.id}`)).status).toBe(403);
 
-    // עו"סית מקבלת לעצמה פנייה חדשה שהיא פותחת בלי לבחור אחראי
+    // גם עו"סית שפותחת פנייה בלי לבחור אחראי: לא משויכת אוטומטית
     const m = await mkMember();
     const created = await as('shira').post('/api/service-requests', { memberId: m.id, type: 'SUPPORT', subject: 'נפתחה על ידי עו"סית' });
-    expect(created.body.assignee).toBe(NAMES.shira);
+    expect(created.body.assignee ?? null).toBeNull();
   });
 
   it('שפ"ח: עו"סית פועלת גם על טיפול של אחרת, ואישור תשלום נשאר לניהול בלבד', async () => {
@@ -201,7 +201,7 @@ describe('אחות ומגשר: רק הקטגוריה שלהם', () => {
     const support = await mkRequest('SUPPORT');
     expect(health.assignee).toBe(NAMES.nurse);
     expect(mediation.assignee).toBe(NAMES.mediator);
-    expect(support.assignee).toBe(NAMES.lead);
+    expect(support.assignee ?? null).toBeNull(); // פנייה כללית: לא משויכת (הערת המאפיינת)
 
     const nurseList = (await as('nurse').get('/api/service-requests')).body as { id: number; type: string }[];
     expect(nurseList.map((r) => r.type)).toEqual(['HEALTH']);

@@ -94,6 +94,7 @@ export default function RequestsList() {
             columns={columns}
             rows={onlyOpen ? data!.filter((r) => !isClosed(r.status)) : data!}
             rowKey={(r) => r.id}
+            rowClassName={(r) => (isClosed(r.status) ? 'bg-slate-50 text-slate-500 [&>td]:text-slate-500' : undefined)}
             onRowClick={open}
             sort={{ sort, order }}
             onSort={onSort}

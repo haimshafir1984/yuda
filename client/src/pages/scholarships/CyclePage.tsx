@@ -183,8 +183,11 @@ function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candid
   const [note, setNote] = useState(x.interviewNote ?? '');
   const [participation, setParticipation] = useState<Participation>('FULL');
   const [reason, setReason] = useState('');
+  const [step, setStep] = useState<'accept' | 'reject' | 'wait' | 'form' | null>(x.status === 'INTERVIEW' ? 'wait' : null);
+  const interviewFilled = !!(interviewDate && interviewer.trim() && note.trim());
   const main = useQuery({ queryKey: ['scholarships'], queryFn: () => api.get<ProgramMain>('/scholarships') });
-  const interview = useAction(() => api.put(`/scholarships/candidates/${x.id}`, { status: 'INTERVIEW', interviewDate: interviewDate || null, interviewer, interviewNote: note }), { success: 'פרטי הראיון נשמרו', onSuccess: onClose });
+  const needInterview = useAction(() => api.put(`/scholarships/candidates/${x.id}`, { status: 'INTERVIEW' }), { success: 'סומן שנדרש ראיון', onSuccess: () => setStep('wait') });
+  const saveInterview = useAction(async (next: 'accept' | 'reject') => { await api.put(`/scholarships/candidates/${x.id}`, { status: 'INTERVIEW', interviewDate, interviewer, interviewNote: note }); return next; }, { success: 'פרטי הראיון נשמרו', onSuccess: (next) => setStep(next) });
   const accept = useAction(() => api.post(`/scholarships/candidates/${x.id}/accept`, { participation }), { success: 'המועמד התקבל ונשלחה לו הודעה', onSuccess: onClose });
   const reject = useAction(() => api.post(`/scholarships/candidates/${x.id}/reject`, { reason }), { success: 'המועמדות נדחתה ונשלחה הודעה', onSuccess: onClose });
   return (
@@ -200,23 +203,45 @@ function CandidateDialog({ candidate: x, canEdit, onClose }: { candidate: Candid
           </InlineAlert>
         ) : canEdit && (
           <>
-            <fieldset className="space-y-2 rounded-md border border-slate-200 p-3">
-              <legend className="px-1 text-sm font-medium">ראיון (לא חובה)</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="תאריך ראיון"><Input type="date" value={interviewDate} onChange={(e) => setDate(e.target.value)} /></Field>
-                <Field label="המראיין"><Input value={interviewer} onChange={(e) => setInterviewer(e.target.value)} /></Field>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="החלטה על המועמד">
+              <Button variant={step === 'accept' ? 'primary' : 'secondary'} onClick={() => setStep('accept')}>קבל</Button>
+              <Button variant={step === 'reject' ? 'primary' : 'secondary'} onClick={() => setStep('reject')}>דחה</Button>
+              <Button variant={step === 'wait' || step === 'form' ? 'primary' : 'secondary'} loading={needInterview.isPending} onClick={() => needInterview.mutate(undefined)}>נדרש ראיון</Button>
+            </div>
+            {step === 'accept' && (
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label="סוג השתתפות"><Select value={participation} onChange={(e) => setParticipation(e.target.value as Participation)}>{Object.entries(participationLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+                <Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(undefined)}>אשר קבלה</Button>
               </div>
-              <Field label="הערה בסוף הראיון"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-              <Button loading={interview.isPending} onClick={() => interview.mutate(undefined)}>נחליט אחרי ראיון</Button>
-            </fieldset>
-            <div className="flex flex-wrap items-end gap-2">
-              <Field label="סוג השתתפות"><Select value={participation} onChange={(e) => setParticipation(e.target.value as Participation)}>{Object.entries(participationLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-              <Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(undefined)}>קבל</Button>
-            </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <Field label="סיבת דחייה"><Select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">בחירה</option>{main.data?.rejectionReasons.map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
-              <Button disabled={!reason} loading={reject.isPending} onClick={() => reject.mutate(undefined)}>דחה</Button>
-            </div>
+            )}
+            {step === 'reject' && (
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label="סיבת דחייה"><Select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">בחירה</option>{main.data?.rejectionReasons.map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
+                <Button variant="primary" disabled={!reason} loading={reject.isPending} onClick={() => reject.mutate(undefined)}>אשר דחייה</Button>
+              </div>
+            )}
+            {step === 'wait' && (
+              <div className="space-y-2">
+                <p className="text-sm text-slate-700">נא לחזור לכאן לאחר הראיון ולעדכן את התוצאות.</p>
+                <Button onClick={() => setStep('form')}>עדכן תוצאות ראיון</Button>
+              </div>
+            )}
+            {step === 'form' && (
+              <fieldset className="space-y-2 rounded-md border border-slate-200 p-3">
+                <legend className="px-1 text-sm font-medium">תוצאות הראיון</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Field label="תאריך ראיון"><Input type="date" value={interviewDate} onChange={(e) => setDate(e.target.value)} /></Field>
+                  <Field label="המראיין"><Input value={interviewer} onChange={(e) => setInterviewer(e.target.value)} /></Field>
+                </div>
+                <Field label="הערה בסוף הראיון"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">החלטה:</span>
+                  <Button variant="primary" disabled={!interviewFilled} loading={saveInterview.isPending} onClick={() => saveInterview.mutate('accept')}>קבל</Button>
+                  <Button disabled={!interviewFilled} loading={saveInterview.isPending} onClick={() => saveInterview.mutate('reject')}>דחה</Button>
+                  {!interviewFilled && <span className="text-xs text-slate-500">כדי להחליט יש למלא את כל שדות הראיון.</span>}
+                </div>
+              </fieldset>
+            )}
           </>
         )}
       </div>
@@ -237,7 +262,7 @@ function ParticipantsTab({ c, canEdit }: Props) {
   const columns: Column<Participant>[] = [
     { key: 'n', header: 'שם', cell: (p) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.fullName}</Link> },
     { key: 't', header: 'סוג השתתפות', cell: (p) => participationShort[p.participation] },
-    { key: 'a', header: 'נוכחות', cell: (p) => `${p.eligibility.attended} מתוך ${p.eligibility.held} (${p.eligibility.percent}%)` },
+    { key: 'a', header: 'נוכחות', cell: (p) => (<>{`${p.eligibility.attended} מתוך ${p.eligibility.held} (${p.eligibility.percent}%)`}{p.missedInRow >= 3 && <span className="mr-2"><Badge tone="red">לא הגיע ל-{p.missedInRow} מפגשים ברצף</Badge></span>}</>) },
     { key: 'm', header: 'זכאות עד עכשיו', cell: (p) => fmtMoney(p.eligibility.total) },
     { key: 's', header: 'סטטוס', cell: (p) => (p.status === 'ACTIVE' ? <Badge tone="green">משתתף כעת</Badge> : <Badge>יצא מהמחזור{p.leftAt ? ` ב-${fmtDate(p.leftAt)}` : ''}</Badge>) },
     { key: 'o', header: 'פעולה', cell: (p) => <Button size="sm" onClick={() => setOpenId(p.id)}>פרטים</Button> },

@@ -239,6 +239,7 @@ export function DataTable<T>({
   onSort,
   empty,
   caption,
+  rowClassName,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -248,6 +249,8 @@ export function DataTable<T>({
   onSort?: (sortKey: string) => void;
   empty?: ReactNode;
   caption?: string;
+  /** מחלקות נוספות לשורה (למשל רקע בהיר לשורות סגורות) */
+  rowClassName?: (row: T) => string | undefined;
 }) {
   if (!rows.length && empty) return <>{empty}</>;
   return (
@@ -285,7 +288,7 @@ export function DataTable<T>({
               onClick={onRowClick ? () => onRowClick(row) : undefined}
               onKeyDown={onRowClick ? (e) => e.key === 'Enter' && e.target === e.currentTarget && onRowClick(row) : undefined}
               tabIndex={onRowClick ? 0 : undefined}
-              className={clsx('border-b border-slate-100 last:border-0', onRowClick && 'cursor-pointer hover:bg-teal-50/50 focus-visible:bg-teal-50')}
+              className={clsx('border-b border-slate-100 last:border-0', rowClassName?.(row), onRowClick && 'cursor-pointer hover:bg-teal-50/50 focus-visible:bg-teal-50')}
             >
               {columns.map((c) => (
                 <td key={c.key} className={clsx('px-3 py-3 align-middle text-slate-800', c.className)}>

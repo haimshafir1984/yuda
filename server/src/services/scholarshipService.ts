@@ -123,6 +123,17 @@ function eligibilityOf(c: Cycle, p: Cycle['participants'][number]) {
   });
 }
 
+/** כמה מפגשים שהתקיימו ברצף (מהאחרון אחורה) המשתתף לא הגיע אליהם. 3 ומעלה: התראה לרכזי התכנית */
+export function missedInRow(c: Cycle, participantId: number) {
+  const held = c.sessions.filter((s) => s.held === true).sort((a, b) => b.date.localeCompare(a.date));
+  let n = 0;
+  for (const s of held) {
+    if (s.attendance.some((a) => a.participantId === participantId)) break;
+    n += 1;
+  }
+  return n;
+}
+
 const fullName = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`;
 
 function basics(c: Cycle) {
@@ -163,6 +174,7 @@ export async function cycleDetail(cycleId: number) {
     id: p.id, memberId: p.memberId, fullName: fullName(p.member), phone: p.member.phone,
     participation: p.participation, status: p.status, leftAt: p.leftAt, acceptedAt: p.acceptedAt.toISOString(),
     eligibility: eligibilityOf(c, p),
+    missedInRow: p.status === 'ACTIVE' ? missedInRow(c, p.id) : 0,
   }));
   return {
     ...basics(c),
