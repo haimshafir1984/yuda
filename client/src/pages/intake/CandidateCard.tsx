@@ -35,7 +35,7 @@ function AnswersView({ a }: { a: Record<string, unknown> }) {
     ['סוג התואר', one('degreeType', degreeTypeLabel)], ['תחום הלימודים', s('studyField')], ['מוסד הלימודים', s('institution')],
     ['מה לומד/ת', s('studyingWhat')], ['מסגרת הלימודים', s('studyFramework')], ['סוג הלימודים', one('studyKind', studyKindLabel)],
     ['תפקיד בשירות', s('serviceRole')], ['פירוט (אחר)', s('nowOther')],
-    ['השכלה', one('education', educationLabel)], ['תחום ההשכלה', s('educationField')], ['שירות', one('service', serviceLabel)],
+    ['השכלה', one('education', educationLabel)], ['תחום ההשכלה', s('educationField')], ['שירות', one('service', serviceLabel) && `${one('service', serviceLabel)}${s('serviceOther') ? `: ${s('serviceOther')}` : ''}`],
     ['כתובת מגורים', s('address')], ['גר/ה', list('livesWith', livesWithLabel)],
     ['גדל/ה ב', s('grewUpIn')], ['מספר אחים ואחיות', s('siblings')], ['מיקום במשפחה', s('familyPosition')], ['קשר עם המשפחה (1 עד 5)', s('familyRelation')],
     ['זמן בתהליך היציאה', one('leavingTime', leavingTimeLabel)], ['בזמנו הפנוי אוהב/ת', s('hobbies')],
@@ -97,6 +97,8 @@ export default function CandidateCard() {
   const unhandled = ['NEW', 'AWAITING_CLARIFICATION'].includes(c.status);
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text.startsWith('http') ? text : `${window.location.origin}${text}`); push('success', 'הקישור הועתק'); } catch { push('error', 'לא ניתן להעתיק'); } };
   const activeMeeting = c.meetings.find((m) => !m.decision && !m.noShow);
+  const groupInvites = c.invitations.filter((i) => i.kind === 'GROUP');
+  const personalInvites = c.invitations.filter((i) => i.kind === 'PERSONAL');
   const wroteNote = c.status === 'INVITED_GROUP' && !c.signups.length && c.invitations.find((i) => i.kind === 'GROUP')?.response === 'NOTE';
 
   const eventCols: Column<CandidateFull['events'][number]>[] = [
@@ -176,6 +178,17 @@ export default function CandidateCard() {
           )}
         </Card>
 
+        {c.questionnaires.map((qn) => (
+          <Card key={qn.id} className="space-y-3 p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold text-slate-900">שאלון היכרות</h2>
+              {qn.filledAt ? <Badge tone="green">מולא {fmtDateTime(qn.filledAt)}</Badge> : <Badge tone="amber">נשלח {fmtDateTime(qn.sentAt)}, טרם מולא</Badge>}
+              {!qn.filledAt && <Button size="sm" onClick={() => copy(qn.link)}><Copy className="size-3.5" aria-hidden /> העתק קישור</Button>}
+            </div>
+            {qn.answers && <AnswersView a={qn.answers} />}
+          </Card>
+        ))}
+
         {c.callDate && (
           <Card className="space-y-1 p-5">
             <h2 className="font-semibold text-slate-900">שיחת בירור ({fmtDate(c.callDate)})</h2>
@@ -184,13 +197,14 @@ export default function CandidateCard() {
         )}
 
         <Card>
-          <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">הזמנות והשתבצות</h2>
+          <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">ראיון קבוצתי</h2>
           <div className="space-y-3 p-3">
-            {!c.invitations.length && !c.signups.length && <p className="text-sm text-slate-500">עדיין לא נשלחה הזמנה.</p>}
-            {c.invitations.map((i) => (
+            {!groupInvites.length && !c.signups.length && <p className="text-sm text-slate-500">עדיין לא נשלחה הזמנה.</p>}
+            {/* לפני ההשתבצות: המועדים שנשלחו. אחרי ההשתבצות: הראיון שנבחר. אחרי הראיון: מועד, נוכחות והחלטה */}
+            {!c.signups.length && groupInvites.map((i) => (
               <div key={i.id} className="rounded-md border border-slate-200 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="blue">{i.kind === 'GROUP' ? 'הזמנה לראיון קבוצתי' : 'הזמנה לפגישה אישית'}</Badge>
+                  <Badge tone="blue">הזמנה לראיון קבוצתי</Badge>
                   <span>נשלחה {fmtDateTime(i.sentAt)}</span>
                   {i.response === 'SIGNED' && <Badge tone="green">נבחר מועד</Badge>}
                   {i.response === 'NOTE' && <Badge tone="amber">המועמד כתב הערה</Badge>}
@@ -203,8 +217,8 @@ export default function CandidateCard() {
             ))}
             {c.signups.map((s) => (
               <p key={s.id} className="text-sm text-slate-700">
-                ראיון קבוצתי <Link className="text-teal-700 underline" to={`/intake/sessions/${s.sessionId}`}>{s.sessionName}</Link> ({fmtDate(s.sessionDate)} {s.startTime}):{' '}
-                {s.attended === true ? 'הגיע' : s.attended === false ? 'לא הגיע' : 'נוכחות טרם סומנה'}{s.decision ? `, החלטה: ${signupDecisionLabel[s.decision]}` : ''}
+                {s.attended === null && !s.decision ? 'השתבץ לראיון' : 'ראיון'} <Link className="text-teal-700 underline" to={`/intake/sessions/${s.sessionId}`}>{s.sessionName}</Link>, {fmtDate(s.sessionDate)} {s.startTime}
+                {s.sessionDate <= todayStr() && <> · נוכחות: {s.attended === true ? 'הגיע' : s.attended === false ? 'לא הגיע' : 'טרם סומנה'}</>}{s.decision ? ` · החלטה: ${signupDecisionLabel[s.decision]}` : ''}
               </p>
             ))}
             {decidable() && (
@@ -218,18 +232,7 @@ export default function CandidateCard() {
           </div>
         </Card>
 
-        {c.questionnaires.map((qn) => (
-          <Card key={qn.id} className="space-y-3 p-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold text-slate-900">שאלון היכרות</h2>
-              {qn.filledAt ? <Badge tone="green">מולא {fmtDateTime(qn.filledAt)}</Badge> : <Badge tone="amber">נשלח {fmtDateTime(qn.sentAt)}, טרם מולא</Badge>}
-              {!qn.filledAt && <Button size="sm" onClick={() => copy(qn.link)}><Copy className="size-3.5" aria-hidden /> העתק קישור</Button>}
-            </div>
-            {qn.answers && <AnswersView a={qn.answers} />}
-          </Card>
-        ))}
-
-        {(c.status === 'AWAITING_PERSONAL' || c.meetings.length > 0) && (
+        {(c.status === 'AWAITING_PERSONAL' || c.meetings.length > 0 || personalInvites.length > 0) && (
           <Card className="space-y-3 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold text-slate-900">פגישה אישית לבירור נוסף</h2>
@@ -242,6 +245,20 @@ export default function CandidateCard() {
                 </div>
               )}
             </div>
+            {personalInvites.map((i) => (
+              <div key={i.id} className="rounded-md border border-slate-200 p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="blue">הזמנה לפגישה אישית</Badge>
+                  <span>נשלחה {fmtDateTime(i.sentAt)}</span>
+                  {i.response === 'SIGNED' && <Badge tone="green">נבחר מועד</Badge>}
+                  {i.response === 'NOTE' && <Badge tone="amber">המועמד כתב הערה</Badge>}
+                  {!i.response && (i.scheduledByStaff ? <Badge tone="green">המועד נקבע על ידי הרכז</Badge> : <Badge>טרם הגיב</Badge>)}
+                  <Button size="sm" onClick={() => copy(i.link)}><Copy className="size-3.5" aria-hidden /> העתק קישור אישי</Button>
+                </div>
+                <p className="mt-1 text-slate-600">מועדים שהוצעו: {i.offered.join(' | ')}</p>
+                {i.note && <p className="mt-1 whitespace-pre-line text-slate-800">הערת המועמד: {i.note}</p>}
+              </div>
+            ))}
             {c.meetings.map((m) => (
               <p key={m.id} className="text-sm text-slate-700">
                 מועד: {fmtDt(m.scheduledAt)}{m.heldAt ? `, התקיימה ${fmtDate(m.heldAt)}` : ''}{m.noShow ? ', לא הגיע' : ''}{m.decision ? `, החלטה: ${meetingDecisionLabel[m.decision]}` : ''}{m.decisionNote ? ` (${m.decisionNote})` : ''}

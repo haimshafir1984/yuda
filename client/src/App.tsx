@@ -24,6 +24,7 @@ import ContactMessagesPage from './pages/ContactMessagesPage';
 import HomePage from './pages/HomePage';
 import ReportsPage from './pages/ReportsPage';
 import { SeriesProgramPage, SeriesProgramsPage } from './pages/programs/SeriesPrograms';
+import MutualPage, { MutualCyclePage } from './pages/mutual/MutualPages';
 import CyclePage from './pages/scholarships/CyclePage';
 import ScholarshipsPage, { ScholarshipReportPage } from './pages/scholarships/ScholarshipsPage';
 import ShabbatMealPage from './pages/shabbat/ShabbatMealPage';
@@ -191,6 +192,8 @@ export default function App() {
           <Route path="/reports" element={g('reports', <ReportsPage />)} />
           <Route path="/staff" element={g('settings', <StaffPage />)} />
           <Route path="/study" element={g('workshops', <StudyPage />)} />
+          <Route path="/mutual" element={g('workshops', <MutualPage />)} />
+          <Route path="/mutual/:id" element={g('workshops', <MutualCyclePage />)} />
           <Route path="/scholarships" element={g('workshops', <ScholarshipsPage />)} />
           <Route path="/scholarships/report" element={g('workshops', <ScholarshipReportPage />)} />
           <Route path="/scholarships/:id" element={g('workshops', <CyclePage />)} />

@@ -137,10 +137,7 @@ export function ActivityTab({ memberId }: { memberId: number }) {
       </Dialog>
       <ScholarshipSection memberId={memberId} />
       <StudySection memberId={memberId} />
-      <InlineAlert tone="red">
-        <strong className="block">השתתפות באלו לאלו עוד לא מוצגת כאן.</strong>
-        התכנית הזאת עוד לא נבנתה, ובנייתה תוסיף לכאן את ההשתתפות של החבר. לבדוק בהמשך.
-      </InlineAlert>
+      <MutualSection memberId={memberId} />
       <ShabbatSection memberId={memberId} />
     </div>
   );
@@ -571,6 +568,29 @@ function ScholarshipSection({ memberId }: { memberId: number }) {
       <h3 className="border-y border-slate-200 p-3 text-sm font-semibold text-slate-900">תכנית מלגות לסטודנטים (לימודים תמורת התנדבות)</h3>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
         <DataTable caption="השתתפות בתכנית המלגות" columns={columns} rows={q.data ?? []} rowKey={(r) => r.cycleId} onRowClick={(r) => nav(`/scholarships/${r.cycleId}`)} empty={<EmptyState title="לא משתתף בתכנית המלגות" />} />
+      )}
+    </div>
+  );
+}
+
+interface MemberMutual { cycleId: number; cycleName: string; year: number; cycleStatus: string; status: string; held: number; attended: number; absences: number; scholarship: number }
+function MutualSection({ memberId }: { memberId: number }) {
+  const nav = useNavigate();
+  const can = useCan('workshops', 1);
+  const q = useQuery({ queryKey: ['member-mutual', memberId], queryFn: () => api.get<MemberMutual[]>(`/members/${memberId}/mutual`), enabled: can });
+  if (!can) return null;
+  const columns: Column<MemberMutual>[] = [
+    { key: 'n', header: 'מחזור', cell: (r) => `${r.cycleName} ${r.year}` },
+    { key: 'a', header: 'נוכחות', cell: (r) => `${r.attended} מתוך ${r.held}` },
+    { key: 'b', header: 'היעדרויות', cell: (r) => r.absences },
+    { key: 'm', header: 'מלגה', cell: (r) => fmtMoney(r.scholarship) },
+    { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'ACTIVE' ? 'משתתף' : 'יצא מהמחזור') },
+  ];
+  return (
+    <div>
+      <h3 className="border-y border-slate-200 p-3 text-sm font-semibold text-slate-900">אלו לאלו</h3>
+      {q.isLoading ? <Spinner /> : q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
+        <DataTable caption="השתתפות באלו לאלו" columns={columns} rows={q.data ?? []} rowKey={(r) => r.cycleId} onRowClick={(r) => nav(`/mutual/${r.cycleId}`)} empty={<EmptyState title="לא משתתף באלו לאלו" />} />
       )}
     </div>
   );

@@ -254,7 +254,10 @@ export function QuestionnairePage() {
               </div>
             )}
             {!service && (
-              <Field label="האם עשית שירות?"><Select value={a.service} onChange={(e) => set('service', e.target.value)}><option value="">בחירה</option>{opts(serviceLabel)}</Select></Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="האם עשית שירות?"><Select value={a.service} onChange={(e) => set('service', e.target.value)}><option value="">בחירה</option>{opts(serviceLabel)}</Select></Field>
+                {a.service === 'OTHER' && <Field label="פירוט"><Input value={a.serviceOther} onChange={(e) => set('serviceOther', e.target.value)} /></Field>}
+              </div>
             )}
             <h2 className="font-semibold text-slate-900">מגורים ומשפחה</h2>
             <Field label="כתובת מגורים נוכחית"><Input value={a.address} onChange={(e) => set('address', e.target.value)} /></Field>

@@ -11,6 +11,7 @@ import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
 import { expensesWhere, seesFinance } from './expenseService';
+import { monthlyRows as mutualMonthlyRows } from './mutualService';
 import { eligibility, Participation } from './scholarshipCalc';
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').refine((s) => !Number.isNaN(parseDateOnly(s).getTime()) && toDateOnly(parseDateOnly(s)) === s, 'תאריך לא תקין');
@@ -484,6 +485,8 @@ export async function monthlyReport(month: string) {
     const m = eligibilityOf(c, p).months.find((x) => x.month === month);
     return m ? [{ memberId: p.memberId, fullName: fullName(p.member), cycleId: c.id, cycleName: `${c.name} ${c.year}`, held: m.held, attended: m.attended, amount: m.amount, state: m.state }] : [];
   }));
+  // אלו לאלו: רק בחודש שבו המחזור הסתיים
+  rows.push(...(await mutualMonthlyRows(month)));
   rows.sort((a, b) => a.fullName.localeCompare(b.fullName, 'he'));
   return { month, rows, total: rows.reduce((n, r) => n + (r.amount ?? 0), 0), incomplete: rows.filter((r) => r.state !== 'FINAL').length };
 }

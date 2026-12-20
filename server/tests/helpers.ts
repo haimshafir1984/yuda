@@ -4,6 +4,7 @@ import { prisma } from '../src/db';
 export async function resetDb() {
   await prisma.contactMessage.deleteMany();
   await prisma.scholarshipCycle.deleteMany(); // מוחק גם את כל מה שתחת המחזור
+  await prisma.mutualCycle.deleteMany(); // מוחק גם מפגשים, מועמדים ומשתתפים
   await prisma.session.deleteMany();
   await prisma.accessLog.deleteMany();
   await prisma.userRole.deleteMany();

@@ -98,7 +98,7 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   [/^\/members\/\d+\/(treatments|treatment-copay|treatment-exceptions)$/, 'treatments'],
   [/^\/members\/\d+\/(social-work|care)$/, 'socialWork'],
   // מלגות בכרטיס חבר: לפי הרשאת התכניות, ולא לכל מי שרואה חברים
-  [/^\/members\/\d+\/scholarships$/, 'workshops'],
+  [/^\/members\/\d+\/(scholarships|mutual)$/, 'workshops'],
   [/^\/intake(\/|$)/, 'intake'],
   [/^\/family(\/|$)/, 'family'],
   [/^\/members\/\d+\/family$/, 'family'],
@@ -117,7 +117,7 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
   // התחשבנות עם בתי עסק היא כסף ויוצרת הוצאה: לפי הרשאת הכספים
   [/^\/study\/voucher-payments$/, 'finance'],
-  [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships|study)(\/|$)/, 'workshops'],
+  [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships|mutual|study)(\/|$)/, 'workshops'],
   [/^\/members\/\d+\/study$/, 'workshops'],
   [/^\/(treatments|therapists|treatment-reports|treatment-tasks|social-reports|treatment-intakes|therapist-reports|treatment-feedback-templates|treatment-snapshot|files)(\/|$)/, 'treatments'],
   [/^\/(service-requests|request-questions)(\/|$)/, 'requests'],

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, idParam } from '../http';
+import * as mutual from '../services/mutualService';
 import * as sch from '../services/scholarshipService';
 import * as series from '../services/seriesService';
 import * as staff from '../services/staffService';
@@ -41,6 +42,22 @@ r.put('/scholarships/participants/:id', asyncHandler(async (rq, res) => res.json
 r.post('/scholarships/cycles/:id/tasks', asyncHandler(async (rq, res) => res.json(await sch.addTask(idParam(rq), sch.taskSchema.parse(rq.body)))));
 r.put('/scholarships/tasks/:id/submissions', asyncHandler(async (rq, res) => res.json(await sch.setSubmissions(idParam(rq), sch.submissionsSchema.parse(rq.body).participantIds))));
 r.get('/members/:id/scholarships', asyncHandler(async (rq, res) => res.json(await sch.memberScholarships(idParam(rq)))));
+
+/** אלו לאלו: תכנית גג ומחזורים שנתיים */
+r.get('/mutual', asyncHandler(async (_rq, res) => res.json(await mutual.main())));
+r.post('/mutual/cycles', asyncHandler(async (rq, res) => res.status(201).json(await mutual.createCycle(mutual.cycleCreateSchema.parse(rq.body)))));
+r.get('/mutual/cycles/:id', asyncHandler(async (rq, res) => res.json(await mutual.cycleDetail(idParam(rq)))));
+r.put('/mutual/cycles/:id', asyncHandler(async (rq, res) => res.json(await mutual.updateCycle(idParam(rq), mutual.cycleUpdateSchema.parse(rq.body)))));
+r.post('/mutual/cycles/:id/sessions', asyncHandler(async (rq, res) => res.json(await mutual.addSessions(idParam(rq), mutual.sessionsSchema.parse(rq.body)))));
+r.put('/mutual/sessions/:id', asyncHandler(async (rq, res) => res.json(await mutual.updateSession(idParam(rq), mutual.sessionUpdateSchema.parse(rq.body)))));
+r.delete('/mutual/sessions/:id', asyncHandler(async (rq, res) => res.json(await mutual.deleteSession(idParam(rq)))));
+r.put('/mutual/sessions/:id/attendance', asyncHandler(async (rq, res) => res.json(await mutual.markAttendance(idParam(rq), mutual.attendanceSchema.parse(rq.body)))));
+r.post('/mutual/cycles/:id/candidates', asyncHandler(async (rq, res) => res.status(201).json(await mutual.addCandidate(idParam(rq), mutual.candidateSchema.parse(rq.body)))));
+r.post('/mutual/candidates/:id/accept', asyncHandler(async (rq, res) => res.json(await mutual.acceptCandidate(idParam(rq)))));
+r.post('/mutual/candidates/:id/reject', asyncHandler(async (rq, res) => res.json(await mutual.rejectCandidate(idParam(rq), mutual.rejectSchema.parse(rq.body)))));
+r.post('/mutual/participants/:id/leave', asyncHandler(async (rq, res) => res.json(await mutual.setParticipantStatus(idParam(rq), false))));
+r.post('/mutual/participants/:id/return', asyncHandler(async (rq, res) => res.json(await mutual.setParticipantStatus(idParam(rq), true))));
+r.get('/members/:id/mutual', asyncHandler(async (rq, res) => res.json(await mutual.memberMutual(idParam(rq)))));
 
 /** צא ולמד: מועדון, סדרות והצבעות */
 r.get('/study/club', asyncHandler(async (rq, res) => res.json(await study.clubOverview(rq.query.year ? Number(rq.query.year) : undefined))));

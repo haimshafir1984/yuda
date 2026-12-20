@@ -26,7 +26,7 @@ const NAV: NavGroup[] = [
     { to: '/scholarships', label: 'תכנית מלגות', icon: GraduationCap, area: 'workshops' },
     { to: '/study', label: 'צא ולמד', icon: BookOpen, area: 'workshops' },
     { to: '/series-programs', label: 'תכניות סדרה', icon: Repeat, area: 'workshops' },
-    { to: '/soon/mutual', label: 'אלו לאלו', icon: HandHeart, area: 'workshops', soon: true },
+    { to: '/mutual', label: 'אלו לאלו', icon: HandHeart, area: 'workshops' },
   ] },
   { key: 'social', title: 'סוציאלי', items: [
     { to: '/requests', label: 'פניות ובקשות סיוע', icon: ClipboardList, area: 'requests' },

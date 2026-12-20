@@ -61,6 +61,8 @@ model Member {
   scholarshipCandidacies    ScholarshipCandidate[]
   scholarshipReminders ScholarshipReminderRequest[]
   scholarshipParticipations ScholarshipParticipant[]
+  mutualCandidacies         MutualCandidate[]
+  mutualParticipations      MutualParticipant[]
   studyClub                 StudyClubMember?
   studyClubCandidacies      StudyClubCandidate[]
   studyRegistrations        StudySeriesRegistration[]
@@ -2272,4 +2274,84 @@ model StudyVoteChoice {
   item StudyVoteItem @relation(fields: [itemId], references: [id])
 
   @@unique([unitId, itemId])
+}
+
+/// ---------- תכנית "אלו לאלו": תכנית גג ומחזורים שנתיים (דומה למלגות, קצרה יותר) ----------
+/// מחזור. תאריכים נשמרים כ-YYYY-MM-DD. המלגה = המלגה השנתית פחות ניכוי על כל היעדרות
+model MutualCycle {
+  id                  Int      @id @default(autoincrement())
+  name                String
+  year                Int
+  status              String   @default("UPCOMING") // UPCOMING | RUNNING | FINISHED
+  scholarshipAmount   Float    @default(1200)
+  deductionPerAbsence Float    @default(0)
+  plannedSessions     Int      @default(0)
+  capacity            Int      @default(40)
+  registrationOpen    Boolean  @default(false)
+  startDate           String?
+  endDate             String? // מתמלא בסיום
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  sessions     MutualSession[]
+  candidates   MutualCandidate[]
+  participants MutualParticipant[]
+}
+
+model MutualSession {
+  id      Int      @id @default(autoincrement())
+  cycleId Int
+  date    String
+  topic   String?
+  held    Boolean? // ריק = טרם סומנה נוכחות. false = לא התקיים
+
+  cycle      MutualCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  attendance MutualAttendance[]
+
+  @@index([cycleId, date])
+}
+
+model MutualCandidate {
+  id              Int       @id @default(autoincrement())
+  cycleId         Int
+  memberId        Int
+  answers         String?
+  status          String    @default("NEW") // NEW | ACCEPTED | REJECTED
+  submittedAt     DateTime  @default(now())
+  rejectionReason String?
+  decidedAt       DateTime?
+  decidedByName   String?
+
+  cycle  MutualCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  member Member      @relation(fields: [memberId], references: [id])
+
+  @@unique([cycleId, memberId])
+  @@index([memberId])
+}
+
+model MutualParticipant {
+  id         Int      @id @default(autoincrement())
+  cycleId    Int
+  memberId   Int
+  status     String   @default("ACTIVE") // ACTIVE | LEFT
+  leftAt     String?
+  acceptedAt DateTime @default(now())
+
+  cycle      MutualCycle        @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  member     Member             @relation(fields: [memberId], references: [id])
+  attendance MutualAttendance[]
+
+  @@unique([cycleId, memberId])
+  @@index([memberId])
+}
+
+/// שורה = המשתתף נכח במפגש
+model MutualAttendance {
+  sessionId     Int
+  participantId Int
+
+  session     MutualSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participant MutualParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, participantId])
 }
