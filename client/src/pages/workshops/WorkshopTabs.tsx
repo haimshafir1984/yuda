@@ -466,33 +466,15 @@ export function SessionDates({ workshop }: { workshop: Workshop }) {
 
 // ======================= נוכחות =======================
 
-const STATUS_OPTIONS: { value: Exclude<AttendanceStatus, 'UNMARKED'> | 'UNMARKED'; label: string }[] = [
-  { value: 'PRESENT', label: 'הגיע' },
-  { value: 'ABSENT', label: 'לא הגיע' },
-  { value: 'UNMARKED', label: 'טרם סומן' },
-];
-
-function StatusButtons({ label, value, disabled, onPick, compact }: { label: string; value: AttendanceStatus; disabled: boolean; onPick: (status: AttendanceStatus) => void; compact?: boolean }) {
+/** תא נוכחות אחד: לחיצה מחליפה בין טרם סומן, הגיע ולא הגיע */
+function AttendanceCell({ label, value, disabled, onPick }: { label: string; value: AttendanceStatus; disabled: boolean; onPick: (status: AttendanceStatus) => void }) {
+  const next: AttendanceStatus = value === 'UNMARKED' ? 'PRESENT' : value === 'PRESENT' ? 'ABSENT' : 'UNMARKED';
+  const look = value === 'PRESENT' ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : value === 'ABSENT' ? 'border-red-400 bg-red-50 text-red-600' : 'border-slate-300 bg-white text-slate-300';
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-slate-300">
-      {STATUS_OPTIONS.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          disabled={disabled}
-          onClick={() => value !== o.value && onPick(o.value)}
-          className={`${compact ? 'min-h-8 px-2 py-1 text-xs' : 'min-h-10 px-3 py-1.5 text-sm'} disabled:opacity-60 ${
-            value === o.value
-              ? o.value === 'PRESENT' ? 'bg-emerald-600 text-white' : o.value === 'ABSENT' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white'
-              : 'bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <button type="button" aria-label={`${label}: ${value === 'PRESENT' ? 'הגיע' : value === 'ABSENT' ? 'לא הגיע' : 'טרם סומן'}. לחיצה משנה`} disabled={disabled} onClick={() => onPick(next)}
+      className={`flex size-10 items-center justify-center rounded-lg border text-lg disabled:opacity-60 ${look}`}>
+      {value === 'PRESENT' ? '✓' : value === 'ABSENT' ? '✗' : '·'}
+    </button>
   );
 }
 
@@ -516,6 +498,12 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
   const sendLink = useAction(() => api.post<{ sentTo: string }>(`/sessions/${linkFor}/attendance-link`, linkEmail.trim() ? { email: linkEmail.trim() } : {}), {
     success: 'הקישור נשלח למייל', onSuccess: () => { setLinkFor(null); setLinkEmail(''); },
   });
+  const bulk = useAction(
+    async (v: { sessionId: number; status: AttendanceStatus; rows: { registrationId: number }[] }) => {
+      await Promise.all(v.rows.map((r) => api.put(`/sessions/${v.sessionId}/attendance`, { registrationId: r.registrationId, status: v.status === 'UNMARKED' ? null : v.status })));
+    },
+    { success: 'הנוכחות נשמרה' },
+  );
   const markAbsent = useAction(() => api.post(`/sessions/${absentFor}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setAbsentFor(null) });
   const mark = useAction(
     (v: { sessionId: number; registrationId: number; status: AttendanceStatus }) => {
@@ -564,6 +552,8 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
                     {d.summary.unmarked > 0 && <Badge tone="amber">טרם סומנו {d.summary.unmarked}</Badge>}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
+                    <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ sessionId: d.session.id, status: 'PRESENT', rows: d.rows })}>✓ כולן</Button>
+                    <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ sessionId: d.session.id, status: 'UNMARKED', rows: d.rows })}>✗ ניקוי</Button>
                     <Button size="sm" onClick={() => setLinkFor(d.session.id)}>קישור לנייד</Button>
                     {d.summary.unmarked > 0 && d.session.date <= todayStr() && <Button size="sm" onClick={() => setAbsentFor(d.session.id)}>את כל שלא סומן: לא הגיע</Button>}
                   </div>
@@ -579,7 +569,7 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
                   <th scope="row" className="px-3 py-2 text-start font-normal"><span className="block font-medium text-slate-900">{p.name}</span><span className="text-xs text-slate-500"><Ltr>{p.phone}</Ltr></span></th>
                   {data.map((d, i) => {
                     const r = rowOf(i, registrationId);
-                    return <td key={d.session.id} className="px-3 py-2">{r ? <StatusButtons compact label={`נוכחות של ${p.name} במפגש ${d.session.number}`} value={r.status} disabled={pending === `${d.session.id}:${registrationId}`} onPick={(status) => mark.mutate({ sessionId: d.session.id, registrationId, status })} /> : <span className="text-xs text-slate-400">לא רשום/ה</span>}</td>;
+                    return <td key={d.session.id} className="px-3 py-2">{r ? <AttendanceCell label={`נוכחות של ${p.name} במפגש ${d.session.number}`} value={r.status} disabled={pending === `${d.session.id}:${registrationId}`} onPick={(status) => mark.mutate({ sessionId: d.session.id, registrationId, status })} /> : <span className="text-xs text-slate-400">לא רשום/ה</span>}</td>;
                   })}
                 </tr>
                 {[...p.guests].map(([guestId, label]) => (
@@ -587,7 +577,7 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
                     <th scope="row" className="py-1.5 ps-8 pe-3 text-start text-xs font-normal text-slate-700">אורח: {label}</th>
                     {data.map((d, i) => {
                       const g = rowOf(i, registrationId)?.guests.find((x) => x.id === guestId);
-                      return <td key={d.session.id} className="px-3 py-1.5">{g ? <StatusButtons compact label={`נוכחות ${label} במפגש ${d.session.number}`} value={g.status} disabled={markGuest.isPending} onPick={(status) => markGuest.mutate({ sessionId: d.session.id, guestId, status })} /> : null}</td>;
+                      return <td key={d.session.id} className="px-3 py-1.5">{g ? <AttendanceCell label={`נוכחות ${label} במפגש ${d.session.number}`} value={g.status} disabled={markGuest.isPending} onPick={(status) => markGuest.mutate({ sessionId: d.session.id, guestId, status })} /> : null}</td>;
                     })}
                   </tr>
                 ))}
