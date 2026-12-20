@@ -23,13 +23,15 @@ export const settingsSchema = z.object({
   launchStart: dateField,
   launchEnd: dateField,
   resetDay: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'יום וחודש בצורה MM-DD').nullable(),
+  /** בדיקת סוף שנה במועדון (באפיון 10.09). בלי תאריך הבדיקה כבויה */
+  yearEndDay: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'יום וחודש בצורה MM-DD').nullish().transform((v) => v ?? null),
 });
 export type PointSettings = z.infer<typeof settingsSchema>;
 const KEY = 'study.points';
 
 export async function getSettings(): Promise<PointSettings> {
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-  const empty = { launchStart: null, launchEnd: null, resetDay: null };
+  const empty = { launchStart: null, launchEnd: null, resetDay: null, yearEndDay: null };
   return row ? { ...empty, ...JSON.parse(row.value) } : empty;
 }
 
@@ -120,7 +122,7 @@ export async function grantLaunchBonus(memberId: number, submittedAt: Date) {
 }
 
 /** התאריך לפי שעון מקומי */
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const HEB_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];

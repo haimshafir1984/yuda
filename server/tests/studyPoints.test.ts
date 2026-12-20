@@ -78,10 +78,10 @@ describe('נקודות צא ולמד', () => {
     const mail = await prisma.outboxMessage.findFirst({ where: { templateKey: 'study.points.summary' } });
     expect(mail!.body).toContain('10 נקודות על נוכחות במפגשים');
     expect(mail!.body).not.toContain('חזרה בזמן');
-    await api().put('/api/study/points/settings').send({ launchStart: null, launchEnd: null, resetDay: '12-20' }).expect(200);
-    expect(await sendResetReminders('2026-11-19')).toBe(0);
-    expect(await sendResetReminders('2026-11-20')).toBe(1);
-    expect(await sendResetReminders('2026-11-21')).toBe(0);
+    await api().put('/api/study/points/settings').send({ launchStart: null, launchEnd: null, resetDay: '01-01' }).expect(200); // איפוס שכבר עבר בשנת 2026, כדי שהבדיקה לא תלויה בתאריך היום
+    expect(await sendResetReminders('2026-11-30')).toBe(0);
+    expect(await sendResetReminders('2026-12-01')).toBe(1);
+    expect(await sendResetReminders('2026-12-02')).toBe(0);
   });
 
   it('תזכורת לחברי מועדון לפי מספר הסדרות השנה', async () => {

@@ -2054,6 +2054,9 @@ model StudyClubMember {
   joinedAt  String // YYYY-MM-DD
   leftAt    String?
   launchBonusDate String? // הטבת הצטרפות בשבוע ההשקה, פעם אחת בחיים
+  removalNoticeAt   DateTime? // הודעת "לא עמדת בתנאי" שנשלחה בבדיקת סוף השנה
+  removalNoticeYear Int?
+  keepYear          Int? // המנהל סימן "ממשיך במועדון" לשנה הזאת
   createdAt DateTime @default(now())
 
   member Member @relation(fields: [memberId], references: [id])

@@ -171,7 +171,7 @@ describe('סדרות והרשמה', () => {
   it('רשימת האתר כוללת פתוחות, מתקיימות כעת ונסגרו, עם סטטוס, ובלי טיוטות', async () => {
     await series({}, false); // טיוטה
     const open = await series({ name: 'פתוחה' });
-    const running = await series({ name: 'מתקיימת', startDate: addDays(todayDateOnly(), -3) });
+    const running = await series({ name: 'מתקיימת', startDate: addDays(todayDateOnly(), -7) }); // המפגש הראשון כבר עבר, ויש עוד לפניו
     const done = await series({ name: 'נסגרה' });
     await api().put(`/api/study/series/${done}`).send({ status: 'FINISHED' }).expect(200);
     const items = (await api().get(`${SITE}/series`).expect(200)).body.items as { id: number; status: string; registrationOpen: boolean }[];

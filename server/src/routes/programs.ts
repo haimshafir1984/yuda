@@ -5,6 +5,7 @@ import * as series from '../services/seriesService';
 import * as staff from '../services/staffService';
 import * as study from '../services/studyService';
 import * as points from '../services/studyPointsService';
+import * as clubAdmin from '../services/studyClubAdmin';
 import * as vouchers from '../services/studyVoucherService';
 import { fileName, rawFile } from './treatmentExtras';
 
@@ -46,6 +47,8 @@ r.get('/study/club', asyncHandler(async (rq, res) => res.json(await study.clubOv
 r.post('/study/club/candidates', asyncHandler(async (rq, res) => res.status(201).json(await study.applyToClub(study.clubApplySchema.parse(rq.body)))));
 r.post('/study/candidates/:id/decide', asyncHandler(async (rq, res) => res.json(await study.decideCandidate(idParam(rq), study.decideSchema.parse(rq.body)))));
 r.post('/study/club/members/:id/deactivate', asyncHandler(async (rq, res) => res.json(await study.setMemberStatus(idParam(rq), false))));
+r.post('/study/club/members/:id/keep', asyncHandler(async (rq, res) => res.json(await clubAdmin.keepInClub(idParam(rq)))));
+r.post('/study/club/broadcast', asyncHandler(async (rq, res) => res.json(await clubAdmin.broadcastToClub(clubAdmin.broadcastSchema.parse(rq.body)))));
 r.post('/study/club/members/:id/activate', asyncHandler(async (rq, res) => res.json(await study.setMemberStatus(idParam(rq), true))));
 r.post('/study/club/reasons', asyncHandler(async (rq, res) => res.status(201).json(await study.addReason(study.reasonSchema.parse(rq.body)))));
 r.put('/study/club/reasons/:id', asyncHandler(async (rq, res) => res.json(await study.updateReason(idParam(rq), study.reasonSchema.parse(rq.body)))));

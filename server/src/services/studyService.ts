@@ -9,9 +9,11 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
-import { balances, grantLaunchBonus, memberPoints, POINTS } from './studyPointsService';
+import { balances, grantLaunchBonus, localDay, memberPoints, POINTS } from './studyPointsService';
 
 export const MIN_SERIES_PER_YEAR = 2;
+/** אחרי הודעת "לא עמדת בתנאי" יש שבוע לדבר עם מנהל, ואז החבר מוסר אוטומטית */
+export const REMOVAL_GRACE_DAYS = 7;
 export const STALE_CANDIDATE_DAYS = 3;
 const SEASONS = { SUMMER: 'קיץ', WINTER: 'חורף', ELUL: 'אלול' } as const;
 export const seasonLabel = (s: string) => SEASONS[s as keyof typeof SEASONS] ?? s;
@@ -43,7 +45,7 @@ async function reasons() {
 }
 
 /** כמה סדרות אושרו לחבר בשנה (סדרה שהתחילה או הסתיימה באותה שנה) */
-async function seriesInYear(year: number) {
+export async function seriesInYear(year: number) {
   const regs = await prisma.studySeriesRegistration.findMany({ where: { status: 'APPROVED', series: { year } }, select: { memberId: true } });
   const by = new Map<number, number>();
   for (const r of regs) by.set(r.memberId, (by.get(r.memberId) ?? 0) + 1);
@@ -68,6 +70,9 @@ export async function clubOverview(year = new Date().getFullYear()) {
       seriesThisYear: counts.get(m.memberId) ?? 0,
       points: points.get(m.memberId) ?? 0,
       belowMinimum: m.status === 'ACTIVE' && (counts.get(m.memberId) ?? 0) < MIN_SERIES_PER_YEAR,
+      removal: m.status === 'ACTIVE' && m.removalNoticeAt && m.removalNoticeYear === now().getFullYear() && m.keepYear !== now().getFullYear()
+        ? { noticeDate: localDay(m.removalNoticeAt), removalDate: addDays(localDay(m.removalNoticeAt), REMOVAL_GRACE_DAYS) } : null,
+      keptThisYear: m.keepYear === now().getFullYear(),
     })),
     candidates: candidates.map((c) => ({
       id: c.id, memberId: c.memberId, name: fullName(c.member), phone: c.member.phone, answers: c.answers, status: c.status,
@@ -118,7 +123,8 @@ export async function decideCandidate(id: number, input: z.infer<typeof decideSc
 export async function setMemberStatus(id: number, active: boolean) {
   const m = await prisma.studyClubMember.findUnique({ where: { id } });
   if (!m) throw notFound('חבר המועדון');
-  await prisma.studyClubMember.update({ where: { id }, data: active ? { status: 'ACTIVE', leftAt: null } : { status: 'INACTIVE', leftAt: todayDateOnly() } });
+  // החזרה ידנית היא החלטת מנהל להמשיך: בדיקת סוף השנה לא תסיר אותו שוב השנה
+  await prisma.studyClubMember.update({ where: { id }, data: active ? { status: 'ACTIVE', leftAt: null, keepYear: now().getFullYear(), removalNoticeAt: null, removalNoticeYear: null } : { status: 'INACTIVE', leftAt: todayDateOnly() } });
   return clubOverview();
 }
 

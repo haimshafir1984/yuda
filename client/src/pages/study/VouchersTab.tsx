@@ -27,7 +27,7 @@ const str = (v: number | string | null) => (v === null ? '' : String(v));
 function VoucherDialog({ voucher, vendors, onClose }: { voucher: Voucher | null; vendors: Catalog['vendors']; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState({
-    name: voucher?.name ?? '', type: (voucher?.type ?? 'LOCAL') as VoucherType, points: str(voucher?.points ?? null), vendorId: str(voucher?.vendorId ?? null), cashValue: str(voucher?.cashValue ?? null),
+    name: voucher?.name ?? '', type: (voucher?.type ?? 'PURCHASED') as VoucherType, points: str(voucher?.points ?? null), vendorId: str(voucher?.vendorId ?? null), cashValue: str(voucher?.cashValue ?? null),
     details: voucher?.details ?? '', infoUrl: voucher?.infoUrl ?? '', validUntil: voucher?.validUntil ?? '', initialStock: str(voucher?.initialStock ?? null), maxPerMember: str(voucher?.maxPerMember ?? null), stopped: voucher?.stopped ?? false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -50,7 +50,7 @@ function VoucherDialog({ voucher, vendors, onClose }: { voucher: Voucher | null;
       footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="שם השובר" required error={errors.name}><Input value={f.name} onChange={set('name')} /></Field>
-        <Field label="סוג שובר" required error={errors.type}><Select value={f.type} onChange={set('type')}>{Object.entries(typeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+        <Field label="סוג שובר" required error={errors.type}><Select value={f.type} onChange={set('type')}>{Object.entries(typeLabel).filter(([k]) => k !== 'LOCAL' || voucher?.type === 'LOCAL').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
         <Field label="עלות בנקודות" required error={errors.points}><Input type="number" min={1} value={f.points} onChange={set('points')} /></Field>
         {f.type === 'LOCAL' && (
           <>
@@ -166,7 +166,7 @@ export default function VouchersTab({ canEdit }: { canEdit: boolean }) {
       {canEdit && <Button variant="primary" onClick={() => setEditing('new')}>שובר חדש</Button>}
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">קטלוג השוברים</h3><DataTable caption="קטלוג השוברים" columns={cols} rows={catalog.vouchers} rowKey={(v) => v.id} empty={<EmptyState title="עוד אין שוברים" />} /></Card>
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">שוברים שהונפקו</h3><DataTable caption="שוברים שהונפקו" columns={issueCols} rows={catalog.issues} rowKey={(i) => i.id} empty={<EmptyState title="עוד לא הומרו נקודות" />} /></Card>
-      {seesFinance && <SettlementSection canPay={canPay} />}
+      {seesFinance && catalog.vouchers.some((v) => v.type === 'LOCAL') && <SettlementSection canPay={canPay} />}
       {editing !== null && <VoucherDialog key={current?.id ?? 'new'} voucher={current} vendors={catalog.vendors} onClose={() => setEditing(null)} />}
       {handling && (
         <Dialog open onOpenChange={(o) => !o && setHandling(null)} title={handling.action === 'handled' ? 'ההטבה טופלה' : 'ביטול ההטבה והחזרת הנקודות'}

@@ -21,7 +21,7 @@ const regStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'red' |
 interface Club {
   year: number; minSeries: number;
   reasons: { id: number; label: string; messageText: string | null; isDefault: boolean; active: boolean }[];
-  members: { id: number; memberId: number; name: string; phone: string; status: string; joinedAt: string; leftAt: string | null; seriesThisYear: number; belowMinimum: boolean; points: number }[];
+  members: { id: number; memberId: number; name: string; phone: string; status: string; joinedAt: string; leftAt: string | null; seriesThisYear: number; belowMinimum: boolean; points: number; removal: { noticeDate: string; removalDate: string } | null; keptThisYear: boolean }[];
   candidates: { id: number; memberId: number; name: string; phone: string; answers: string | null; status: string; submittedAt: string; decidedByName: string | null; rejectionReason: string | null; stale: boolean }[];
 }
 interface SeriesRow { id: number; name: string; year: number; seasonLabel: string; status: string; startDate: string | null; participantsCount: number; registrantsPending: number; sessionsHeld: number; sessionsCount: number | null; lecturerName: string | null }
@@ -33,7 +33,8 @@ interface SeriesDetail extends SeriesRow {
   registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null }[];
 }
 interface VoteItem { id: number; kind: string; name: string; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
-interface Votes { options: VoteItem[]; topics: VoteItem[]; freeTexts: { unitId: number; date: string; title: string | null; text: string }[] }
+interface VoteUnit { id: number; memberName: string; date: string; options: string[]; topics: string[]; freeTitle: string | null; freeText: string | null }
+interface Votes { options: VoteItem[]; topics: VoteItem[]; units: VoteUnit[]; freeTexts: { unitId: number; date: string; title: string | null; text: string }[] }
 
 /* ---------- מועדון ---------- */
 
@@ -79,6 +80,7 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<PickedMember | null>(null);
   const toggle = useAction((a: { id: number; on: boolean }) => api.post(`/study/club/members/${a.id}/${a.on ? 'activate' : 'deactivate'}`, {}), { success: 'נשמר', onSuccess: () => qc.invalidateQueries({ queryKey: ['study'] }) });
+  const keep = useAction((id: number) => api.post(`/study/club/members/${id}/keep`, {}), { success: 'סומן שממשיך במועדון', onSuccess: () => qc.invalidateQueries({ queryKey: ['study'] }) });
   const addCandidate = useAction(() => api.post('/study/club/candidates', { memberId: picked!.id }), { success: 'המועמדות נוספה', onSuccess: () => { setAdding(false); setPicked(null); qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['home'] }); } });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
@@ -94,8 +96,8 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
     { key: 'j', header: 'הצטרף/ה', cell: (m) => fmtDate(m.joinedAt) },
     { key: 'y', header: `סדרות ב-${club.year}`, cell: (m) => <span className={m.belowMinimum ? 'text-amber-700' : ''}>{m.seriesThisYear}{m.belowMinimum && ` (פחות מ-${club.minSeries})`}</span> },
     { key: 'pt', header: 'נקודות', cell: (m) => m.points },
-    { key: 's', header: 'סטטוס', cell: (m) => m.status === 'ACTIVE' ? <Badge tone="green">פעיל</Badge> : <Badge tone="gray">לא פעיל{m.leftAt ? ` מ-${fmtDate(m.leftAt)}` : ''}</Badge> },
-    ...(canEdit ? [{ key: 'a', header: '', cell: (m: Club['members'][number]) => <Button onClick={() => toggle.mutate({ id: m.id, on: m.status !== 'ACTIVE' })}>{m.status === 'ACTIVE' ? 'סימון כלא פעיל' : 'החזרה לפעיל'}</Button> }] : []),
+    { key: 's', header: 'סטטוס', cell: (m) => m.status === 'ACTIVE' ? <span className="flex flex-wrap gap-1"><Badge tone="green">פעיל</Badge>{m.removal && <Badge tone="amber">יוסר ב-{fmtDate(m.removal.removalDate)}</Badge>}{m.keptThisYear && <Badge tone="gray">סומן כממשיך</Badge>}</span> : <Badge tone="gray">לא פעיל{m.leftAt ? ` מ-${fmtDate(m.leftAt)}` : ''}</Badge> },
+    ...(canEdit ? [{ key: 'a', header: '', cell: (m: Club['members'][number]) => <span className="flex gap-2">{m.removal && <Button onClick={() => keep.mutate(m.id)}>ממשיך במועדון</Button>}<Button onClick={() => toggle.mutate({ id: m.id, on: m.status !== 'ACTIVE' })}>{m.status === 'ACTIVE' ? 'סימון כלא פעיל' : 'החזרה לפעיל'}</Button></span> }] : []),
   ];
   return (
     <div className="space-y-4">
@@ -333,6 +335,14 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
       </div>
       {table('אפשרויות', q.data.options)}
       {table('נושאים', q.data.topics)}
+      <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">יחידות הצבעה</h3>
+        <DataTable caption="יחידות הצבעה" rows={q.data.units} rowKey={(u) => u.id} empty={<EmptyState title="עוד לא הצביעו" text="הצבעות מהאתר יופיעו כאן" />} columns={[
+          { key: 'd', header: 'תאריך', cell: (u: VoteUnit) => fmtDate(u.date.slice(0, 10)) },
+          { key: 'm', header: 'מצביע/ה', cell: (u: VoteUnit) => u.memberName },
+          { key: 'o', header: 'אפשרויות', cell: (u: VoteUnit) => u.options.join(', ') || '—' },
+          { key: 't', header: 'נושאים', cell: (u: VoteUnit) => u.topics.join(', ') || '—' },
+          { key: 'f', header: 'הצעה חופשית', cell: (u: VoteUnit) => u.freeText ? <span><strong>{u.freeTitle ?? ''}</strong> {u.freeText}</span> : '—' },
+        ] as Column<VoteUnit>[]} /></Card>
       <Card className="p-4"><h3 className="mb-2 text-sm font-semibold">הצעות חופשיות</h3>
         {q.data.freeTexts.length ? <ul className="space-y-2 text-sm">{q.data.freeTexts.map((f) => <li key={f.unitId}><strong>{f.title ?? ''}</strong> {f.text} <span className="text-slate-400">{fmtDate(f.date.slice(0, 10))}</span></li>)}</ul> : <p className="text-sm text-slate-500">אין הצעות.</p>}</Card>
     </div>
