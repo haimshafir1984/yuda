@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction, useToast } from '../../components/toast';
@@ -24,7 +23,6 @@ export default function WorkshopCreate() {
   const [linkedId, setLinkedId] = useState('');
   // מפגש סיכום וערב הורים קבוצתי: בלי הרשמת חברים
   useEffect(() => { if (familyType === 'SUMMARY' || familyType === 'PARENTS_ACTIVITY') setV((p) => ({ ...p, registrationMode: 'NOT_NEEDED' })); }, [familyType]);
-  const evenings = useQuery({ queryKey: ['family', ''], queryFn: () => api.get<{ events: { id: number; name: string; familyType: string }[] }>('/family'), enabled: familyType === 'SUMMARY' });
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setErrors((p) => ({ ...p, [k]: '' }));
@@ -132,27 +130,7 @@ export default function WorkshopCreate() {
               <Field label="חובת רישום"><Select value={v.registrationMode} onChange={(e) => set('registrationMode', e.target.value)}>{Object.entries(registrationModeLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
             )}
           </div>
-          {kind === 'EVENT' && (
-            <>
-              <Field label="קשר משפחתי" hint="מפגש סיכום ופעילות הורים קבוצתית הם בלי הרשמת חברים" className="max-w-sm">
-                <Select value={familyType} onChange={(e) => setFamilyType(e.target.value)}>
-                  <option value="">לא שייך</option>
-                  <option value="PARENTS_EVENING">ערב הורים / מפגש הורים-ילדים</option>
-                  <option value="SUMMARY">מפגש סיכום ערב הורים</option>
-                  <option value="PARENTS_ACTIVITY">פעילות הורים קבוצתית</option>
-                </Select>
-              </Field>
-              {familyType === 'SUMMARY' && (
-                <Field label="ערב ההורים שאותו מסכמים" required error={errors.linkedWorkshopId} className="max-w-sm">
-                  <Select value={linkedId} onChange={(e) => { setLinkedId(e.target.value); setErrors((p) => ({ ...p, linkedWorkshopId: '' })); }}>
-                    <option value="">בחירה</option>
-                    {(evenings.data?.events ?? []).filter((x) => x.familyType === 'PARENTS_EVENING').map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </Select>
-                </Field>
-              )}
-            </>
-          )}
-          <ActivityTypeFields kind={kind} v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
+          <ActivityTypeFields kind={kind} v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} family={kind === 'EVENT' ? { type: familyType, linkedId } : undefined} onFamily={(f) => { setFamilyType(f.type); setLinkedId(f.linkedId); setErrors((p) => ({ ...p, linkedWorkshopId: '' })); }} />
           <div className="flex gap-2">
             <Button type="submit" variant="primary" loading={create.isPending}>שמירה ומעבר לכרטיס</Button>
             <Button onClick={() => nav(kind === 'EVENT' ? '/events' : '/workshops')} disabled={create.isPending}>ביטול</Button>

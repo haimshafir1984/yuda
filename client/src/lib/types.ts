@@ -38,6 +38,7 @@ export interface Workshop {
   id: number;
   hidden: boolean;
   familyType?: string | null;
+  linkedWorkshopId?: number | null;
   kind: 'WORKSHOP' | 'EVENT';
   activityType: string;
   fixedType: string | null;

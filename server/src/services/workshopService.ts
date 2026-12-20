@@ -42,7 +42,8 @@ function activityData(type: string, v: { fixedType?: string | null; seriesName?:
     activityType: type === 'REGULAR' || type === 'SOCIAL' ? (social ? 'SOCIAL' : 'REGULAR') : type,
     isSocial: social,
     fixedType: type === 'FIXED' ? v.fixedType ?? null : null,
-    seriesName: type === 'SERIES' ? v.seriesName ?? null : null,
+    // אירוע יכול להשתייך לתכנית סדרה גם כשהוא מסוג אחר (חמישי בחצר, חג וכו')
+    seriesName: v.seriesName?.trim() || null,
     socialType: social ? v.socialType ?? 'GENERAL' : null,
   };
 }
@@ -60,6 +61,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     kind: w.kind,
     activityType: w.activityType,
     familyType: w.familyType,
+    linkedWorkshopId: w.linkedWorkshopId,
     fixedType: w.fixedType,
     seriesName: w.seriesName,
     socialType: w.socialType,

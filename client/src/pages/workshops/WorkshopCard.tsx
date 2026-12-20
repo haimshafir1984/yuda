@@ -54,13 +54,17 @@ function GeneralTab({ w }: { w: Workshop }) {
     activityType: w.activityType, fixedType: w.fixedType ?? '', seriesName: w.seriesName ?? '', socialType: w.socialType ?? 'GENERAL', isSocial: w.isSocial, isHoliday: w.isHoliday, isAnniversary: w.isAnniversary,
   });
   const [v, setV] = useState(init);
+  const [fam, setFam] = useState({ type: w.familyType ?? '', linkedId: w.linkedWorkshopId ? String(w.linkedWorkshopId) : '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => setV(init()), [JSON.stringify(w)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setV(init()); setFam({ type: w.familyType ?? '', linkedId: w.linkedWorkshopId ? String(w.linkedWorkshopId) : '' }); }, [JSON.stringify(w)]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setErrors((p) => ({ ...p, [k]: '' }));
   };
-  const mut = useAction((p: Record<string, unknown>) => save(w.id, p), {
+  const mut = useAction(async ({ __family, ...p }: Record<string, unknown>) => {
+    if (__family) await api.put(`/workshops/${w.id}/family`, __family);
+    return save(w.id, p);
+  }, {
     success: 'הפרטים נשמרו',
     silentCodes: ['VALIDATION'],
     onError: (e: ApiError) => e.code === 'VALIDATION' && setErrors(e.fields),
@@ -71,16 +75,18 @@ function GeneralTab({ w }: { w: Workshop }) {
     if (!v.name.trim()) e.name = 'שם הוא שדה חובה';
     if (v.isPaid && !(Number(v.price) > 0)) e.price = 'יש להזין מחיר לסדנה בתשלום';
     if (v.startTime && v.endTime && v.endTime <= v.startTime) e.endTime = 'שעת הסיום חייבת להיות אחרי שעת ההתחלה';
+    if (fam.type === 'SUMMARY' && !fam.linkedId) e.linkedWorkshopId = 'יש לבחור את ערב ההורים שאותו מסכמים';
     setErrors(e);
     if (Object.keys(e).length) return;
     const { startDate, coordinatorId, ...rest } = v;
-    mut.mutate({ ...rest, socialType: rest.isSocial ? rest.socialType : null, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
+    const famChanged = fam.type !== (w.familyType ?? '') || (fam.type === 'SUMMARY' && fam.linkedId !== String(w.linkedWorkshopId ?? ''));
+    mut.mutate({ __family: famChanged ? { familyType: fam.type || null, linkedWorkshopId: fam.type === 'SUMMARY' ? Number(fam.linkedId) : null } : null, ...rest, socialType: rest.isSocial ? rest.socialType : null, coordinatorId: coordinatorId === '' ? null : Number(coordinatorId), price: v.isPaid ? Number(v.price) : null, ...(takesDate && startDate ? { startDate } : {}) });
   };
 
   return (
     <Card className="p-5">
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) submit(); }} className="space-y-5">
-        <ActivityTypeFields kind={w.kind} v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} />
+        <ActivityTypeFields kind={w.kind} v={v} errors={errors} onChange={(patch) => setV((p) => ({ ...p, ...patch }))} family={w.kind === 'EVENT' ? fam : undefined} onFamily={setFam} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="סוג"><Input value={`${kindLabel[w.kind]} ${w.format === 'SINGLE' ? '(חד-פעמי)' : '(מרובה מפגשים)'}`} disabled readOnly /></Field>
           <Field label="שם" required error={errors.name} className="lg:col-span-2"><Input value={v.name} onChange={(e) => set('name', e.target.value)} /></Field>
