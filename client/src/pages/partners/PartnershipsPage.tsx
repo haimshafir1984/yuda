@@ -43,20 +43,24 @@ export default function PartnershipsPage() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">{p.name}</h2>
-                <p className="text-slate-500">נוצר {fmtDate(p.createdDate)} &nbsp; על ידי {p.createdByName} · {data.data!.methods[p.method]}</p>
+                <p className="text-slate-500">נוצר {fmtDate(p.createdDate)} &nbsp; על ידי {p.createdByName}</p>
               </div>
               {!readOnly && <Button size="sm" onClick={() => setEditing(p)}>עריכה</Button>}
             </div>
             {p.contacts.length > 0 && <p className="mt-2 font-medium text-slate-700">איש קשר:</p>}
-            {p.contacts.length > 0 && <ul className="space-y-0.5">{p.contacts.map((c, i) => <li key={i}><b>{c.name}</b>{c.role ? ` · ${c.role}` : ''}{c.phone ? <> · <Ltr>{c.phone}</Ltr></> : null}{c.email ? <> · <Ltr>{c.email}</Ltr></> : null}</li>)}</ul>}
-            <dl className="mt-2 grid gap-2 md:grid-cols-3">
-              {TEXT_FIELDS.map(([k, label]) => p[k] && <div key={k}><dt className="text-slate-500">{label}</dt><dd className="whitespace-pre-line">{p[k]}</dd></div>)}
-            </dl>
-            {p.method === 'MEETING' && MEETING_FIELDS.some(([k]) => p[k]) && (
-              <details className="mt-2"><summary className="cursor-pointer text-teal-700">תיעוד הפגישה</summary>
-                <dl className="mt-1 space-y-1">{MEETING_FIELDS.map(([k, label]) => p[k] && <div key={k}><dt className="text-slate-500">{label}</dt><dd className="whitespace-pre-line">{p[k]}</dd></div>)}</dl>
-              </details>
-            )}
+            {p.contacts.length > 0 && <ul className="space-y-0.5">{p.contacts.map((c, i) => <li key={i}><b>{c.name}</b>{c.role ? ` · ${c.role}` : ''}</li>)}</ul>}
+            {p.essence && <dl className="mt-2"><dt className="text-slate-500">מהות השת״פ</dt><dd className="whitespace-pre-line">{p.essence}</dd></dl>}
+            <details className="mt-2"><summary className="cursor-pointer text-teal-700">פרטים נוספים</summary>
+              <dl className="mt-1 space-y-1">
+                <div><dt className="text-slate-500">אופן יצירת השת״פ</dt><dd>{data.data!.methods[p.method]}</dd></div>
+                {p.contacts.some((c) => c.phone || c.email) && (
+                  <div><dt className="text-slate-500">פרטי קשר</dt><dd>{p.contacts.map((c, i) => <div key={i}><b>{c.name}</b>{c.phone ? <> · <Ltr>{c.phone}</Ltr></> : null}{c.email ? <> · <Ltr>{c.email}</Ltr></> : null}</div>)}</dd></div>
+                )}
+                {p.howToRefer && <div><dt className="text-slate-500">אופן ההפניה לשירות</dt><dd className="whitespace-pre-line">{p.howToRefer}</dd></div>}
+                {p.suitableFor && <div><dt className="text-slate-500">למי זה מתאים</dt><dd className="whitespace-pre-line">{p.suitableFor}</dd></div>}
+                {p.method === 'MEETING' && MEETING_FIELDS.map(([k, label]) => p[k] && <div key={k}><dt className="text-slate-500">{label}</dt><dd className="whitespace-pre-line">{p[k]}</dd></div>)}
+              </dl>
+            </details>
           </Card>
         ))}
       </div>
