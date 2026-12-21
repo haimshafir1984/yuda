@@ -519,7 +519,7 @@ function CopaySection({ memberId }: { memberId: number }) {
 interface MemberScholarship { cycleId: number; cycleName: string; year: number; participation: 'FULL' | 'WINTER' | 'SUMMER'; status: string; attended: number; held: number; percent: number; total: number }
 
 /** השתתפות בתכנית המלגות לסטודנטים, כולל סכום הזכאות */
-interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number }[] } | null; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number }[] }
+interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number }[] } | null; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number; seriesId: number; seriesStatus: string; scholarship: number | null; points: number }[] }
 
 /** צא ולמד: מצב המועדון והסדרות של החבר */
 function StudySection({ memberId }: { memberId: number }) {
@@ -527,8 +527,10 @@ function StudySection({ memberId }: { memberId: number }) {
   const q = useQuery({ queryKey: ['study', 'member', memberId], queryFn: () => api.get<MemberStudy>(`/members/${memberId}/study`), enabled: can });
   if (!can) return null;
   const columns: Column<MemberStudy['series'][number]>[] = [
-    { key: 'n', header: 'סדרה', cell: (r) => `${r.name} (${r.seasonLabel} ${r.year})` },
+    { key: 'n', header: 'סדרה', cell: (r) => <Link className="text-teal-700 hover:underline" to={`/study?tab=series&series=${r.seriesId}`}>{r.name} ({r.seasonLabel} {r.year})</Link> },
     { key: 'a', header: 'נוכחות', cell: (r) => `${r.attended} מתוך ${r.held}` },
+    { key: 'p', header: 'נקודות שצבר', cell: (r) => r.points },
+    { key: 'g', header: 'מלגה', cell: (r) => (r.scholarship === null ? <span className="text-slate-500">{r.seriesStatus === 'FINISHED' ? 'אין שורה בטבלה' : 'תחושב בסיום הסדרה'}</span> : fmtMoney(r.scholarship)) },
     { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'APPROVED' ? 'משתתף' : 'ממתין לאישור') },
   ];
   const d = q.data;

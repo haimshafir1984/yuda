@@ -257,3 +257,24 @@ describe('הרשאות', () => {
     await api().get('/api/public/shabbat/no-such-token').expect(404);
   });
 });
+
+describe('ניהול נוסח ברירת המחדל וצפייה בהזמנה', () => {
+  it('נוסח ברירת המחדל נשמר בהגדרות ומוצג בסעודה חדשה; נוסח ריק נדחה', async () => {
+    const saved = (await api().put('/api/shabbat-meals/meta').send({ defaultText: 'שבת שלום {{שם}}, {{תאריך}}: {{קישור}}' }).expect(200)).body;
+    expect(saved.defaultText).toContain('שבת שלום');
+    expect((await api().get('/api/shabbat-meals/meta').expect(200)).body.defaultText).toBe(saved.defaultText);
+    await api().put('/api/shabbat-meals/meta').send({ defaultText: '  ' }).expect(400);
+  });
+
+  it('אפשר לראות את ההזמנה כפי שנשלחה, עם הקישור האישי', async () => {
+    const a = await member();
+    const m = await meal();
+    await invite(m.id, [a.id]).expect(200);
+    const inv = await prisma.shabbatInvitation.findFirstOrThrow({ where: { mealId: m.id, memberId: a.id } });
+    const v = (await api().get(`/api/shabbat-meals/invitations/${inv.id}/message`).expect(200)).body;
+    expect(v.link).toContain(inv.token);
+    expect(v.message.body).toContain(inv.token);
+    expect(v.message.body).toContain(a.firstName);
+    await api().get('/api/shabbat-meals/invitations/999999/message').expect(404);
+  });
+});

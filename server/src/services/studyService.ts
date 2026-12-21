@@ -9,13 +9,15 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
-import { balances, grantLaunchBonus, localDay, memberPoints, POINTS } from './studyPointsService';
+import { balances, earned, grantLaunchBonus, localDay, memberPoints, POINTS } from './studyPointsService';
+import { courseTotal, maxGrant, studyGrant } from './studyGrant';
 
 export const MIN_SERIES_PER_YEAR = 2;
 /** אחרי הודעת "לא עמדת בתנאי" יש שבוע לדבר עם מנהל, ואז החבר מוסר אוטומטית */
 export const REMOVAL_GRACE_DAYS = 7;
 export const STALE_CANDIDATE_DAYS = 3;
-const SEASONS = { SUMMER: 'קיץ', WINTER: 'חורף', ELUL: 'אלול' } as const;
+/** לפי האפיון יש שתי עונות: חורף וקיץ-אלול. ELUL נשאר רק לסדרות ישנות ומוצג כ"קיץ-אלול" */
+const SEASONS = { SUMMER: 'קיץ-אלול', WINTER: 'חורף', ELUL: 'קיץ-אלול' } as const;
 export const seasonLabel = (s: string) => SEASONS[s as keyof typeof SEASONS] ?? s;
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').refine((s) => !Number.isNaN(parseDateOnly(s).getTime()) && toDateOnly(parseDateOnly(s)) === s, 'תאריך לא תקין');
@@ -208,11 +210,14 @@ async function seriesDto(s: SeriesRow) {
   const status = statusOf(s);
   const held = s.sessions.filter((x) => x.held).length;
   const participants = s.registrations.filter((r) => r.status === 'APPROVED');
+  // מלגה: מתמלאת לבד לפי טבלת החישוב. לכל משתתף היא מחושבת רק בסיום הסדרה, כשיודעים כמה מפגשים התקיימו
+  const total = courseTotal({ status, sessionsCount: s.sessionsCount, sessions: s.sessions });
+  const pts = await earned(s.registrations.map((r) => r.memberId));
   return {
     id: s.id, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, sessionsCount: s.sessionsCount,
     vendorId: s.vendorId, lecturerName: await vendorName(s.vendorId), startDate: s.startDate, endDate: s.endDate, pageUrl: s.pageUrl,
     minAge: s.minAge, maxAge: s.maxAge, status,
-    startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: s.participationGrant,
+    startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: maxGrant(total),
     registrantsPending: s.registrations.filter((r) => r.status === 'PENDING').length,
     participantsCount: participants.length,
     sessionsHeld: held,
@@ -221,6 +226,8 @@ async function seriesDto(s: SeriesRow) {
     registrations: s.registrations.map((r) => ({
       id: r.id, memberId: r.memberId, name: fullName(r.member), phone: r.member.phone, status: r.status, createdAt: r.createdAt.toISOString(),
       decidedByName: r.decidedByName, rejectionReason: r.rejectionReason, attended: r.attendance.length, bonusPoints: r.bonusPoints,
+      scholarship: status === 'FINISHED' && r.status === 'APPROVED' ? studyGrant(total, r.attendance.length) : null,
+      points: (pts.get(r.memberId) ?? []).filter((i) => i.seriesId === s.id).reduce((n, i) => n + i.points, 0),
     })),
   };
 }
@@ -413,7 +420,7 @@ export async function openSeries() {
   return Promise.all(rows.map(async (s) => ({
     id: s.id, status: statusOf(s) as 'OPEN' | 'RUNNING' | 'FINISHED', registrationOpen: statusOf(s) === 'OPEN', endDate: s.endDate, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
     sessionsCount: s.sessions.length || s.sessionsCount, lecturerName: await vendorName(s.vendorId), pageUrl: s.pageUrl,
-    startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: s.participationGrant, minAge: s.minAge, maxAge: s.maxAge,
+    startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: maxGrant(courseTotal({ status: statusOf(s), sessionsCount: s.sessionsCount, sessions: s.sessions })), minAge: s.minAge, maxAge: s.maxAge,
   })));
 }
 
@@ -430,6 +437,7 @@ export async function memberStudy(memberId: number) {
     prisma.studySeriesRegistration.findMany({ where: { memberId, status: { in: ['PENDING', 'APPROVED'] } }, include: { series: { include: { sessions: true } }, attendance: true }, orderBy: { id: 'desc' } }),
   ]);
   const candidate = await prisma.studyClubCandidate.findFirst({ where: { memberId, status: 'PENDING' } });
+  const pts = club ? (await earned([memberId])).get(memberId) ?? [] : [];
   const votes = await prisma.studyVoteUnit.findMany({ where: { memberId }, include: { choices: { include: { item: true } } }, orderBy: { id: 'desc' } });
   return {
     isMember: !!club,
@@ -439,6 +447,10 @@ export async function memberStudy(memberId: number) {
     series: regs.map((r) => ({
       registrationId: r.id, seriesId: r.seriesId, name: r.series.name, year: r.series.year, seasonLabel: seasonLabel(r.series.season),
       status: r.status, attended: r.attendance.length, held: r.series.sessions.filter((x) => x.held).length,
+      seriesStatus: r.series.status,
+      // מלגה רק בסדרה שהסתיימה ורק למי שאושר; נקודות שצבר בסדרה
+      scholarship: r.series.status === 'FINISHED' && r.status === 'APPROVED' ? studyGrant(courseTotal(r.series), r.attendance.length) : null,
+      points: pts.filter((i) => i.seriesId === r.seriesId).reduce((n, i) => n + i.points, 0),
     })),
     votes: votes.map((v) => ({ id: v.id, date: v.createdAt.toISOString(), items: v.choices.map((c) => c.item.name), freeText: v.freeText })),
   };

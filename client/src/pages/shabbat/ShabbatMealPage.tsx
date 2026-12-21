@@ -67,12 +67,14 @@ export default function ShabbatMealPage() {
 
 function InvitationsTab({ meal, canEdit }: { meal: MealDetail; canEdit: boolean }) {
   const [picking, setPicking] = useState(false);
+  const [viewing, setViewing] = useState<InvitationRow | null>(null);
   const columns: Column<InvitationRow>[] = [
     { key: 'name', header: 'שם', cell: (r) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link> },
     { key: 'status', header: 'מצב', cell: (r) => <Badge tone={invitationLabel[r.status].tone}>{invitationLabel[r.status].text}</Badge> },
     { key: 'invited', header: 'הוזמן', cell: (r) => fmtDateTime(r.invitedAt) },
     { key: 'expires', header: 'לאשר עד', cell: (r) => fmtDateTime(r.expiresAt) },
     { key: 'resp', header: 'נענה', cell: (r) => (r.respondedAt ? fmtDateTime(r.respondedAt) : '—') },
+    { key: 'view', header: '', cell: (r) => <Button size="sm" onClick={() => setViewing(r)}>צפייה בהזמנה</Button> },
   ];
   return (
     <div className="space-y-4">
@@ -91,7 +93,34 @@ function InvitationsTab({ meal, canEdit }: { meal: MealDetail; canEdit: boolean 
           empty={<EmptyState title="עדיין לא נשלחו הזמנות" text="אפשר להזמין בגלים: עשרה עכשיו, ועוד כמה אחרי שעות או למחרת, לפי המקום שהתפנה." />} />
       </Card>
       {picking && <PickDialog meal={meal} onClose={() => setPicking(false)} />}
+      {viewing && <InvitationViewDialog invitation={viewing} onClose={() => setViewing(null)} />}
     </div>
+  );
+}
+
+interface InvitationMessage { memberName: string; link: string; message: { body: string; subject: string | null; channel: string; toAddress: string | null; status: string; createdAt: string; error: string | null } | null }
+
+/** ההזמנה כפי שנשלחה לחבר: הנוסח עם הקישור האישי, והערוץ והמצב */
+function InvitationViewDialog({ invitation, onClose }: { invitation: InvitationRow; onClose: () => void }) {
+  const q = useQuery({ queryKey: ['shabbat-invitation-message', invitation.id], queryFn: () => api.get<InvitationMessage>(`/shabbat-meals/invitations/${invitation.id}/message`) });
+  const m = q.data?.message;
+  const statusText: Record<string, string> = { SENT: 'נשלחה', QUEUED: 'ממתינה לשליחה', FAILED: 'השליחה נכשלה', SKIPPED: 'לא נשלחה: אין לחבר פרטי קשר' };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`ההזמנה של ${invitation.memberName}`} wide footer={<Button onClick={onClose}>סגירה</Button>}>
+      {q.isLoading ? <Spinner /> : q.error || !q.data ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
+        <div className="space-y-3 text-sm">
+          {m ? (
+            <>
+              <p className="text-slate-600">{statusText[m.status] ?? m.status}, {m.channel === 'EMAIL' ? 'במייל' : 'ב-SMS'}{m.toAddress ? ` אל ${m.toAddress}` : ''}, {fmtDateTime(m.createdAt)}.</p>
+              {m.subject && <p><strong>נושא:</strong> {m.subject}</p>}
+              <p className="whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 p-3">{m.body}</p>
+              {m.error && <InlineAlert tone="red">{m.error}</InlineAlert>}
+            </>
+          ) : <InlineAlert tone="amber">לא נמצאה הודעה שנשלחה. ייתכן שתבנית ההודעה כבויה בהגדרות.</InlineAlert>}
+          <p>הקישור האישי של {q.data.memberName}: <a className="text-teal-700 underline" href={q.data.link} target="_blank" rel="noreferrer" dir="ltr">{q.data.link}</a></p>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -125,9 +154,10 @@ function PickDialog({ meal, onClose }: { meal: MealDetail; onClose: () => void }
   return (
     <Dialog
       open onOpenChange={(o) => !o && onClose()} wide title="הזמנת חברים לסעודה"
-      description="המדד הוא מספר ההזמנות חלקי חודשי החברות. מדד נמוך אומר שהחבר הוזמן פחות. נשלחת הודעה עם קישור אישי לכל מוזמן."
+      description="מדד ההזמנות הוא מספר הסעודות שהחבר הוזמן אליהן חלקי חודשי החברות. מדד נמוך אומר שהוזמן פחות, וכך אפשר לבחור למי להזמין."
       footer={<><Button onClick={onClose}>סגירה</Button><Button variant="primary" disabled={!picked.length} loading={send.isPending} onClick={() => send.mutate(undefined)}>שליחת הזמנות ({picked.length})</Button></>}
     >
+      <p className="mb-3 text-sm text-slate-600">נשלחת הודעה עם קישור אישי לכל מוזמן.</p>
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <Field label="חיפוש לפי שם" className="w-52"><Input value={search} onChange={(e) => setSearch(e.target.value)} /></Field>
         <Field label="מיון" className="w-56">

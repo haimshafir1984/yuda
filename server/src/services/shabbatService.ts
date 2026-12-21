@@ -279,6 +279,26 @@ export async function memberShabbatExceptions(memberId: number): Promise<Shabbat
   });
 }
 
+export const defaultTextSchema = z.object({ defaultText: z.string({ required_error: 'יש להזין נוסח' }).trim().min(1, 'יש להזין נוסח').max(1000, 'הנוסח ארוך מדי') });
+
+/** ניהול נוסח ברירת המחדל: נשמר בתבנית "סעודת שבת: הזמנה" (אותה תבנית שבהגדרות ההודעות) */
+export async function saveDefaultText(input: z.infer<typeof defaultTextSchema>) {
+  const base = DEFAULT_TEMPLATES.find((t) => t.key === 'shabbat.invitation')!;
+  await prisma.messageTemplate.upsert({ where: { key: base.key }, update: { body: input.defaultText }, create: { key: base.key, name: base.name, subject: base.subject, body: input.defaultText } });
+  return mealMeta();
+}
+
+/** ההודעה שנשלחה למוזמן, כפי שנשמרה בתיבת היוצאות (הנוסח אחרי החלפת המשתנים, כולל הקישור האישי) */
+export async function invitationMessage(invitationId: number) {
+  const inv = await prisma.shabbatInvitation.findUnique({ where: { id: invitationId }, include: { member: true } });
+  if (!inv) throw notFound('ההזמנה');
+  const msg = await prisma.outboxMessage.findFirst({ where: { relatedType: 'SHABBAT_INVITATION', relatedId: invitationId }, orderBy: { id: 'desc' } });
+  return {
+    memberName: `${inv.member.firstName} ${inv.member.lastName}`, link: linkOf(inv.token),
+    message: msg ? { body: msg.body, subject: msg.subject, channel: msg.channel, toAddress: msg.toAddress, status: msg.status, createdAt: msg.createdAt.toISOString(), error: msg.error } : null,
+  };
+}
+
 /** נוסח ברירת המחדל של ההזמנה: התבנית שנערכה בהגדרות, ואם אין אז ברירת המחדל שבקוד */
 export async function defaultInvitationText() {
   const tpl = await prisma.messageTemplate.findUnique({ where: { key: 'shabbat.invitation' } });

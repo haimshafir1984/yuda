@@ -245,7 +245,7 @@ describe('נתוני הסדרה לכרטיס באתר', () => {
     expect(lecturers).toEqual([{ id: lecturer.id, name: 'מרצה בדוי' }]);
 
     const id = await series({
-      vendorId: lecturer.id, startTime: '18:00', endTime: '20:00', participationGrant: 600, minAge: 18, maxAge: 30,
+      vendorId: lecturer.id, startTime: '18:00', endTime: '20:00', minAge: 18, maxAge: 30,
       pageUrl: 'https://example.com/series', description: 'פסקה ראשונה\n\nפסקה שנייה',
     });
     const d = await detail(id);
@@ -253,12 +253,14 @@ describe('נתוני הסדרה לכרטיס באתר', () => {
 
     const item = (await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id);
     expect(item).toMatchObject({
-      lecturerName: 'מרצה בדוי', startTime: '18:00', endTime: '20:00', participationGrant: 600, minAge: 18, maxAge: 30,
+      lecturerName: 'מרצה בדוי', startTime: '18:00', endTime: '20:00', participationGrant: 400, minAge: 18, maxAge: 30,
       pageUrl: 'https://example.com/series', description: 'פסקה ראשונה\n\nפסקה שנייה',
     });
 
-    await api().put(`/api/study/series/${id}`).send({ participationGrant: null, description: '' }).expect(200);
-    const after = (await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id);
+    // המלגה המרבית מחושבת לבד לפי מספר המפגשים. אין בטבלה שורה ל-8 מפגשים
+    const id8 = await series({ sessionsCount: 8 });
+    await api().put(`/api/study/series/${id}`).send({ description: '' }).expect(200);
+    const after = (await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id8);
     expect(after.participationGrant).toBeNull();
     expect(after.description).toBeNull();
   });

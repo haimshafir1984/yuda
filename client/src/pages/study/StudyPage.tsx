@@ -6,7 +6,7 @@ import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { fmtDate } from '../../lib/format';
+import { fmtDate, fmtMoney } from '../../lib/format';
 import PointsControls from './PointsControls';
 import VouchersTab from './VouchersTab';
 
@@ -30,7 +30,7 @@ interface SeriesDetail extends SeriesRow {
   startTime: string | null; endTime: string | null; description: string | null; participationGrant: number | null;
   pointsClosedAt: string | null;
   sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }[];
-  registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null }[];
+  registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null; scholarship: number | null; points: number }[];
 }
 interface VoteItem { id: number; kind: string; name: string; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
 interface VoteUnit { id: number; memberName: string; date: string; options: string[]; topics: string[]; freeTitle: string | null; freeText: string | null }
@@ -124,7 +124,7 @@ const emptySeriesForm = (): SeriesForm => ({
   minAge: '', maxAge: '', startTime: '', endTime: '', description: '', participationGrant: '',
 });
 const seriesFormOf = (s: SeriesDetail): SeriesForm => ({
-  name: s.name, year: String(s.year), season: s.season, weekday: s.weekday === null ? '' : String(s.weekday), startDate: s.startDate ?? '',
+  name: s.name, year: String(s.year), season: s.season === 'ELUL' ? 'SUMMER' : s.season, weekday: s.weekday === null ? '' : String(s.weekday), startDate: s.startDate ?? '',
   sessionsCount: s.sessionsCount ? String(s.sessionsCount) : '', vendorId: s.vendorId ? String(s.vendorId) : '', pageUrl: s.pageUrl ?? '',
   minAge: s.minAge === null ? '' : String(s.minAge), maxAge: s.maxAge === null ? '' : String(s.maxAge), startTime: s.startTime ?? '', endTime: s.endTime ?? '',
   description: s.description ?? '', participationGrant: s.participationGrant === null ? '' : String(s.participationGrant),
@@ -133,11 +133,11 @@ const numOrNull = (x: string) => (x.trim() === '' ? null : Number(x));
 const seriesPayload = (v: SeriesForm) => ({
   name: v.name.trim(), year: Number(v.year), season: v.season, weekday: numOrNull(v.weekday), startDate: v.startDate || null, sessionsCount: numOrNull(v.sessionsCount),
   vendorId: numOrNull(v.vendorId), pageUrl: v.pageUrl.trim() || null, minAge: numOrNull(v.minAge), maxAge: numOrNull(v.maxAge),
-  startTime: v.startTime || null, endTime: v.endTime || null, description: v.description.trim() || null, participationGrant: numOrNull(v.participationGrant),
+  startTime: v.startTime || null, endTime: v.endTime || null, description: v.description.trim() || null,
 });
 
 /** כל נתוני הסדרה, כולל מה שמוצג בכרטיס באתר */
-function SeriesFields({ v, setV }: { v: SeriesForm; setV: (v: SeriesForm) => void }) {
+function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean }) {
   const lecturers = useQuery({ queryKey: ['study', 'lecturers'], queryFn: () => api.get<{ id: number; name: string }[]>('/study/lecturers') });
   const set = (k: keyof SeriesForm) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   return (
@@ -146,13 +146,13 @@ function SeriesFields({ v, setV }: { v: SeriesForm; setV: (v: SeriesForm) => voi
         <Field label="שם" required><Input value={v.name} onChange={set('name')} /></Field>
         <Field label="מרצה" hint="ספק מהרשימה בלשונית ספקים. מוצג באתר כ&quot;בהנחיית&quot;"><Select value={v.vendorId} onChange={set('vendorId')}><option value="">טרם נקבע</option>{(lecturers.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
         <Field label="שנה" required><Input type="number" value={v.year} onChange={set('year')} /></Field>
-        <Field label="עונה" required><Select value={v.season} onChange={set('season')}><option value="SUMMER">קיץ</option><option value="WINTER">חורף</option><option value="ELUL">אלול</option></Select></Field>
+        <Field label="עונה" required><Select value={v.season} onChange={set('season')}><option value="WINTER">חורף</option><option value="SUMMER">קיץ-אלול</option></Select></Field>
         <Field label="יום בשבוע"><Select value={v.weekday} onChange={set('weekday')}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
         <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={set('startDate')} /></Field>
         <Field label="שעת התחלה"><Input type="time" value={v.startTime} onChange={set('startTime')} /></Field>
         <Field label="שעת סיום"><Input type="time" value={v.endTime} onChange={set('endTime')} /></Field>
         <Field label="מספר מפגשים"><Input type="number" value={v.sessionsCount} onChange={set('sessionsCount')} /></Field>
-        <Field label="מלגת השתתפות (₪)" hint="כפי שמוצגת באתר"><Input type="number" value={v.participationGrant} onChange={set('participationGrant')} /></Field>
+        {showGrant && <Field label="מלגה מרבית (₪)" hint={grant === null ? 'אין בטבלת החישוב שורה למספר המפגשים הזה' : 'מתמלאת לבד לפי טבלת החישוב. כך היא מוצגת באתר'}><Input disabled value={grant === null ? '—' : String(grant)} /></Field>}
         <Field label="גיל מינימלי"><Input type="number" value={v.minAge} onChange={set('minAge')} /></Field>
         <Field label="גיל מקסימלי"><Input type="number" value={v.maxAge} onChange={set('maxAge')} /></Field>
       </div>
@@ -180,7 +180,7 @@ function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void })
   return (
     <details className="rounded-md border border-slate-200 p-3">
       <summary className="cursor-pointer font-semibold">פרטי הסדרה והנתונים לאתר</summary>
-      <div className="mt-3 space-y-3"><SeriesFields v={v} setV={setV} />
+      <div className="mt-3 space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant />
         <Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
     </details>
   );
@@ -213,6 +213,8 @@ function SeriesDialog({ id, canEdit, onClose }: { id: number; canEdit: boolean; 
             <table className="w-full"><tbody>{s.registrations.map((r) => (
               <tr key={r.id} className="border-b border-slate-100"><td className="py-1">{r.name}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
                 <td>{r.status === 'APPROVED' ? `נוכחות: ${r.attended}` : ''}</td>
+                <td>{r.status === 'APPROVED' ? `נקודות: ${r.points}` : ''}</td>
+                <td>{r.status === 'APPROVED' ? (r.scholarship === null ? (s.status === 'FINISHED' ? 'מלגה: אין שורה בטבלה' : 'מלגה: תחושב בסיום הסדרה') : `מלגה: ${fmtMoney(r.scholarship)}`) : ''}</td>
                 <td className="text-end">{canEdit && r.status === 'PENDING' && <><Button variant="primary" onClick={() => decide.mutate({ rid: r.id, decision: 'APPROVE' })}>אישור</Button> <Button onClick={() => decide.mutate({ rid: r.id, decision: 'REJECT' })}>דחייה</Button></>}</td></tr>
             ))}</tbody></table>
             {!s.registrations.length && <p className="text-slate-500">עוד אין נרשמים.</p>}

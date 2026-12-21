@@ -17,6 +17,8 @@ export default function ShabbatMealsPage() {
   const [date, setDate] = useState(todayStr());
   const [text, setText] = useState('');
   const [days, setDays] = useState('2');
+  const [editingDefault, setEditingDefault] = useState(false);
+  const [defaultText, setDefaultText] = useState('');
   const list = useQuery({ queryKey: ['shabbat-meals'], queryFn: () => api.get<MealSummary[]>('/shabbat-meals') });
   const meta = useQuery({ queryKey: ['shabbat-meta'], queryFn: () => api.get<{ defaultText: string; defaultResponseDays: number }>('/shabbat-meals/meta') });
   const create = useAction(
@@ -24,6 +26,8 @@ export default function ShabbatMealsPage() {
     { success: 'הסעודה נוצרה', onSuccess: (m) => { setCreating(false); nav(`/shabbat-meals/${m.id}`); } },
   );
 
+  const saveDefault = useAction(() => api.put('/shabbat-meals/meta', { defaultText }), { success: 'נוסח ברירת המחדל נשמר', onSuccess: () => { setEditingDefault(false); void meta.refetch(); } });
+  const openDefault = () => { setDefaultText(meta.data?.defaultText ?? ''); setEditingDefault(true); };
   const openCreate = () => {
     setDate(todayStr());
     setText(meta.data?.defaultText ?? '');
@@ -48,7 +52,7 @@ export default function ShabbatMealsPage() {
         title="סעודות שבת"
         subtitle="סוג אירוע נפרד: הזמנות בגלים, אישור בקישור אישי, ורשימה סופית של מי שאישר."
         breadcrumbs={[{ label: 'סעודות שבת' }]}
-        actions={<Button variant="primary" disabled={!canEdit || !meta.data} onClick={openCreate}><Plus className="size-4" aria-hidden /> סעודה חדשה</Button>}
+        actions={<><Button disabled={!canEdit || !meta.data} onClick={openDefault}>נוסח ברירת מחדל להזמנה</Button><Button variant="primary" disabled={!canEdit || !meta.data} onClick={openCreate}><Plus className="size-4" aria-hidden /> סעודה חדשה</Button></>}
       />
       <Card>
         {list.isLoading ? <Spinner /> : list.error ? <ErrorBlock error={list.error} onRetry={() => list.refetch()} /> : (
@@ -58,6 +62,13 @@ export default function ShabbatMealsPage() {
           />
         )}
       </Card>
+      <Dialog
+        open={editingDefault} onOpenChange={setEditingDefault} title="נוסח ברירת מחדל להזמנה" wide
+        description="הנוסח שמוצג בכל סעודה חדשה. בכל סעודה אפשר לשנות אותו, ושינוי כאן לא משנה הזמנות שכבר נשלחו."
+        footer={<><Button onClick={() => setEditingDefault(false)}>ביטול</Button><Button variant="primary" disabled={!defaultText.trim()} loading={saveDefault.isPending} onClick={() => saveDefault.mutate(undefined)}>שמירה</Button></>}
+      >
+        <Field label="נוסח ההזמנה" hint="המשתנים {{שם}}, {{תאריך}}, {{ימים לאישור}} ו-{{קישור}} מוחלפים בעת השליחה."><Textarea rows={5} value={defaultText} onChange={(e) => setDefaultText(e.target.value)} /></Field>
+      </Dialog>
       <Dialog
         open={creating} onOpenChange={setCreating} title="סעודת שבת חדשה" wide
         description="אחרי היצירה בוחרים את המוזמנים ושולחים הזמנות. אפשר להזמין בכמה גלים."

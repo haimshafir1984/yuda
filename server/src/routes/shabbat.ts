@@ -6,6 +6,8 @@ export const shabbatRouter = Router();
 const r = shabbatRouter;
 
 r.get('/shabbat-meals/meta', asyncHandler(async (_rq, res) => res.json(await shabbat.mealMeta())));
+r.put('/shabbat-meals/meta', asyncHandler(async (rq, res) => res.json(await shabbat.saveDefaultText(shabbat.defaultTextSchema.parse(rq.body)))));
+r.get('/shabbat-meals/invitations/:id/message', asyncHandler(async (rq, res) => res.json(await shabbat.invitationMessage(idParam(rq)))));
 r.get('/shabbat-meals', asyncHandler(async (_rq, res) => res.json(await shabbat.listMeals())));
 r.post('/shabbat-meals', asyncHandler(async (rq, res) => res.status(201).json(await shabbat.createMeal(shabbat.mealCreateSchema.parse(rq.body)))));
 r.get('/shabbat-meals/:id', asyncHandler(async (rq, res) => res.json(await shabbat.mealDetail(idParam(rq)))));
