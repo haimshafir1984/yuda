@@ -36,48 +36,26 @@ export default function FamilyPanel({ workshopId }: { workshopId: number }) {
   const d = q.data;
   return (
     <div className="space-y-4">
-      <Settings key={`${d.familyType}-${d.linkedWorkshopId}`} workshopId={workshopId} d={d} readOnly={readOnly} />
       {d.familyType === 'PARENTS_EVENING' && <Evening d={d} readOnly={readOnly} workshopId={workshopId} />}
-      {d.familyType === 'SUMMARY' && (
-        <InlineAlert tone="blue">
-          מפגש סיכום של <Link className="underline" to={`/workshops/${d.linkedWorkshopId}`}>{d.linkedWorkshopName}</Link>. אין בו הרשמה מהאתר: את המשתתפים מוסיפים בלשונית "נרשמים", ונוכחות מסמנים כרגיל.
-        </InlineAlert>
-      )}
+      {d.familyType === 'SUMMARY' && <SummaryInfo workshopId={workshopId} d={d} readOnly={readOnly} />}
       {d.familyType === 'PARENTS_ACTIVITY' && <ParentsActivity workshopId={workshopId} d={d} readOnly={readOnly} />}
     </div>
   );
 }
 
-function Settings({ workshopId, d, readOnly }: { workshopId: number; d: Data; readOnly: boolean }) {
-  const [type, setType] = useState(d.familyType ?? '');
-  const [linked, setLinked] = useState(String(d.linkedWorkshopId ?? ''));
-  const [error, setError] = useState('');
-  const save = useAction(() => api.put(`/workshops/${workshopId}/family`, { familyType: type || null, linkedWorkshopId: Number(linked) || null }), {
-    success: 'נשמר', silentCodes: ['VALIDATION', 'FAMILY_TYPE_IN_USE'],
-    onSuccess: () => setError(''),
-    onError: (e: ApiError) => setError(e.fields.linkedWorkshopId ?? e.message),
+/** מפגש סיכום: אין הרשמה. המשתתפים הצפויים הם מי שנכחו בערב ההורים, ועליהם מסמנים נוכחות בלשונית "נוכחות" */
+function SummaryInfo({ workshopId, d, readOnly }: { workshopId: number; d: Data; readOnly: boolean }) {
+  const add = useAction(() => api.post<{ added: number }>(`/workshops/${workshopId}/import-evening-attendees`), {
+    success: 'המשתתפים הצפויים נוספו',
   });
-  const dirty = type !== (d.familyType ?? '') || (type === 'SUMMARY' && linked !== String(d.linkedWorkshopId ?? ''));
   return (
     <Card className="space-y-3 p-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="שייך לאזור קשר משפחתי בתור" className="min-w-72">
-          <Select value={type} disabled={readOnly} onChange={(e) => setType(e.target.value)}>
-            <option value="">לא שייך</option>
-            {Object.entries(d.types).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </Select>
-        </Field>
-        {type === 'SUMMARY' && (
-          <Field label="ערב ההורים שאותו מסכמים" required className="min-w-64">
-            <Select value={linked} disabled={readOnly} onChange={(e) => setLinked(e.target.value)}>
-              <option value="">בחרו</option>
-              {d.parentsEvenings.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </Select>
-          </Field>
-        )}
-        <Button variant="primary" disabled={readOnly || !dirty} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>
-      </div>
-      {error && <InlineAlert tone="red">{error}</InlineAlert>}
+      <p className="text-sm">
+        מפגש סיכום של <Link className="underline" to={`/workshops/${d.linkedWorkshopId}`}>{d.linkedWorkshopName}</Link>. אין בו הרשמה.
+        המשתתפים הצפויים הם מי שסומנו כנוכחים בערב ההורים, והם הבסיס לבדיקת הנוכחות כאן.
+      </p>
+      <Button variant="primary" disabled={readOnly} loading={add.isPending} onClick={() => add.mutate(undefined)}>הוספת הנוכחים בערב ההורים כמשתתפים צפויים</Button>
+      <p className="text-xs text-slate-500">הנוספים מופיעים בלשונית "נרשמים", ושם מסמנים נוכחות (וגם אם אבא או אמא נכחו). אפשר להוסיף גם חבר שלא היה בערב. הפעולה בטוחה להרצה חוזרת ולא שולחת הודעות.</p>
     </Card>
   );
 }

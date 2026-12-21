@@ -128,7 +128,7 @@ export function MediationCard() {
     ...(kind === 'external' ? [{ key: 'p', header: 'מקום', cell: (x: MediationContact) => x.place ?? '—' }, { key: 'who', header: 'מי השתתף', cell: (x: MediationContact) => x.whoAttended.map((w) => parentLabel[w]).join(', ') || '—' }, { key: 'e', header: 'איך השפיעה ההשתתפות', cell: (x: MediationContact) => x.effect ?? '—' }] : []),
     ...(kind === 'external' ? [] : [{ key: 's', header: 'סיכום', cell: (x: MediationContact) => (x.kind === 'FUTURE_MEETING' ? '' : <span className="whitespace-pre-line">{x.summary ?? '—'}</span>) }]),
   ];
-  const addBtn = (kind: string, label: string) => <Button variant="primary" size="sm" disabled={readOnly || finished} onClick={() => { setCErr(''); setC(blank); setAdding(kind); }}><Plus className="size-4" aria-hidden /> {label}</Button>;
+  const addBtn = (kind: string, label: string) => <Button variant={kind === 'FUTURE_MEETING' ? 'secondary' : 'primary'} size="sm" disabled={readOnly || finished} onClick={() => { setCErr(''); setC(blank); setAdding(kind); }}><Plus className="size-4" aria-hidden /> {label}</Button>;
 
   return (
     <>

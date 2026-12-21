@@ -198,3 +198,23 @@ describe('הרשאות', () => {
     expect((await api().put('/api/bureaucracy/threshold').set(by('SOCIAL_WORKER')).send({ threshold: 5 })).status).toBe(403);
   });
 });
+
+describe('מפגש סיכום: משתתפים צפויים מערב ההורים', () => {
+  it('מוסיף רק את מי שנכח בערב, בלי כפילויות ובלי הודעות', async () => {
+    const evening = await mkWorkshop('PARENTS_EVENING');
+    const [came, absent] = [await mkMember(), await mkMember()];
+    const regCame = await prisma.registration.create({ data: { memberId: came.id, workshopId: evening.id } });
+    await prisma.registration.create({ data: { memberId: absent.id, workshopId: evening.id } });
+    await prisma.attendance.create({ data: { registrationId: regCame.id, sessionId: evening.sessionId, status: 'PRESENT' } });
+
+    const summary = await mkWorkshop('SUMMARY', { linkedWorkshopId: evening.id });
+    const before = await outbox();
+    expect((await api().post(`/api/workshops/${summary.id}/import-evening-attendees`)).body.added).toBe(1);
+    expect((await api().post(`/api/workshops/${summary.id}/import-evening-attendees`)).body.added).toBe(0);
+    const regs = await prisma.registration.findMany({ where: { workshopId: summary.id } });
+    expect(regs.map((r) => r.memberId)).toEqual([came.id]);
+    expect(await outbox()).toBe(before);
+
+    expect((await api().post(`/api/workshops/${evening.id}/import-evening-attendees`)).status).toBe(409);
+  });
+});

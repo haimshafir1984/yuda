@@ -17,6 +17,7 @@ r.get('/members/:id/family', asyncHandler(async (rq, res) => res.json(await fami
 // ----- בכרטיס פעילות (הרשאת "סדנאות ואירועים") -----
 r.get('/workshops/:id/family', asyncHandler(async (rq, res) => res.json(await family.workshopFamily(idParam(rq)))));
 r.put('/workshops/:id/family', asyncHandler(async (rq, res) => res.json(await family.setFamilySettings(idParam(rq), family.settingsSchema.parse(rq.body)))));
+r.post('/workshops/:id/import-evening-attendees', asyncHandler(async (rq, res) => res.json(await family.importEveningAttendees(idParam(rq)))));
 r.post('/workshops/:id/parents', asyncHandler(async (rq, res) => res.status(201).json(await family.addParent(idParam(rq), family.parentSchema.parse(rq.body)))));
 r.delete('/workshops/:id/parents/:participantId', asyncHandler(async (rq, res) => res.json(await family.removeParent(idParam(rq), idParam(rq, 'participantId')))));
 r.post('/registrations/:id/approve', asyncHandler(async (rq, res) => res.json(await family.approve(idParam(rq)))));

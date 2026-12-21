@@ -275,16 +275,17 @@ export default function WorkshopCard() {
   if (isLoading) return <Spinner />;
   if (error || !w) return <ErrorBlock error={error ?? new Error('הסדנה לא נמצאה')} onRetry={() => refetch()} />;
 
+  // מפגש סיכום ופעילות הורים קבוצתית: אין הרשמה, ולכן אין לשוניות הרשמה
+  const noRegistration = w.familyType === 'SUMMARY' || w.familyType === 'PARENTS_ACTIVITY';
   const tabs = [
     { value: 'general', label: 'פרטים כלליים' },
     // אירוע פנימי לא מתפרסם באתר
     ...(w.isInternal ? [] : [{ value: 'content', label: 'תוכן לאתר' }]),
-    { value: 'settings', label: 'הגדרות הרשמה' },
-    { value: 'questions', label: 'שאלות הרשמה' },
-    { value: 'registrants', label: `נרשמים (${w.registrantCount})` },
+    ...(noRegistration ? [] : [{ value: 'settings', label: 'הגדרות הרשמה' }, { value: 'questions', label: 'שאלות הרשמה' }]),
+    ...(w.familyType === 'PARENTS_ACTIVITY' ? [] : [{ value: 'registrants', label: w.familyType === 'SUMMARY' ? `משתתפים (${w.registrantCount})` : `נרשמים (${w.registrantCount})` }]),
     ...(w.attendanceRequired ? [{ value: 'attendance', label: 'נוכחות' }] : []),
-    { value: 'family', label: 'קשר משפחתי' },
-    ...(LIVE_STATUSES.includes(w.status) && !w.isInternal ? [{ value: 'waitlist', label: 'רשימת המתנה' }] : []),
+    ...(w.familyType ? [{ value: 'family', label: w.familyType === 'PARENTS_EVENING' ? 'רשימת עזר' : 'קשר משפחתי' }] : []),
+    ...(LIVE_STATUSES.includes(w.status) && !w.isInternal && !noRegistration ? [{ value: 'waitlist', label: 'רשימת המתנה' }] : []),
     { value: 'reminders', label: 'תזכורות' },
     { value: 'finance', label: 'כספים' },
     ...(w.status === 'FINISHED' ? [{ value: 'summary', label: 'סיכום ומסקנות' }] : []),

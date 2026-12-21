@@ -166,6 +166,20 @@ export async function setGuestAttendance(sessionId: number, input: z.infer<typeo
 
 // ---------- פעילות הורים קבוצתית ----------
 
+/** מפגש סיכום: מוסיף כמשתתפים צפויים את כל מי שסומנו כנוכחים בערב ההורים המקושר (בלי הודעות ובלי בדיקות הרשמה), ואז מסמנים נוכחות כרגיל */
+export async function importEveningAttendees(summaryId: number) {
+  const w = await requireType(summaryId, 'SUMMARY');
+  if (!w.linkedWorkshopId) throw new AppError(409, 'NOT_LINKED', 'מפגש הסיכום לא מקושר לערב הורים');
+  const [present, existing] = await Promise.all([
+    prisma.registration.findMany({ where: { workshopId: w.linkedWorkshopId, status: 'ACTIVE', attendance: { some: { status: 'PRESENT' } }, member: { hiddenAt: null } }, select: { memberId: true } }),
+    prisma.registration.findMany({ where: { workshopId: summaryId, status: 'ACTIVE' }, select: { memberId: true } }),
+  ]);
+  const have = new Set(existing.map((r) => r.memberId));
+  const fresh = [...new Set(present.map((r) => r.memberId))].filter((id) => !have.has(id));
+  if (fresh.length) await prisma.registration.createMany({ data: fresh.map((memberId) => ({ memberId, workshopId: summaryId, source: 'ADMIN' })) });
+  return { added: fresh.length, alreadyThere: present.length ? new Set(present.map((r) => r.memberId)).size - fresh.length : 0 };
+}
+
 export async function addParent(workshopId: number, input: z.infer<typeof parentSchema>) {
   await requireType(workshopId, 'PARENTS_ACTIVITY');
   if (!(await prisma.member.findUnique({ where: { id: input.memberId } }))) throw notFound('החבר');
