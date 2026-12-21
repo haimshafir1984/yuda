@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate, fmtDateTime, priorityLabel, priorityTone, requestStatusLabel, requestStatusTone, requestTypeLabel } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
@@ -43,7 +43,7 @@ export default function RequestsList() {
     { key: 'opened', header: 'תאריך פתיחה', sortKey: 'openedAt', cell: (r) => fmtDate(r.openedAt) },
     {
       key: 'member', header: 'שם החבר', sortKey: 'member',
-      cell: (r) => <Link to={`/members/${r.memberId}`} onClick={(e) => e.stopPropagation()} className="font-medium text-teal-700 hover:underline">{r.memberName}</Link>,
+      cell: (r) => <span className="font-medium">{r.memberName}</span>,
     },
     { key: 'type', header: 'סוג פנייה', sortKey: 'type', cell: (r) => requestTypeLabel[r.type] ?? r.type },
     { key: 'assignee', header: 'גורם אחראי', sortKey: 'assignee', cell: (r) => r.assignee ?? <span className="text-slate-400">-</span> },
@@ -51,6 +51,7 @@ export default function RequestsList() {
     { key: 'state', header: 'מצב', cell: (r) => (isClosed(r.status) ? <Badge tone="gray">סגורה</Badge> : <Badge tone="green">פתוחה</Badge>) },
     { key: 'status', header: 'סטטוס', sortKey: 'status', cell: (r) => <Badge tone={requestStatusTone(r.status)}>{requestStatusLabel[r.status]}</Badge> },
     { key: 'updated', header: 'עדכון אחרון', sortKey: 'updatedAt', cell: (r) => fmtDateTime(r.updatedAt) },
+    { key: 'ml', header: '', cell: (r) => <MemberCardLink id={r.memberId} /> },
   ];
 
   const filtered = !!(dq || status || type || assignee || from || to);

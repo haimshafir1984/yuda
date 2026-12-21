@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Plus, Rocket } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, ConfirmDialog, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, ConfirmDialog, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, todayStr } from '../../lib/format';
@@ -142,7 +142,7 @@ function PlanAndRealization({ p, meta }: { p: PlanFull; meta: CareMeta }) {
 function BackgroundTab({ p, meta }: { p: PlanFull; meta: CareMeta }) {
   const finished = p.status === 'FINISHED';
   const cells: [string, React.ReactNode][] = [
-    ['שם החבר', <Link key="n" className="text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.memberName}</Link>],
+    ['שם החבר', <>{p.memberName} <MemberCardLink id={p.memberId} /></>],
     ['גיל', p.memberAge ?? '—'],
     ['מצב משפחתי', p.memberMaritalStatus ? maritalLabel[p.memberMaritalStatus] ?? p.memberMaritalStatus : '—'],
     ['סטטוס התכנית', <Badge key="s" tone={planTone(p.status)}>{meta.planStatus[p.status]}</Badge>],
@@ -209,7 +209,7 @@ export default function PlanCard() {
     <>
       <PageHeader
         breadcrumbs={[{ label: 'תכניות אישיות', to: '/plans' }, { label: `תכנית #${p.id}` }]}
-        title={<>תכנית אישית: <Link className="text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.memberName}</Link></>}
+        title={<>תכנית אישית: <>{p.memberName} <MemberCardLink id={p.memberId} /></></>}
         actions={
           <>
             {p.status === 'DRAFT' && <Button variant="primary" disabled={readOnly} onClick={() => setConfirm('start')}><Rocket className="size-4" aria-hidden /> התנעת התכנית</Button>}

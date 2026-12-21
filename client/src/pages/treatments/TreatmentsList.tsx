@@ -2,8 +2,8 @@ import { useAuth, useCan } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Users } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner } from '../../components/ui';
+import { useNavigate } from 'react-router-dom';
+import { Badge, Button, Card, Checkbox, Column, DataTable, EmptyState, ErrorBlock, Input, PageHeader, Select, Spinner, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
@@ -38,11 +38,7 @@ export default function TreatmentsList() {
       key: 'member',
       header: 'שם החבר',
       sortKey: 'member',
-      cell: (t) => (
-        <Link to={`/members/${t.memberId}`} onClick={(e) => e.stopPropagation()} className="font-medium text-teal-700 hover:underline">
-          {t.memberName}
-        </Link>
-      ),
+      cell: (t) => <span className="font-medium">{t.memberName}</span>,
     },
     { key: 'therapist', header: 'מטפל נוכחי', sortKey: 'therapist', cell: (t) => t.therapist?.fullName ?? <span className="text-slate-400">טרם נבחר</span> },
     { key: 'sw', header: 'עו״סית אחראית', cell: (t) => t.socialWorker ?? '—' },
@@ -51,6 +47,7 @@ export default function TreatmentsList() {
     { key: 'approved', header: 'פגישות מאושרות', sortKey: 'approved', cell: (t) => t.approvedSessions },
     { key: 'status', header: 'סטטוס', sortKey: 'status', cell: (t) => <Badge tone={treatmentStatusTone(t.status)}>{treatmentStatusLabel[t.status]}</Badge> },
     { key: 'start', header: 'תאריך תחילת הטיפול', sortKey: 'startDate', cell: (t) => fmtDate(t.startDate) },
+    { key: 'ml', header: '', cell: (t) => <MemberCardLink id={t.memberId} /> },
   ];
 
   const filtered = !!(dq || status || track);

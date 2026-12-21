@@ -5,7 +5,7 @@ import { ArrowRight, Pencil, Stamp } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Dialog, ErrorBlock, InlineAlert, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
+import { Badge, Button, Dialog, ErrorBlock, InlineAlert, PageHeader, Spinner, Tabs, TabsContent, TabsList, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import type { Treatment } from '../../lib/types';
@@ -43,7 +43,7 @@ export default function TreatmentCard() {
     <>
       <PageHeader
         breadcrumbs={[{ label: 'שפ״ח', to: '/treatments' }, { label: `תהליך #${t.id}` }]}
-        title={<>תהליך שפ״ח #{t.id}: <Link className="text-teal-700 hover:underline" to={`/members/${t.memberId}`}>{t.memberName}</Link></>}
+        title={<>תהליך שפ״ח #{t.id}: <>{t.memberName} <MemberCardLink id={t.memberId} /></></>}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <Badge tone={treatmentStatusTone(t.status)}>{treatmentStatusLabel[t.status]}</Badge>

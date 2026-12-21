@@ -112,6 +112,11 @@ const tones: Record<Tone, string> = {
   red: 'bg-red-50 text-red-800',
   teal: 'bg-teal-50 text-teal-800',
 };
+/** קישור עדין לכרטיס החבר. שם חבר בשורה שנפתחת בלחיצה לא יהיה קישור: הקישור לכרטיס החבר הוא זה, בסוף השורה */
+export const MemberCardLink = ({ id }: { id: number }) => (
+  <Link to={`/members/${id}`} onClick={(e) => e.stopPropagation()} className="whitespace-nowrap text-xs text-slate-500 hover:text-teal-700 hover:underline">כרטיס חבר</Link>
+);
+
 export const Badge = ({ tone = 'gray', children }: { tone?: Tone; children: ReactNode }) => (
   <span className={clsx('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium', tones[tone])}>{children}</span>
 );

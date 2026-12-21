@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { FileInfo, FileLink, UploadButton } from '../../components/FileUpload';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, todayStr } from '../../lib/format';
@@ -103,7 +103,7 @@ function IntakeForm({ meta, intake }: { meta: Meta; intake: Intake }) {
   return (
     <>
       <PageHeader
-        title={<>אינטייק: <Link className="text-teal-700 hover:underline" to={`/members/${intake.memberId}`}>{intake.memberName}</Link></>}
+        title={<>אינטייק: <>{intake.memberName} <MemberCardLink id={intake.memberId} /></></>}
         breadcrumbs={[{ label: 'שפ״ח', to: '/treatments' }, { label: 'אינטייק', to: '/treatments/intakes' }, { label: intake.memberName }]}
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={tone(intake.status)}>{meta.statuses[intake.status]}</Badge><Ltr>{intake.member.phone}</Ltr></span>}
         actions={<>

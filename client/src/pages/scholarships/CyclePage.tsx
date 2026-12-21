@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
@@ -265,12 +265,12 @@ function ParticipantsTab({ c, canEdit }: Props) {
   const [openRejected, setOpenRejected] = useState<Candidate | null>(null);
   const update = useAction((v: { id: number; status: 'ACTIVE' | 'LEFT' }) => api.put(`/scholarships/participants/${v.id}`, { status: v.status }), { success: 'נשמר' });
   const columns: Column<Participant>[] = [
-    { key: 'n', header: 'שם', cell: (p) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${p.memberId}`}>{p.fullName}</Link> },
+    { key: 'n', header: 'שם', cell: (p) => <span className="font-medium">{p.fullName}</span> },
     { key: 't', header: 'סוג השתתפות', cell: (p) => participationShort[p.participation] },
     { key: 'a', header: 'נוכחות', cell: (p) => (<>{`${p.eligibility.attended} מתוך ${p.eligibility.held} (${p.eligibility.percent}%)`}{p.missedInRow >= 3 && <span className="mr-2"><Badge tone="red">לא הגיע ל-{p.missedInRow} מפגשים ברצף</Badge></span>}</>) },
     { key: 'm', header: 'זכאות עד עכשיו', cell: (p) => fmtMoney(p.eligibility.total) },
     { key: 's', header: 'סטטוס', cell: (p) => (p.status === 'ACTIVE' ? <Badge tone="green">משתתף כעת</Badge> : <Badge>יצא מהמחזור{p.leftAt ? ` ב-${fmtDate(p.leftAt)}` : ''}</Badge>) },
-    { key: 'o', header: 'פעולה', cell: (p) => <Button size="sm" onClick={() => setOpenId(p.id)}>פרטים</Button> },
+    { key: 'o', header: 'פעולה', cell: (p) => <span className="flex items-center gap-3"><Button size="sm" onClick={() => setOpenId(p.id)}>פרטים</Button><MemberCardLink id={p.memberId} /></span> },
   ];
   return (
     <Card>
@@ -281,10 +281,10 @@ function ParticipantsTab({ c, canEdit }: Props) {
           <DataTable
             caption="מועמדים שנדחו" rowKey={(x) => x.id} rows={rejected}
             columns={[
-              { key: 'n', header: 'שם', cell: (x: Candidate) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${x.memberId}`}>{x.fullName}</Link> },
+              { key: 'n', header: 'שם', cell: (x: Candidate) => <span className="font-medium">{x.fullName}</span> },
               { key: 'r', header: 'סיבת הדחייה', cell: (x: Candidate) => x.rejectionReason ?? '—' },
               { key: 'b', header: 'נדחה על ידי', cell: (x: Candidate) => x.decidedByName ?? '—' },
-              { key: 'o', header: 'כרטיס מועמדות', cell: (x: Candidate) => <Button size="sm" onClick={() => setOpenRejected(x)}>פתיחה</Button> },
+              { key: 'o', header: 'כרטיס מועמדות', cell: (x: Candidate) => <span className="flex items-center gap-3"><Button size="sm" onClick={() => setOpenRejected(x)}>פתיחה</Button><MemberCardLink id={x.memberId} /></span> },
             ]}
           />
           {openRejected && <CandidateDialog candidate={openRejected} canEdit={false} onClose={() => setOpenRejected(null)} />}

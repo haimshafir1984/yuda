@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Select, Spinner } from '../../components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Select, Spinner, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useAuth, useEditState } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
@@ -124,8 +124,8 @@ function Evening({ d, readOnly, workshopId }: { d: Data; readOnly: boolean; work
           {approved.map((r) => (
             <li key={r.id} className="py-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link to={`/members/${r.memberId}`} className="font-medium text-teal-700 hover:underline">{r.memberName}</Link>
-                <Button size="sm" disabled={readOnly} onClick={() => setEditing(r)}>אורחים</Button>
+                <span className="font-medium">{r.memberName}</span>
+                <span className="flex items-center gap-3"><Button size="sm" disabled={readOnly} onClick={() => setEditing(r)}>אורחים</Button><MemberCardLink id={r.memberId} /></span>
               </div>
               {!r.guests.length && <p className="text-slate-500">בלי אורחים</p>}
               {r.guests.map((g) => (

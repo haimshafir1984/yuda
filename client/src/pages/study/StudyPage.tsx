@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
@@ -92,12 +92,13 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
     { key: 's', header: 'סטטוס', cell: (c) => c.status === 'PENDING' ? <Badge tone="amber">ממתינה</Badge> : c.status === 'APPROVED' ? <Badge tone="green">התקבל/ה</Badge> : <Badge tone="red">נדחתה{c.rejectionReason ? `: ${c.rejectionReason}` : ''}</Badge> },
   ];
   const mem: Column<Club['members'][number]>[] = [
-    { key: 'n', header: 'שם', cell: (m) => <Link className="font-medium text-teal-700 hover:underline" to={`/members/${m.memberId}`}>{m.name}</Link> },
+    { key: 'n', header: 'שם', cell: (m) => <span className="font-medium">{m.name}</span> },
     { key: 'j', header: 'הצטרף/ה', cell: (m) => fmtDate(m.joinedAt) },
     { key: 'y', header: `סדרות ב-${club.year}`, cell: (m) => <span className={m.belowMinimum ? 'text-amber-700' : ''}>{m.seriesThisYear}{m.belowMinimum && ` (פחות מ-${club.minSeries})`}</span> },
     { key: 'pt', header: 'נקודות', cell: (m) => m.points },
     { key: 's', header: 'סטטוס', cell: (m) => m.status === 'ACTIVE' ? <span className="flex flex-wrap gap-1"><Badge tone="green">פעיל</Badge>{m.removal && <Badge tone="amber">יוסר ב-{fmtDate(m.removal.removalDate)}</Badge>}{m.keptThisYear && <Badge tone="gray">סומן כממשיך</Badge>}</span> : <Badge tone="gray">לא פעיל{m.leftAt ? ` מ-${fmtDate(m.leftAt)}` : ''}</Badge> },
     ...(canEdit ? [{ key: 'a', header: '', cell: (m: Club['members'][number]) => <span className="flex gap-2">{m.removal && <Button onClick={() => keep.mutate(m.id)}>ממשיך במועדון</Button>}<Button onClick={() => toggle.mutate({ id: m.id, on: m.status !== 'ACTIVE' })}>{m.status === 'ACTIVE' ? 'סימון כלא פעיל' : 'החזרה לפעיל'}</Button></span> }] : []),
+    { key: 'ml', header: '', cell: (m: Club['members'][number]) => <MemberCardLink id={m.memberId} /> },
   ];
   return (
     <div className="space-y-4">

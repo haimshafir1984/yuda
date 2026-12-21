@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Textarea, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, mediationContactLabel, parentLabel, todayStr, withWhomLabel } from '../../lib/format';
@@ -45,12 +45,13 @@ export function MediationList() {
 
   const cols: Column<Mediation>[] = [
     { key: 'id', header: 'מזהה', cell: (m) => `#${m.id}` },
-    { key: 'n', header: 'החבר', cell: (m) => <Link to={`/members/${m.memberId}`} onClick={(e) => e.stopPropagation()} className="font-medium text-teal-700 hover:underline">{m.memberName}</Link> },
+    { key: 'n', header: 'החבר', cell: (m) => <span className="font-medium">{m.memberName}</span> },
     { key: 'm', header: 'מגשר', cell: (m) => m.mediator + (m.mediator2 ? `, ${m.mediator2}` : '') },
     { key: 'p', header: 'הורים משתתפים', cell: (m) => m.parents.map((p) => parentLabel[p]).join(', ') },
     { key: 'sd', header: 'התחלה', cell: (m) => fmtDate(m.startDate) },
     { key: 's', header: 'סטטוס', cell: (m) => <Badge tone={m.status === 'ACTIVE' ? 'green' : 'gray'}>{m.status === 'ACTIVE' ? 'פעיל' : 'הסתיים'}</Badge> },
     { key: 'c', header: 'מגעים', cell: (m) => m.contactCount ?? 0 },
+    { key: 'ml', header: '', cell: (m) => <MemberCardLink id={m.memberId} /> },
   ];
   return (
     <>
@@ -133,7 +134,7 @@ export function MediationCard() {
     <>
       <PageHeader
         breadcrumbs={[{ label: 'קשר משפחתי', to: '/family' }, { label: 'גישור משפחתי', to: '/mediations' }, { label: `גישור #${m.id}` }]}
-        title={<>גישור משפחתי #{m.id}: <Link className="text-teal-700 hover:underline" to={`/members/${m.memberId}`}>{m.memberName}</Link></>}
+        title={<>גישור משפחתי #{m.id}: <>{m.memberName} <MemberCardLink id={m.memberId} /></></>}
         subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><Badge tone={finished ? 'gray' : 'green'}>{finished ? 'הסתיים' : 'פעיל'}</Badge><span>מגשר: {m.mediator}{m.mediator2 ? `, ${m.mediator2}` : ''}</span><span>הורים: {m.parents.map((p) => (p === 'OTHER' && m.parentsOther ? m.parentsOther : parentLabel[p])).join(', ')}</span><span>{m.initiatedBy === 'MEMBER' ? 'ביוזמת החבר' : 'ביוזמת צוות החצר'}</span></span>}
         actions={<>
           {!finished && <Button variant="danger" disabled={readOnly} onClick={() => setFinishing(true)}>סיום הגישור</Button>}

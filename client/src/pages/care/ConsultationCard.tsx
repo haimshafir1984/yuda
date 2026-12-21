@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Spinner, Textarea, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate, todayStr } from '../../lib/format';
@@ -34,7 +34,7 @@ export default function ConsultationCard() {
     <>
       <PageHeader
         breadcrumbs={[{ label: 'ייעוץ קצר', to: '/consultations' }, { label: `ייעוץ #${c.id}` }]}
-        title={<>ייעוץ קצר: <Link className="text-teal-700 hover:underline" to={`/members/${c.memberId}`}>{c.memberName}</Link></>}
+        title={<>ייעוץ קצר: {c.memberName} <MemberCardLink id={c.memberId} /></>}
         actions={<>
           {active && <Button variant="danger" disabled={readOnly} onClick={() => setFinishing(true)}>סיום ייעוץ</Button>}
           <Button onClick={() => nav('/consultations')}><ArrowRight className="size-4" aria-hidden /> חזרה לרשימה</Button>

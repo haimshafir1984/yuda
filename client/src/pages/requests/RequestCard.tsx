@@ -3,11 +3,11 @@ import { useCan, useEditState } from '../../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Pencil } from 'lucide-react';
 import { ReactNode, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { MemberCare } from '../care/careShared';
 import { useAction } from '../../components/toast';
 import {
-  Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea,
+  Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink,
 } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import {
@@ -63,7 +63,7 @@ function DetailsTab({ r, editing, setEditing }: { r: ServiceRequest; editing: bo
     <Card className="p-5">
       <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="מספר פנייה">#{r.id}</Detail>
-        <Detail label="שם החבר"><Link className="font-medium text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link></Detail>
+        <Detail label="שם החבר"><>{r.memberName} <MemberCardLink id={r.memberId} /></></Detail>
         <Detail label="תאריך פתיחה">{fmtDate(r.openedAt)}</Detail>
         <Detail label="סוג הפנייה">{requestTypeLabel[r.type]}</Detail>
         <Detail label="נושא">{r.subject}</Detail>
@@ -288,7 +288,7 @@ export default function RequestCard() {
         title={<>פנייה #{r.id}: {r.subject}</>}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Link className="font-medium text-teal-700 hover:underline" to={`/members/${r.memberId}`}>{r.memberName}</Link>
+            <>{r.memberName} <MemberCardLink id={r.memberId} /></>
             <Badge tone={requestStatusTone(r.status)}>{requestStatusLabel[r.status]}</Badge>
             <Badge tone={priorityTone(r.priority)}>{priorityLabel[r.priority]}</Badge>
             <span>{requestTypeLabel[r.type]}</span>

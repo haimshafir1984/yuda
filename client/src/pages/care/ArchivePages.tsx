@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, InlineAlert, PageHeader, Spinner } from '../../components/ui';
+import { Badge, Button, Card, Column, DataTable, EmptyState, ErrorBlock, InlineAlert, PageHeader, Spinner, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate, kindLabel2, modeLabel, processTypeLabel, socialStatusLabel, socialStatusTone } from '../../lib/format';
 import type { SocialMeeting, SocialProcess } from '../../lib/types';
@@ -54,7 +54,7 @@ export function ArchiveCard() {
     <>
       <PageHeader
         breadcrumbs={[{ label: 'תכניות וייעוץ', to: '/plans' }, { label: 'ארכיון', to: '/social-work' }, { label: `תהליך #${x.id}` }]}
-        title={<>ליווי #{x.id}: <Link className="text-teal-700 hover:underline" to={`/members/${x.memberId}`}>{x.memberName}</Link></>}
+        title={<>ליווי #{x.id}: <>{x.memberName} <MemberCardLink id={x.memberId} /></></>}
         subtitle={<span className="flex flex-wrap gap-x-3"><Badge tone={socialStatusTone(x.status)}>{socialStatusLabel[x.status]}</Badge><span>{processTypeLabel[x.type]}</span><span>{x.kinds.map((k) => kindLabel2[k]).join(', ')}</span><span>עו״סית: {x.socialWorker ?? '—'}</span><span>מ-{fmtDate(x.startDate)}</span></span>}
         actions={<Button onClick={() => nav('/social-work')}><ArrowRight className="size-4" aria-hidden /> לארכיון</Button>}
       />

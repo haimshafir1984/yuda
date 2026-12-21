@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import ReadOnlyBanner from '../../components/ReadOnlyBanner';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Textarea, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { complaintActionLabel, complaintStatusLabel, complaintStatusTone, entryKindLabel, fmtDate, removalKindLabel, todayStr } from '../../lib/format';
@@ -52,12 +52,13 @@ export function ComplaintsList() {
   const cols: Column<Complaint>[] = [
     { key: 'id', header: 'מספר', cell: (c) => `#${c.id}` },
     { key: 'd', header: 'תאריך קבלה', cell: (c) => fmtDate(c.receivedAt) },
-    { key: 'w', header: 'על מי', cell: (c) => <Link to={`/members/${c.subjectMemberId}`} onClick={(e) => e.stopPropagation()} className="font-medium text-teal-700 hover:underline">{c.subjectName}</Link> },
+    { key: 'w', header: 'על מי', cell: (c) => <span className="font-medium">{c.subjectName}</span> },
     { key: 'c', header: 'המתלונן', cell: (c) => <span>{c.complainantName ?? '—'} <span className="text-xs text-slate-500">({c.complainantType === 'STAFF' ? 'איש צוות' : 'חבר'})</span></span> },
     { key: 't', header: 'התלונה', cell: (c) => <span className="line-clamp-2 max-w-md">{c.text}</span> },
     { key: 's', header: 'סטטוס', cell: (c) => <Badge tone={complaintStatusTone(c.status)}>{complaintStatusLabel[c.status]}</Badge> },
     { key: 'a', header: 'פעולה שננקטה', cell: (c) => (c.actionTaken ? complaintActionLabel[c.actionTaken] : '—') },
     { key: 'n', header: 'תיעוד', cell: (c) => c.entryCount ?? 0 },
+    { key: 'ml', header: '', cell: (c) => <MemberCardLink id={c.subjectMemberId} /> },
   ];
 
   return (
@@ -146,7 +147,7 @@ export function ComplaintCard() {
     <>
       <PageHeader
         breadcrumbs={[{ label: 'דיווחים ותלונות', to: '/complaints' }, { label: `תלונה #${c.id}` }]}
-        title={<>תלונה #{c.id} על <Link className="text-teal-700 hover:underline" to={`/members/${c.subjectMemberId}`}>{c.subjectName}</Link></>}
+        title={<>תלונה #{c.id} על <>{c.subjectName} <MemberCardLink id={c.subjectMemberId} /></></>}
         subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><Badge tone={complaintStatusTone(c.status)}>{complaintStatusLabel[c.status]}</Badge><span>התקבלה {fmtDate(c.receivedAt)}</span><span>נרשמה על ידי {c.createdBy ?? '—'}</span></span>}
         actions={
           <>
