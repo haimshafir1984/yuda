@@ -13,7 +13,7 @@ export default function VendorsList() {
   const { readOnly } = useEditState();
   const { can } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [filters, setFilters] = useState({ q: '', kind: '', domainId: '', flag: '' });
+  const [filters, setFilters] = useState({ q: '', kind: params.get('kind') ?? '', domainId: '', flag: '' });
   const requested = params.get('new') as VendorKind | null;
   const [creating, setCreating] = useState(false);
   const [domainsOpen, setDomainsOpen] = useState(false);

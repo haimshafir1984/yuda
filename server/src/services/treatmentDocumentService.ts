@@ -33,6 +33,7 @@ export async function treatmentAgreement(id: number) {
   return {
     ...common(t),
     date: todayDateOnly(),
+    startDate: toDateOnly(t.startDate),
     copayPerSession: t.copayPerSession,
     centerPerSession: centerShare(t.sessionCost, t.copayPerSession),
     sessions: t.approvedSessions,

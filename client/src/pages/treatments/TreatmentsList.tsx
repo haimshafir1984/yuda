@@ -8,7 +8,6 @@ import { api } from '../../lib/api';
 import { fmtDate, trackLabel, treatmentStatusLabel, treatmentStatusTone } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
 import type { Treatment } from '../../lib/types';
-import TherapistsDialog from './TherapistsDialog';
 
 export default function TreatmentsList() {
   const nav = useNavigate();
@@ -18,7 +17,6 @@ export default function TreatmentsList() {
   const [track, setTrack] = useState('');
   const [sort, setSort] = useState('startDate');
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
-  const [therapists, setTherapists] = useState(false);
   const [mine, setMine] = useState(false);
   const { me } = useAuth();
   const dq = useDebounced(q);
@@ -65,7 +63,7 @@ export default function TreatmentsList() {
             <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/treatments/new')}>
               <Plus className="size-4" aria-hidden /> פתיחת תהליך שפ״ח חדש
             </Button>
-            <Button onClick={() => setTherapists(true)}>
+            <Button onClick={() => nav('/vendors?kind=THERAPIST')}>
               <Users className="size-4" aria-hidden /> ניהול מטפלים
             </Button>
           </>
@@ -101,7 +99,6 @@ export default function TreatmentsList() {
           />
         )}
       </Card>
-      <TherapistsDialog open={therapists} onOpenChange={setTherapists} />
     </>
   );
 }

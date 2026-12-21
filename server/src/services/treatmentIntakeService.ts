@@ -5,7 +5,9 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { fileDto, saveFile } from '../files/fileStore';
 
-export const INTAKE_STATUSES = { PENDING: 'ממתין לאישור שפ"ח', CONNECTED: 'מחובר לכרטיס שפ"ח', NOT_APPROVED: 'לא אושר שפ"ח' } as const;
+export const INTAKE_STATUSES = { DRAFT: 'טיוטה', PENDING: 'ממתין לאישור שפ"ח', CONNECTED: 'מחובר לכרטיס שפ"ח', NOT_APPROVED: 'לא אושר שפ"ח' } as const;
+/** רשימת קופות החולים לבחירה. אפשר גם לציין שאין קופה */
+export const HMO_OPTIONS = ['כללית', 'מכבי', 'מאוחדת', 'לאומית', 'לא חבר/ה בשום קופה'] as const;
 export const INTAKE_FORMATS = { FACE: 'פרונטלי', ZOOM: 'זום' } as const;
 export const INTAKE_TEXT_FIELDS = {
   familyBackground: 'רקע אישי משפחתי',
@@ -33,6 +35,8 @@ export const intakeSchema = z.object({
   hmo: z.string().trim().max(60).nullish().transform((v) => v || null),
   ...shape,
 });
+/** draft: נשמר כטיוטה ואפשר להמשיך לערוך. שמירה רגילה מסיימת את האינטייק ונועלת אותו לעריכה */
+export const intakeSaveSchema = intakeSchema.extend({ draft: z.boolean().optional() });
 export const intakeStatusSchema = z.object({ status: z.enum(['PENDING', 'NOT_APPROVED']) });
 
 const include = { member: true, files: { orderBy: { id: 'asc' as const } } };
@@ -53,13 +57,13 @@ const dto = (r: Awaited<ReturnType<typeof load>>) => {
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     memberName: `${member.firstName} ${member.lastName}`,
-    member: { phone: member.phone, email: member.email, nationalId: member.nationalId, birthYear: member.birthYear, gender: member.gender, maritalStatus: member.maritalStatus },
+    member: { phone: member.phone, email: member.email, nationalId: member.nationalId, birthYear: member.birthYear, gender: member.gender, maritalStatus: member.maritalStatus, childrenCount: member.childrenCount },
     missingMemberFields: missingOf(member),
     files: files.map(fileDto),
   };
 };
 
-export const intakeMeta = { statuses: INTAKE_STATUSES, formats: INTAKE_FORMATS, textFields: INTAKE_TEXT_FIELDS };
+export const intakeMeta = { statuses: INTAKE_STATUSES, formats: INTAKE_FORMATS, textFields: INTAKE_TEXT_FIELDS, hmoOptions: HMO_OPTIONS };
 
 export async function listIntakes(filter: { memberId?: number; status?: string }) {
   const rows = await prisma.treatmentIntake.findMany({ where: { memberId: filter.memberId, status: filter.status }, include, orderBy: [{ date: 'desc' }, { id: 'desc' }] });
@@ -67,21 +71,26 @@ export async function listIntakes(filter: { memberId?: number; status?: string }
 }
 export const getIntake = async (id: number) => dto(await load(id));
 
-export async function createIntake(input: z.infer<typeof intakeSchema>) {
+export async function createIntake(input: z.infer<typeof intakeSaveSchema>) {
   if (!(await prisma.member.findUnique({ where: { id: input.memberId } }))) throw notFound('החבר');
-  const row = await prisma.treatmentIntake.create({ data: input });
+  const { draft, ...data } = input;
+  const row = await prisma.treatmentIntake.create({ data: { ...data, status: draft ? 'DRAFT' : 'PENDING' } });
   return getIntake(row.id);
 }
 
-export async function updateIntake(id: number, input: z.infer<typeof intakeSchema>) {
+export async function updateIntake(id: number, input: z.infer<typeof intakeSaveSchema>) {
   const row = await load(id);
+  if (row.status !== 'DRAFT') throw new AppError(409, 'INTAKE_LOCKED', 'האינטייק נשמר ונעול לעריכה. אפשר לעדכן עד השמירה הרגילה בלבד');
   if (row.memberId !== input.memberId) throw new AppError(409, 'MEMBER_LOCKED', 'אי אפשר להעביר אינטייק לחבר אחר');
-  await prisma.treatmentIntake.update({ where: { id }, data: input });
+  const { draft, ...data } = input;
+  // שמירה רגילה סוגרת את הטיוטה: האינטייק ממתין לאישור שפ"ח ונעול לעריכה
+  await prisma.treatmentIntake.update({ where: { id }, data: { ...data, status: draft ? 'DRAFT' : 'PENDING' } });
   return getIntake(id);
 }
 
 export async function setIntakeStatus(id: number, status: 'PENDING' | 'NOT_APPROVED') {
   const row = await load(id);
+  if (row.status === 'DRAFT') throw new AppError(409, 'INTAKE_DRAFT', 'האינטייק עדיין טיוטה. יש לשמור אותו שמירה רגילה');
   if (row.status === 'CONNECTED') throw new AppError(409, 'INTAKE_CONNECTED', 'האינטייק כבר מחובר לכרטיס שפ"ח');
   await prisma.treatmentIntake.update({ where: { id }, data: { status } });
   return getIntake(id);

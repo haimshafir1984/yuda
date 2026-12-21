@@ -12,7 +12,7 @@ import { fmtDate } from '../../lib/format';
  */
 
 interface Common { memberName: string; nationalId: string | null; socialWorker: string | null }
-interface Agreement extends Common { treatmentId: number; date: string; sessions: number; copayPerSession: number; centerPerSession: number | null }
+interface Agreement extends Common { treatmentId: number; date: string; startDate?: string | null; sessions: number; copayPerSession: number; centerPerSession: number | null }
 type Waiver = Common & { intakeId: number };
 
 const money = (v: number | null) => (v === null ? null : v.toLocaleString('he-IL'));
@@ -56,7 +56,6 @@ function Rates({ d }: { d: Agreement }) {
   return (
     <>
       <p>השתתפות המטופל ע"ס <Fill value={money(d.copayPerSession)} /> ש"ח לפגישה חד שבועית</p>
-      <p>השתתפות 'החצר של יודה' ע"ס <Fill value={money(d.centerPerSession)} /> ש"ח לפגישה חד שבועית</p>
     </>
   );
 }
@@ -70,10 +69,9 @@ function TreatmentAgreement({ d }: { d: Agreement }) {
       <p>אני, מבקש/ת הטיפול השתתפתי בפגישה עם עו"ס התוכנית בחצר של יהודה, בה הוסברו לי פרטי התוכנית הטיפולית והמשמעויות שלה.</p>
       <p>בהתאם לכך, אני מבקש/ת סבסוד לטיפול פסיכולוגי. אני מוכן/ה להתחייב לתהליך וכל מה שנדרש למען הצלחת הטיפול. אני מבין/ה כי עליי לשאת בהשתתפות עצמית עבור הטיפול.</p>
       <p>השתתפות המטופל ע"ס <Fill value={money(d.copayPerSession)} /> ש"ח לפגישה חד שבועית</p>
-      <p>השתתפות 'החצר' ע"ס <Fill value={money(d.centerPerSession)} /> ש"ח לפגישה חד שבועית</p>
       <p>הסכם זה מוגבל לעד <Fill value={d.sessions} width="min-w-16" /> מפגשים טיפוליים.</p>
       <p>המפגשים יאושרו במתכונת של שוברים בהתאם למשובי המטפל והמטופל על ידי הוועדה בכפוף לעמידה בתנאי התוכנית.</p>
-      <p>תאריך תחילת הטיפול: <Fill width="min-w-40" /></p>
+      <p>תאריך תחילת הטיפול: <Fill value={d.startDate ? fmtDate(d.startDate) : undefined} width="min-w-40" /></p>
       <div>
         <p>השתתפות 'החצר של יודה' בסבסוד הטיפול מותנית ב:</p>
         <Bullets items={['הגעה סדירה ועקבית לפגישות.', 'מילוי משובים לאורך התהליך ובסיומו.', 'תשלום השתתפות עצמית.', 'עמידה בכל תנאי ההסכם.']} />
@@ -171,7 +169,6 @@ export default function TreatmentDocumentPage({ kind }: { kind: keyof typeof KIN
   const missing = [
     !d.nationalId && 'תעודת זהות (בכרטיס החבר)',
     !d.socialWorker && 'עו"סית אחראית',
-    kind !== 'waiver' && d.centerPerSession === null && 'השתתפות החצר (חסרה עלות פגישה, או שהיא נמוכה מההשתתפות העצמית)',
   ].filter(Boolean);
   return (
     <div className="min-h-screen bg-slate-100 py-6 print:bg-white print:py-0">

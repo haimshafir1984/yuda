@@ -10,7 +10,7 @@ import { useDebounced } from '../../lib/hooks';
 import type { Member, MemberRow, Paged, Track, Treatment } from '../../lib/types';
 import { useTherapists } from './TherapistsDialog';
 
-const STEPS = ['פרטים בסיסיים', 'התאמת מטפל', 'אישור ויצירה'];
+const STEPS = ['פרטים בסיסיים', 'תזכורת', 'התאמת מטפל', 'אישור ויצירה'];
 
 export default function TreatmentCreate() {
   const nav = useNavigate();
@@ -148,6 +148,16 @@ export default function TreatmentCreate() {
 
         {step === 1 && (
           <div className="space-y-5">
+            <InlineAlert tone="blue">מזכירה לך לעדכן את המטופל שיש אישור לשפ״ח שלו.</InlineAlert>
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={() => setStep(2)}>המשך</Button>
+              <Button onClick={() => setStep(0)}>חזרה</Button>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-5">
             <fieldset>
               <legend className="mb-1 text-sm font-medium text-slate-700">מסלול טיפול</legend>
               <div className="flex gap-6">
@@ -166,13 +176,13 @@ export default function TreatmentCreate() {
               </Select>
             </Field>
             <div className="flex gap-2">
-              <Button variant="primary" onClick={() => setStep(2)}>המשך לסיכום</Button>
-              <Button onClick={() => setStep(0)}>חזרה</Button>
+              <Button variant="primary" onClick={() => setStep(3)}>המשך לסיכום</Button>
+              <Button onClick={() => setStep(1)}>חזרה</Button>
             </div>
           </div>
         )}
 
-        {step === 2 && (
+        {step === 3 && (
           <div className="space-y-5">
             <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               {[
@@ -192,7 +202,7 @@ export default function TreatmentCreate() {
             {serverError && <InlineAlert tone="red">{serverError}</InlineAlert>}
             <div className="flex gap-2">
               <Button variant="primary" loading={create.isPending} onClick={() => create.mutate(undefined)}>פתח תהליך</Button>
-              <Button disabled={create.isPending} onClick={() => setStep(1)}>חזרה</Button>
+              <Button disabled={create.isPending} onClick={() => setStep(2)}>חזרה</Button>
             </div>
           </div>
         )}

@@ -8,16 +8,16 @@ import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea, MemberCardLink } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
-import { fmtDate, todayStr } from '../../lib/format';
+import { fmtDate, maritalLabel, todayStr } from '../../lib/format';
 
-interface Meta { statuses: Record<string, string>; formats: Record<string, string>; textFields: Record<string, string> }
+interface Meta { statuses: Record<string, string>; formats: Record<string, string>; textFields: Record<string, string>; hmoOptions: string[] }
 interface Row { id: number; memberId: number; memberName: string; socialWorker: string; date: string; status: string; treatmentId: number | null; hasWaiver: boolean }
 type Intake = Record<string, unknown> & {
   id: number; memberId: number; memberName: string; socialWorker: string; date: string; format: string; status: string; treatmentId: number | null;
-  niDisability: boolean | null; rehabBasket: boolean | null; hmo: string | null; missingMemberFields: string[]; files: FileInfo[]; member: { phone: string };
+  niDisability: boolean | null; rehabBasket: boolean | null; hmo: string | null; missingMemberFields: string[]; files: FileInfo[]; member: { phone: string; birthYear: number | null; maritalStatus: string | null; childrenCount: number | null };
 };
 
-const tone = (s: string) => (s === 'CONNECTED' ? 'green' : s === 'PENDING' ? 'amber' : 'gray') as 'green' | 'amber' | 'gray';
+const tone = (s: string) => (s === 'CONNECTED' ? 'green' : s === 'PENDING' ? 'amber' : s === 'DRAFT' ? 'blue' : 'gray') as 'green' | 'amber' | 'gray' | 'blue';
 const useSocialWorkers = () => useQuery({ queryKey: ['treatment-meta'], queryFn: () => api.get<{ socialWorkers: string[] }>('/treatment-meta') });
 
 export function IntakeList() {
@@ -61,7 +61,7 @@ function CreateDialog({ presetId, onClose }: { presetId: number | null; onClose:
   const [member, setMember] = useState<PickedMember | null>(null);
   const [f, setF] = useState({ socialWorker: '', date: todayStr(), format: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const create = useAction(() => api.post<{ id: number }>('/treatment-intakes', { ...f, memberId: member?.id }), { silentCodes: ['VALIDATION'], onSuccess: (r) => nav(`/treatments/intakes/${r.id}`), onError: (e: ApiError) => setErrors(e.fields) });
+  const create = useAction(() => api.post<{ id: number }>('/treatment-intakes', { ...f, memberId: member?.id, draft: true }), { silentCodes: ['VALIDATION'], onSuccess: (r) => nav(`/treatments/intakes/${r.id}`), onError: (e: ApiError) => setErrors(e.fields) });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} wide title="אינטייק חדש" footer={<><Button variant="primary" loading={create.isPending} onClick={() => create.mutate(undefined)}>יצירה והמשך למילוי</Button><Button onClick={onClose}>חזרה</Button></>}>
       <div className="space-y-3">
@@ -95,10 +95,12 @@ function IntakeForm({ meta, intake }: { meta: Meta; intake: Intake }) {
     ...Object.fromEntries(Object.keys(meta.textFields).map((k) => [k, String(intake[k] ?? '')])),
   }));
   const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
-  const save = useAction(() => api.put(`/treatment-intakes/${intake.id}`, { ...f, memberId: intake.memberId, niDisability: parseYesNo(f.niDisability), rehabBasket: parseYesNo(f.rehabBasket) }), { success: 'האינטייק נשמר' });
+  const isDraft = intake.status === 'DRAFT';
+  const locked = readOnly || !isDraft;
+  const save = useAction((draft: boolean) => api.put(`/treatment-intakes/${intake.id}`, { ...f, memberId: intake.memberId, niDisability: parseYesNo(f.niDisability), rehabBasket: parseYesNo(f.rehabBasket), draft }), { success: 'נשמר' });
   const status = useAction((s: string) => api.post(`/treatment-intakes/${intake.id}/status`, { status: s }), { success: 'הסטטוס עודכן' });
   const waiver = intake.files.filter((x) => x.category === 'INTAKE_WAIVER');
-  const area = (k: string) => <Field key={k} label={meta.textFields[k]}><Textarea className="!min-h-16" disabled={readOnly} value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>;
+  const area = (k: string) => <Field key={k} label={meta.textFields[k]}><Textarea className="!min-h-16" disabled={locked} value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>;
   const reportKeys = Object.keys(meta.textFields).filter((k) => k !== 'therapistRequests' && k !== 'notes');
   return (
     <>
@@ -112,6 +114,11 @@ function IntakeForm({ meta, intake }: { meta: Meta; intake: Intake }) {
           {!readOnly && intake.status === 'NOT_APPROVED' && <Button onClick={() => status.mutate('PENDING')}>החזרה להמתנה לאישור</Button>}
         </>}
       />
+      <Card className="mb-3 flex flex-wrap gap-x-8 gap-y-1 p-3 text-sm" aria-label="פרטים מכרטיס החבר">
+        <span><span className="text-slate-500">גיל:</span> {intake.member.birthYear ? new Date().getFullYear() - intake.member.birthYear : 'לא מוזן'}</span>
+        <span><span className="text-slate-500">מצב משפחתי:</span> {intake.member.maritalStatus ? maritalLabel[intake.member.maritalStatus] ?? intake.member.maritalStatus : 'לא מוזן'}</span>
+        <span><span className="text-slate-500">ילדים:</span> {intake.member.childrenCount ?? 'לא מוזן'}</span>
+      </Card>
       {intake.missingMemberFields.length > 0 && <div className="mb-3"><InlineAlert>בכרטיס החבר חסרים: {intake.missingMemberFields.join(', ')}. <Link className="underline" to={`/members/${intake.memberId}`}>להשלמה בכרטיס החבר</Link></InlineAlert></div>}
       <div className="space-y-3">
         <Card className="space-y-2 p-4 text-sm">
@@ -122,23 +129,29 @@ function IntakeForm({ meta, intake }: { meta: Meta; intake: Intake }) {
           <UploadButton path={`/treatment-intakes/${intake.id}/waiver`} label="העלאת כתב ויתור חתום" disabled={readOnly} onDone={() => void qc.invalidateQueries({ queryKey: ['treatment-intake'] })} />
         </Card>
         <Card className="grid gap-3 p-4 md:grid-cols-3">
-          <Field label='עו"סית'><Select disabled={readOnly} value={f.socialWorker} onChange={(e) => set('socialWorker', e.target.value)}>{[...new Set([f.socialWorker, ...(workers.data?.socialWorkers ?? [])])].map((w) => <option key={w} value={w}>{w}</option>)}</Select></Field>
-          <Field label="תאריך"><Input type="date" disabled={readOnly} value={f.date} onChange={(e) => set('date', e.target.value)} /></Field>
-          <Field label="פורמט"><Select disabled={readOnly} value={f.format} onChange={(e) => set('format', e.target.value)}>{Object.entries(meta.formats).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+          <Field label='עו"סית'><Select disabled={locked} value={f.socialWorker} onChange={(e) => set('socialWorker', e.target.value)}>{[...new Set([f.socialWorker, ...(workers.data?.socialWorkers ?? [])])].map((w) => <option key={w} value={w}>{w}</option>)}</Select></Field>
+          <Field label="תאריך"><Input type="date" disabled={locked} value={f.date} onChange={(e) => set('date', e.target.value)} /></Field>
+          <Field label="פורמט"><Select disabled={locked} value={f.format} onChange={(e) => set('format', e.target.value)}>{Object.entries(meta.formats).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
         </Card>
         <Card className="space-y-3 p-4"><h2 className="font-semibold">דוח האינטייק</h2>{reportKeys.map(area)}</Card>
         <Card className="space-y-3 p-4">
           <h2 className="font-semibold">שאלות מוסדיות</h2>
           <div className="grid gap-3 md:grid-cols-3">
             {([['niDisability', 'מוכר/ת בביטוח לאומי ומקבל/ת קצבת נכות?'], ['rehabBasket', 'מקבל/ת סל שיקום?']] as const).map(([k, label]) => (
-              <Field key={k} label={label}><Select disabled={readOnly} value={f[k]} onChange={(e) => set(k, e.target.value)}><option value="">לא נשאל</option><option value="yes">כן</option><option value="no">לא</option></Select></Field>
+              <Field key={k} label={label}><Select disabled={locked} value={f[k]} onChange={(e) => set(k, e.target.value)}><option value="">לא נשאל</option><option value="yes">כן</option><option value="no">לא</option></Select></Field>
             ))}
-            <Field label="קופת חולים"><Input disabled={readOnly} value={f.hmo} onChange={(e) => set('hmo', e.target.value)} /></Field>
+            <Field label="קופת חולים"><Select disabled={locked} value={f.hmo} onChange={(e) => set('hmo', e.target.value)}><option value="">לא נשאל</option>{[...new Set([...meta.hmoOptions, ...(f.hmo ? [f.hmo] : [])])].map((h) => <option key={h} value={h}>{h}</option>)}</Select></Field>
           </div>
           {area('therapistRequests')}
           {area('notes')}
         </Card>
-        <Button variant="primary" disabled={readOnly} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירת האינטייק</Button>
+        {isDraft ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" disabled={readOnly} loading={save.isPending} onClick={() => save.mutate(false)}>שמירה (סיום האינטייק)</Button>
+            <Button disabled={readOnly} loading={save.isPending} onClick={() => save.mutate(true)}>שמירה כטיוטה</Button>
+            <span className="text-xs text-slate-500">אפשר להמשיך למלא בכמה פגישות. מרגע השמירה הרגילה האינטייק ננעל לעריכה.</span>
+          </div>
+        ) : <InlineAlert>האינטייק נשמר ונעול לעריכה. אפשר להעלות כתב ויתור חתום ולעדכן את הסטטוס.</InlineAlert>}
       </div>
     </>
   );

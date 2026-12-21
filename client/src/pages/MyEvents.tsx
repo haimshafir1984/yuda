@@ -5,6 +5,7 @@ import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input
 import { api, ApiError } from '../lib/api';
 import { fmtDateRange, kindLabel } from '../lib/format';
 import MyStudy, { StudyArea } from './MyStudy';
+import MyTreatment from './MyTreatment';
 
 interface EventRow { registrationId: number; workshopId: number; name: string; kind: 'WORKSHOP' | 'EVENT'; startDate: string | null; endDate: string | null; startTime: string | null; isPaid: boolean }
 interface ProgramRow { participantId: number; name: string; startDate: string | null; endDate: string | null }
@@ -112,7 +113,7 @@ export default function MyEvents() {
               <Button size="sm" onClick={logout}>התנתקות</Button>
             </Card>
             <Tabs defaultValue="events">
-            {data.study && <TabsList tabs={[{ value: 'events', label: 'אירועים וסדנאות' }, { value: 'study', label: 'צא ולמד' }]} />}
+            <TabsList tabs={[{ value: 'events', label: 'אירועים וסדנאות' }, ...(data.study ? [{ value: 'study', label: 'צא ולמד' }] : []), { value: 'treatment', label: 'הטיפול שלי' }]} />
             <TabsContent value="events">
             <div className="space-y-4">
             <Card>
@@ -145,6 +146,7 @@ export default function MyEvents() {
             </div>
             </TabsContent>
             {data.study && <TabsContent value="study"><MyStudy area={data.study} phone={phone} demoCode={data.demoCode} onChange={(d) => setData((p) => (p ? { ...p, ...d } : p))} /></TabsContent>}
+            <TabsContent value="treatment"><MyTreatment phone={phone} demoCode={data.demoCode} /></TabsContent>
             </Tabs>
             <UpdateDetails phone={phone} demoCode={data.demoCode} />
           </div>

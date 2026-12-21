@@ -22,9 +22,9 @@ const r = treatmentExtrasRouter;
 
 // ----- אינטייק -----
 r.get('/treatment-intakes', asyncHandler(async (rq, res) => res.json({ meta: intake.intakeMeta, items: await intake.listIntakes({ memberId: Number(rq.query.memberId) || undefined, status: typeof rq.query.status === 'string' && rq.query.status ? rq.query.status : undefined }) })));
-r.post('/treatment-intakes', asyncHandler(async (rq, res) => res.status(201).json(await intake.createIntake(intake.intakeSchema.parse(rq.body)))));
+r.post('/treatment-intakes', asyncHandler(async (rq, res) => res.status(201).json(await intake.createIntake(intake.intakeSaveSchema.parse(rq.body)))));
 r.get('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json({ meta: intake.intakeMeta, intake: await intake.getIntake(idParam(rq)) })));
-r.put('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json(await intake.updateIntake(idParam(rq), intake.intakeSchema.parse(rq.body)))));
+r.put('/treatment-intakes/:id', asyncHandler(async (rq, res) => res.json(await intake.updateIntake(idParam(rq), intake.intakeSaveSchema.parse(rq.body)))));
 r.post('/treatment-intakes/:id/status', asyncHandler(async (rq, res) => res.json(await intake.setIntakeStatus(idParam(rq), intake.intakeStatusSchema.parse(rq.body).status))));
 r.post('/treatment-intakes/:id/waiver', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await intake.addWaiver(idParam(rq), rq.body, fileName(rq.query.name)))));
 

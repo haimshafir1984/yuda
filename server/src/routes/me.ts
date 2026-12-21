@@ -6,6 +6,7 @@ import { AppError } from '../errors';
 import { asyncHandler } from '../http';
 import { toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
+import { myTreatments } from '../services/myTreatmentService';
 import { SELF_CANCEL, cancelRegistration } from '../services/registrationService';
 import { updateParticipant } from '../services/scholarshipService';
 import { choose, memberArea, redeem, resend } from '../services/studyVoucherService';
@@ -60,6 +61,17 @@ async function myPrograms(memberId: number) {
 }
 
 const myActivities = async (memberId: number) => ({ events: await myEvents(memberId), programs: await myPrograms(memberId), study: await memberArea(memberId) });
+
+/** "הטיפול שלי": מידע טיפולי, ולכן דורש קוד חד-פעמי (לפי האפיון, בשונה מדף האירועים) */
+meRouter.post(
+  '/treatment',
+  asyncHandler(async (req, res) => {
+    const body = phoneSchema.extend({ code: z.string() }).parse(req.body);
+    const m = await findMember(body.phone);
+    if (body.code !== DEMO_OTP) throw new AppError(403, 'BAD_CODE', 'קוד האימות שגוי');
+    res.json({ treatments: await myTreatments(m.id) });
+  }),
+);
 
 /** המרת נקודות: שינוי, ולכן דורש קוד כמו ביטול השתתפות */
 meRouter.post(
