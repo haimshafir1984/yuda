@@ -7,7 +7,7 @@ import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, E
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDate } from '../../lib/format';
-import { BankQuestion, FormDto, FormKind, FormsMeta, statusTone, useFormsMeta } from './formShared';
+import { BankQuestion, FormDto, FormKind, FormsMeta, linkPayload, ProgramPicker, statusTone, useFormsMeta } from './formShared';
 
 type Row = Omit<FormDto, 'items'> & { questions: number };
 
@@ -63,9 +63,9 @@ export default function FormsPage() {
 function CreateDialog({ meta, onClose, onCreated }: { meta: FormsMeta; onClose: () => void; onCreated: (id: number) => void }) {
   const [kind, setKind] = useState<FormKind>('SURVEY');
   const [name, setName] = useState('');
-  const [workshopId, setWorkshopId] = useState('');
+  const [program, setProgram] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const create = useAction(() => api.post<{ id: number }>('/forms', { kind, name, workshopId: Number(workshopId) || null, items: [] }), {
+  const create = useAction(() => api.post<{ id: number }>('/forms', { kind, name, ...linkPayload(program), items: [] }), {
     silentCodes: ['VALIDATION'],
     onSuccess: (r) => onCreated(r.id),
     onError: (e: ApiError) => setErrors(e.fields),
@@ -80,12 +80,7 @@ function CreateDialog({ meta, onClose, onCreated }: { meta: FormsMeta; onClose: 
           </Select>
         </Field>
         <Field label="שם" required error={errors.name}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="אירוע / סדנה מקושרים" required={kind === 'FEEDBACK'} error={errors.workshopId}>
-          <Select value={workshopId} onChange={(e) => setWorkshopId(e.target.value)}>
-            <option value="">ללא</option>
-            {meta.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        </Field>
+        <ProgramPicker value={program} onChange={setProgram} programs={meta.programs} required={kind === 'FEEDBACK'} error={errors.workshopId} />
       </div>
     </Dialog>
   );
@@ -110,7 +105,7 @@ function Bank({ meta, readOnly }: { meta: FormsMeta; readOnly: boolean }) {
   if (bank.isLoading) return <Spinner />;
   if (bank.error) return <ErrorBlock error={bank.error} onRetry={() => bank.refetch()} />;
   const categories = [...new Set(bank.data!.map((q) => q.category))];
-  const choice = draft.type === 'RADIO' || draft.type === 'CHECKBOX';
+  const choice = draft.type === 'RADIO' || draft.type === 'CHECKBOX' || draft.type === 'VERBAL';
 
   return (
     <div className="space-y-3">
@@ -124,7 +119,7 @@ function Bank({ meta, readOnly }: { meta: FormsMeta; readOnly: boolean }) {
               <li key={q.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <div>
                   <p className="text-slate-900">{q.text}</p>
-                  <p className="text-xs text-slate-500">{meta.types[q.type]} · נכללת ב-{q.forms.length} משובים{q.forms.length ? `: ${q.forms.map((f) => f.name).join(', ')}` : ''} · {q.answers} תשובות</p>
+                  <p className="text-xs text-slate-500">נכללת ב-{q.forms.length} משובים</p>
                 </div>
                 <div className="flex gap-1">
                   <Button size="sm" onClick={() => setComparing(q)} disabled={!q.forms.length}>השוואת תשובות</Button>
@@ -147,22 +142,30 @@ function Bank({ meta, readOnly }: { meta: FormsMeta; readOnly: boolean }) {
                 {Object.entries(meta.types).filter(([k]) => k !== 'HEADING' && k !== 'PAGE_BREAK').map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </Field>
-            {choice && <Field label="אפשרויות (אחת בכל שורה)" required error={errors.options}><Textarea value={draft.options} onChange={(e) => setDraft({ ...draft, options: e.target.value })} /></Field>}
+            {choice && <Field label={draft.type === 'VERBAL' ? 'אפשרויות הדירוג (אחת בכל שורה). בלי הגדרה: מרוצה מאוד עד לא מרוצה' : 'אפשרויות (אחת בכל שורה)'} required={draft.type !== 'VERBAL'} error={errors.options}><Textarea value={draft.options} onChange={(e) => setDraft({ ...draft, options: e.target.value })} /></Field>}
             {draft.type === 'NUMBER' && <Field label="דירוג עד" error={errors.maxRating}><Input type="number" min={2} max={10} value={draft.maxRating} onChange={(e) => setDraft({ ...draft, maxRating: e.target.value })} /></Field>}
             {errors._ && <InlineAlert tone="red">{errors._}</InlineAlert>}
           </div>
         </Dialog>
       )}
-      {comparing && <CompareDialog q={comparing} onClose={() => setComparing(null)} />}
+      {comparing && <CompareDialog q={comparing} meta={meta} onClose={() => setComparing(null)} />}
     </div>
   );
 }
 
-function CompareDialog({ q, onClose }: { q: BankQuestion; onClose: () => void }) {
+function CompareDialog({ q, meta, onClose }: { q: BankQuestion; meta: FormsMeta; onClose: () => void }) {
   const [selected, setSelected] = useState<number[]>(q.forms.map((f) => f.id));
   const data = useQuery({ queryKey: ['bank-compare', q.id, selected], queryFn: () => api.get<Comparison>(`/bank-questions/${q.id}/compare`, { formIds: selected.join(',') }), enabled: selected.length > 0 });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} wide title="השוואת תשובות" description={q.text}>
+      <div className="mb-3 rounded-md bg-slate-50 p-3 text-sm">
+        <p className="text-slate-500">סוג השאלה: <span className="text-slate-900">{meta.types[q.type]}</span></p>
+        <p className="mt-1 font-medium text-slate-900">תצוגה מקדימה</p>
+        <p>{q.text}</p>
+        {q.options.length > 0 && <ul className="mt-1 list-disc ps-5 text-slate-700">{q.options.map((o) => <li key={o}>{o}</li>)}</ul>}
+        {q.type === 'NUMBER' && <p className="text-slate-700">דירוג מ-1 עד {q.maxRating ?? 5}</p>}
+        {q.type === 'STARS' && <p className="text-slate-700">דירוג של 1 עד 5 כוכבים</p>}
+      </div>
       <div className="mb-3 flex flex-wrap gap-3">
         {q.forms.map((f) => <Checkbox key={f.id} label={f.name} checked={selected.includes(f.id)} onChange={(v) => setSelected(v ? [...selected, f.id] : selected.filter((x) => x !== f.id))} />)}
       </div>

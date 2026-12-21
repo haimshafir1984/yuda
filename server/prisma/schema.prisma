@@ -1204,6 +1204,8 @@ model Form {
   closedAt      DateTime?
   token         String?   @unique
   workshopId    Int? // בשאלון לא חובה; במשוב חובה
+  programType   String? // קישור לתכנית שאינה סדנה: SCHOLARSHIP_CYCLE | STUDY_SERIES | MUTUAL_CYCLE (במקום workshopId)
+  programId     Int?
   copiedFromId  Int?
 
   workshop  Workshop?      @relation(fields: [workshopId], references: [id])

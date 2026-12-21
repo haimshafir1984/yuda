@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
+import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Spinner, Tabs, TabsContent, TabsList } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useAuth, useCan, useEditState } from '../../lib/auth';
 import { fmtDate, fmtDateTime } from '../../lib/format';
 import FormBuilder from './FormBuilder';
-import { AnswerValue, FormDto, FormItem, FormsMeta, QuestionField, isLayout, statusTone, useFormsMeta } from './formShared';
+import { AnswerValue, FormDto, FormItem, FormsMeta, ProgramPicker, QuestionField, isLayout, linkPayload, statusTone, useFormsMeta } from './formShared';
+import { Checkbox, Textarea } from '../../components/ui';
 
 interface Results {
   byQuestion: { itemId: number; text: string; type: string; answered: number; average: number | null; counts: Record<string, number>; texts: string[] }[];
@@ -28,14 +29,15 @@ function Loaded({ form, meta }: { form: FormDto; meta: FormsMeta }) {
   const { me } = useAuth();
   const { readOnly } = useEditState();
   const manage = useCan('forms', 3);
-  const [confirm, setConfirm] = useState<'distribute' | 'close' | null>(null);
+  const [confirm, setConfirm] = useState<'close' | null>(null);
+  const [sending, setSending] = useState<'distribute' | 'send' | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyName, setCopyName] = useState(`${form.name} (העתק)`);
   const [copyWorkshop, setCopyWorkshop] = useState('');
   const [copyError, setCopyError] = useState('');
-  const act = useAction((what: 'distribute' | 'close') => api.post(`/forms/${form.id}/${what}`), { onSuccess: () => setConfirm(null), onError: () => setConfirm(null) });
-  const link = useAction((workshopId: number | null) => api.put(`/forms/${form.id}/link`, { workshopId }), { success: 'הקישור עודכן' });
-  const copy = useAction(() => api.post<{ id: number }>(`/forms/${form.id}/copy`, { name: copyName, workshopId: Number(copyWorkshop) || null }), {
+  const act = useAction((what: 'close') => api.post(`/forms/${form.id}/${what}`), { onSuccess: () => setConfirm(null), onError: () => setConfirm(null) });
+  const link = useAction((key: string) => api.put(`/forms/${form.id}/link`, linkPayload(key)), { success: 'הקישור עודכן' });
+  const copy = useAction(() => api.post<{ id: number }>(`/forms/${form.id}/copy`, { name: copyName, ...linkPayload(copyWorkshop) }), {
     silentCodes: ['VALIDATION'], onSuccess: (r) => { setCopying(false); nav(`/forms/${r.id}`); }, onError: (e: ApiError) => setCopyError(e.message === 'יש לתקן את השדות המסומנים' ? Object.values(e.fields).join(', ') : e.message),
   });
   const url = form.token ? `${window.location.origin}/form/${form.token}` : null;
@@ -55,21 +57,19 @@ function Loaded({ form, meta }: { form: FormDto; meta: FormsMeta }) {
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={statusTone(form.status)}>{meta.statuses[form.status]}</Badge> {kind} · נוצר {fmtDateTime(form.createdAt)}{form.createdByName || me ? ` · ${form.createdByName || ''}` : ''}</span>}
         actions={<>
           {!readOnly && <Button onClick={() => setCopying(true)}>העתקת {kind}</Button>}
-          {manage && form.status === 'DRAFT' && <Button variant="primary" onClick={() => setConfirm('distribute')}>הפצת ה{kind}</Button>}
+          {manage && form.status === 'DRAFT' && <Button variant="primary" onClick={() => setSending('distribute')}>הפצת ה{kind}</Button>}
+          {manage && form.status === 'OPEN' && <Button onClick={() => setSending('send')}>שליחה לנמענים</Button>}
           {manage && form.status === 'OPEN' && <Button variant="danger" onClick={() => setConfirm('close')}>נעילה לתגובות</Button>}
         </>}
       />
 
       <Card className="mb-3 grid gap-3 p-4 text-sm md:grid-cols-3">
         <div><p className="text-slate-500">משיבים</p><p className="font-medium">{form.eligible === null ? form.responses : `${form.responses} מתוך ${form.eligible} שנכחו (${form.responsePercent ?? 0}%)`}</p></div>
-        <div><p className="text-slate-500">הופץ / נסגר</p><p className="font-medium">{form.distributedAt ? fmtDateTime(form.distributedAt) : 'עדיין לא'} · {form.closeDate ? `סגירה ב-${fmtDate(form.closeDate)}` : 'בלי תאריך סגירה'}</p></div>
+        <div><p className="text-slate-500">הופץ / נסגר</p><p className="font-medium">{form.distributedAt ? fmtDateTime(form.distributedAt) : 'עדיין לא'} · {form.status === 'CLOSED' ? `נסגר ב-${form.closedAt ? fmtDateTime(form.closedAt) : fmtDate(form.closeDate)}` : form.closeDate ? `תאריך סגירה: ${fmtDate(form.closeDate)}` : 'בלי תאריך סגירה'}</p></div>
         <div>
-          <p className="text-slate-500">אירוע מקושר</p>
+          <p className="text-slate-500">קשור לסדנה / אירוע / תכנית</p>
           {form.kind === 'SURVEY' && form.status !== 'DRAFT' && !readOnly ? (
-            <Select aria-label="קישור לאירוע" value={form.workshopId ?? ''} onChange={(e) => link.mutate(Number(e.target.value) || null)}>
-              <option value="">ללא</option>
-              {meta.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </Select>
+            <ProgramPicker label="" value={form.programKey} onChange={(k) => link.mutate(k)} programs={meta.programs} />
           ) : <p className="font-medium">{form.workshopName ?? '—'}</p>}
         </div>
         {url && (
@@ -94,22 +94,18 @@ function Loaded({ form, meta }: { form: FormDto; meta: FormsMeta }) {
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm === 'close' ? 'נעילה לתגובות' : `הפצת ה${kind}`}
-        description={confirm === 'close' ? 'אחרי הנעילה אי אפשר יהיה לענות.' : 'אחרי ההפצה אי אפשר לערוך את הטופס. תקבלו קישור להפצה.'}
-        confirmLabel={confirm === 'close' ? 'נעילה' : 'הפצה'}
+        title="נעילה לתגובות"
+        description="אחרי הנעילה אי אפשר יהיה לענות."
+        confirmLabel="נעילה"
         loading={act.isPending}
         onConfirm={() => confirm && act.mutate(confirm)}
       />
+      {sending && <SendDialog form={form} kind={kind} mode={sending} onClose={() => setSending(null)} />}
       {copying && (
         <Dialog open onOpenChange={setCopying} title={`העתקת ${kind}`} description="נוצרת טיוטה חדשה עם אותן שאלות." footer={<><Button variant="primary" loading={copy.isPending} onClick={() => copy.mutate(undefined)}>יצירה</Button><Button onClick={() => setCopying(false)}>חזרה</Button></>}>
           <div className="space-y-3">
             <Field label="שם" required><Input value={copyName} onChange={(e) => setCopyName(e.target.value)} /></Field>
-            <Field label="אירוע מקושר" required={form.kind === 'FEEDBACK'}>
-              <Select value={copyWorkshop} onChange={(e) => setCopyWorkshop(e.target.value)}>
-                <option value="">ללא</option>
-                {meta.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </Select>
-            </Field>
+            <ProgramPicker value={copyWorkshop} onChange={setCopyWorkshop} programs={meta.programs} required={form.kind === 'FEEDBACK'} />
             {copyError && <InlineAlert tone="red">{copyError}</InlineAlert>}
           </div>
         </Dialog>
@@ -138,7 +134,57 @@ function Preview({ form }: { form: FormDto }) {
   );
 }
 
+/** קובץ CSV עם BOM, כדי שאקסל יפתח עברית נכון. שורה לכל משיב, עמודה לכל שאלה */
+function exportCsv(form: FormDto, rows: Results['byMember']) {
+  const questions = form.items.filter((i) => !isLayout(i.type));
+  const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['שם', 'תאריך מילוי', ...questions.map((q) => q.text)], ...rows.map((r) => [r.memberName, fmtDateTime(r.submittedAt), ...questions.map((q) => (r.answers[q.id] === undefined ? '' : Array.isArray(r.answers[q.id]) ? (r.answers[q.id] as string[]).join(', ') : String(r.answers[q.id])))])];
+  const blob = new Blob(['\uFEFF' + lines.map((l) => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${form.name}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 const show = (v: AnswerValue) => (v === undefined ? '—' : Array.isArray(v) ? v.join(', ') : String(v));
+
+/** הפצה דרך המערכת: בחירת נמענים וניסוח ההודעה. בלי נמענים, רק פותחים את הקישור להפצה ידנית */
+function SendDialog({ form, kind, mode, onClose }: { form: FormDto; kind: string; mode: 'distribute' | 'send'; onClose: () => void }) {
+  const [audiences, setAudiences] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<{ recipients: number; sent: number; skipped: number; alreadyAnswered: number } | null>(null);
+  const toggle = (a: string, on: boolean) => setAudiences(on ? [...audiences, a] : audiences.filter((x) => x !== a));
+  const run = useAction(async () => {
+    if (audiences.length && !message.trim()) throw new ApiError(400, 'VALIDATION', 'יש לנסח את הודעת ההפצה', {});
+    if (mode === 'send' && !audiences.length) throw new ApiError(400, 'VALIDATION', 'יש לבחור למי לשלוח', {});
+    if (mode === 'distribute') await api.post(`/forms/${form.id}/distribute`);
+    return audiences.length ? api.post<{ recipients: number; sent: number; skipped: number; alreadyAnswered: number }>(`/forms/${form.id}/send`, { audiences, message }) : null;
+  }, { silentCodes: ['VALIDATION'], onSuccess: (r) => { if (r) setResult(r); else onClose(); }, onError: (e: ApiError) => setError(e.message) });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={mode === 'distribute' ? `הפצת ה${kind}` : `שליחת ה${kind} לנמענים`}
+      description={mode === 'distribute' ? 'אחרי ההפצה אי אפשר לערוך את הטופס. אפשר לשלוח אותו כבר עכשיו מהמערכת, או להפיץ ידנית בקישור.' : 'מי שכבר ענה לא יקבל שוב.'}
+      footer={result ? <Button onClick={onClose}>סגירה</Button> : <><Button variant="primary" loading={run.isPending} onClick={() => { setError(''); run.mutate(undefined); }}>{audiences.length || mode === 'send' ? 'שליחה' : 'הפצה'}</Button><Button onClick={onClose}>חזרה</Button></>}>
+      {result ? (
+        <InlineAlert tone="green">ההודעות נשמרו בתיבת היוצאות ל-{result.recipients} נמענים{result.skipped ? ` (${result.skipped} בלי מייל או טלפון, לא נשלחו)` : ''}{result.alreadyAnswered ? `. ${result.alreadyAnswered} כבר ענו ולא קיבלו` : ''}.</InlineAlert>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm font-medium text-slate-700">למי להפיץ</p>
+          {form.program && <Checkbox label={`למשתתפי ${form.workshopName ?? 'התכנית המקושרת'}`} checked={audiences.includes('PROGRAM')} onChange={(v) => toggle('PROGRAM', v)} />}
+          <Checkbox label="לכל החברים הפעילים" checked={audiences.includes('ACTIVE')} onChange={(v) => toggle('ACTIVE', v)} />
+          <Checkbox label="לכל חברי מועדון צא ולמד" checked={audiences.includes('STUDY_CLUB')} onChange={(v) => toggle('STUDY_CLUB', v)} />
+          {audiences.length > 0 && (
+            <Field label="הודעת ההפצה" required hint="הקישור האישי למילוי נוסף בסוף ההודעה. אפשר לכתוב {{שם}} לשם הפרטי, ו-{{קישור}} כדי למקם את הקישור בעצמכם.">
+              <Textarea value={message} onChange={(e) => setMessage(e.target.value)} />
+            </Field>
+          )}
+          {error && <InlineAlert tone="red">{error}</InlineAlert>}
+        </div>
+      )}
+    </Dialog>
+  );
+}
 
 function ResultsView({ form }: { form: FormDto }) {
   const [view, setView] = useState<'question' | 'member'>('question');
@@ -152,6 +198,7 @@ function ResultsView({ form }: { form: FormDto }) {
       <div className="flex gap-1" role="group" aria-label="תצורת תוצאות">
         <Button size="sm" variant={view === 'question' ? 'primary' : 'secondary'} aria-pressed={view === 'question'} onClick={() => setView('question')}>לפי שאלה</Button>
         <Button size="sm" variant={view === 'member' ? 'primary' : 'secondary'} aria-pressed={view === 'member'} onClick={() => setView('member')}>לפי משיב</Button>
+        <Button size="sm" className="ms-auto" onClick={() => exportCsv(form, res.data!.byMember)}>יצוא לאקסל</Button>
       </div>
       {view === 'question' && res.data.byQuestion.map((q) => {
         const max = Math.max(1, ...Object.values(q.counts));

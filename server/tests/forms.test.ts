@@ -4,6 +4,7 @@ import { createApp } from '../src/app';
 import { ensureDefaultUsers } from '../src/auth/users';
 import { prisma } from '../src/db';
 import { addDays, parseDateOnly, todayDateOnly } from '../src/lib/dates';
+import { ensureDefaultTemplates } from '../src/messaging/templates';
 import { resetDb } from './helpers';
 
 const app = createApp();
@@ -51,6 +52,7 @@ const answers = (form: { items: { id: number; text: string }[] }, map: Record<st
 
 beforeEach(async () => {
   await resetDb();
+  await ensureDefaultTemplates();
 });
 
 describe('טיוטה, הפצה ונעילה', () => {
@@ -196,5 +198,72 @@ describe('שת"פים ואירועים סוציאליים', () => {
     const list = (await api().get('/api/social-events')).body;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ name: 'ערב פתיחה', socialType: 'GENERAL', sessions: 1 });
+  });
+});
+
+describe('דירוג מילולי והודעת סגירה', () => {
+  it('יוצר הטופס מגדיר את אפשרויות הדירוג; בלי הגדרה ברירת המחדל', async () => {
+    const f = await mkForm({ items: [{ type: 'VERBAL', text: 'איך היה?', options: ['מעולה', 'סביר', 'גרוע'] }, { type: 'VERBAL', text: 'ועוד?' }] });
+    expect(f.items[0].options).toEqual(['מעולה', 'סביר', 'גרוע']);
+    expect(f.items[1].options).toEqual(['מרוצה מאוד', 'מרוצה', 'מרוצה חלקית', 'לא מרוצה']);
+    await api().post('/api/forms').send({ kind: 'SURVEY', name: 'x', items: [{ type: 'VERBAL', text: 'a', options: ['רק אחת'] }] }).expect(400);
+  });
+
+  it('בטופס שנסגר ידנית הדף הציבורי מציג את תאריך הסגירה', async () => {
+    const f = await mkForm();
+    const d = await distribute(f.id);
+    expect((await api().get(`/api/public/forms/${d.token}`)).body.closedOn).toBeNull();
+    await api().post(`/api/forms/${f.id}/close`).expect(200);
+    expect((await api().get(`/api/public/forms/${d.token}`)).body).toMatchObject({ open: false, closedOn: todayDateOnly() });
+  });
+});
+
+describe('קישור לתכנית והפצה דרך המערכת', () => {
+  const series = async (attendedMemberId: number, absentMemberId: number) => {
+    const s = await prisma.studySeries.create({ data: { name: 'סדרה בדויה', year: 2027, season: 'WINTER', status: 'OPEN' } });
+    const sess = await prisma.studySeriesSession.create({ data: { seriesId: s.id, date: addDays(todayDateOnly(), -3), held: true } });
+    const a = await prisma.studySeriesRegistration.create({ data: { seriesId: s.id, memberId: attendedMemberId, status: 'APPROVED' } });
+    await prisma.studySeriesRegistration.create({ data: { seriesId: s.id, memberId: absentMemberId, status: 'APPROVED' } });
+    await prisma.studySeriesAttendance.create({ data: { sessionId: sess.id, registrationId: a.id } });
+    return s.id;
+  };
+
+  it('משוב מקושר לסדרת צא ולמד: רק מי שנכח רשאי לענות, ואפשר לראות את התכנית ברשימה', async () => {
+    const here = await mkMember();
+    const away = await mkMember();
+    const sid = await series(here.id, away.id);
+    const f = await mkForm({ kind: 'FEEDBACK', programType: 'STUDY_SERIES', programId: sid, items: [{ type: 'LONG', text: 'מה {שם_האירוע}?' }] });
+    expect(f).toMatchObject({ workshopId: null, program: { type: 'STUDY_SERIES', id: sid }, eligible: 1 });
+    expect(f.workshopName).toBe('סדרה בדויה');
+    const d = await distribute(f.id);
+    expect((await api().post(`/api/public/forms/${d.token}/open`).send({ phone: away.phone })).status).toBe(403);
+    expect((await api().post(`/api/public/forms/${d.token}/open`).send({ phone: here.phone })).status).toBe(200);
+    const meta = (await api().get('/api/forms-meta')).body;
+    expect(meta.programs.find((p: { key: string }) => p.key === `STUDY_SERIES:${sid}`)).toMatchObject({ typeLabel: 'סדרת צא ולמד' });
+    await api().post('/api/forms').send({ kind: 'FEEDBACK', name: 'x', programType: 'MUTUAL_CYCLE', programId: 99999, items: [] }).expect(400);
+  });
+
+  it('הפצה: נמענים לפי הבחירה, בלי מי שכבר ענה, וההודעה נכנסת לתיבת היוצאות עם הקישור', async () => {
+    const a = await mkMember();
+    const b = await mkMember();
+    const c = await mkMember();
+    const sid = await series(a.id, b.id);
+    const f = await mkForm({ programType: 'STUDY_SERIES', programId: sid });
+    await api().post(`/api/forms/${f.id}/send`).send({ audiences: ['PROGRAM'], message: 'שלום' }).expect(409); // עוד לא הופץ
+    const d = await distribute(f.id);
+    await api().post(`/api/forms/${f.id}/send`).send({ audiences: ['PROGRAM'], message: '' }).expect(400);
+    await api().post(`/api/forms/${f.id}/send`).send({ audiences: [], message: 'שלום' }).expect(400);
+    await prisma.formResponse.create({ data: { formId: f.id, memberId: a.id } });
+    const r = (await api().post(`/api/forms/${f.id}/send`).send({ audiences: ['PROGRAM'], message: 'נשמח שתמלאו' })).body;
+    expect(r).toMatchObject({ recipients: 1, alreadyAnswered: 1 });
+    const out = await prisma.outboxMessage.findMany({ where: { relatedType: 'FORM', relatedId: f.id } });
+    expect(out).toHaveLength(1);
+    expect(out[0].memberId).toBe(b.id);
+    expect(out[0].body).toContain('נשמח שתמלאו');
+    expect(out[0].body).toContain(`/form/${d.token}`);
+    // כל החברים הפעילים כולל מי שאינו בתכנית
+    const all = (await api().post(`/api/forms/${f.id}/send`).send({ audiences: ['ACTIVE'], message: 'שלום {{קישור}}' })).body;
+    expect(all.recipients).toBeGreaterThanOrEqual(2);
+    expect(c.id).toBeTruthy();
   });
 });

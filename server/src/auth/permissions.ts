@@ -168,7 +168,7 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'PUT', re: /^\/bureaucracy\/threshold$/ },
   { method: 'POST', re: /^\/vendor-domains$/ },
   { method: 'PUT', re: /^\/vendor-domains\/\d+$/ },
-  { method: 'POST', re: /^\/forms\/\d+\/(distribute|close)$/ },
+  { method: 'POST', re: /^\/forms\/\d+\/(distribute|close|send)$/ },
 ];
 
 export const requiredLevel = (method: string, path: string): Level => {

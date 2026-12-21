@@ -8,14 +8,15 @@ const r = formsRouter;
 const q = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
 // ----- שאלונים ומשובים -----
-r.get('/forms-meta', asyncHandler(async (_rq, res) => res.json({ ...forms.formsMeta, workshops: await forms.workshopOptions() })));
+r.get('/forms-meta', asyncHandler(async (_rq, res) => res.json({ ...forms.formsMeta, workshops: await forms.workshopOptions(), programs: await forms.programOptions() })));
 r.get('/forms', asyncHandler(async (rq, res) => res.json(await forms.listForms({ kind: q(rq.query.kind), status: q(rq.query.status), workshopId: Number(rq.query.workshopId) || undefined }))));
 r.post('/forms', asyncHandler(async (rq, res) => res.status(201).json(await forms.createForm(forms.formSchema.parse(rq.body)))));
 r.get('/forms/:id', asyncHandler(async (rq, res) => res.json(await forms.getForm(idParam(rq)))));
 r.put('/forms/:id', asyncHandler(async (rq, res) => res.json(await forms.updateForm(idParam(rq), forms.formSchema.parse(rq.body)))));
 r.post('/forms/:id/distribute', asyncHandler(async (rq, res) => res.json(await forms.distribute(idParam(rq)))));
+r.post('/forms/:id/send', asyncHandler(async (rq, res) => res.json(await forms.sendForm(idParam(rq), forms.sendSchema.parse(rq.body)))));
 r.post('/forms/:id/close', asyncHandler(async (rq, res) => res.json(await forms.close(idParam(rq)))));
-r.put('/forms/:id/link', asyncHandler(async (rq, res) => res.json(await forms.link(idParam(rq), forms.linkSchema.parse(rq.body).workshopId))));
+r.put('/forms/:id/link', asyncHandler(async (rq, res) => res.json(await forms.link(idParam(rq), forms.linkSchema.parse(rq.body)))));
 r.post('/forms/:id/copy', asyncHandler(async (rq, res) => res.status(201).json(await forms.copy(idParam(rq), forms.copySchema.parse(rq.body)))));
 r.get('/forms/:id/results', asyncHandler(async (rq, res) => res.json(await forms.results(idParam(rq)))));
 

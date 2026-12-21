@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Star } from 'lucide-react';
-import { Input, Textarea } from '../../components/ui';
+import { useState } from 'react';
+import { Field, Input, Select, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 
 export type FormKind = 'SURVEY' | 'FEEDBACK';
@@ -28,9 +29,12 @@ export interface FormDto {
   createdByName: string;
   createdAt: string;
   distributedAt: string | null;
+  closedAt: string | null;
   closeDate: string | null;
   token: string | null;
   workshopId: number | null;
+  programKey: string;
+  program: { type: string; id: number } | null;
   workshopName: string | null;
   responses: number;
   eligible: number | null;
@@ -45,6 +49,7 @@ export interface FormsMeta {
   verbalOptions: string[];
   placeholder: string;
   workshops: { id: number; name: string }[];
+  programs: ProgramOption[];
 }
 export interface BankQuestion {
   id: number;
@@ -108,5 +113,56 @@ export function QuestionField({ item, value, onChange, error }: { item: FormItem
       )}
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </fieldset>
+  );
+}
+
+// ---------- קישור לתכנית ----------
+
+export interface ProgramOption { key: string; type: string; typeLabel: string; id: number; name: string; start: string | null; end: string | null }
+
+/** מה לשלוח לשרת לפי המפתח שנבחר ("סוג:מזהה") */
+export function linkPayload(key: string) {
+  if (!key) return { workshopId: null, programType: null, programId: null };
+  const [type, id] = key.split(':');
+  return type === 'WORKSHOP' ? { workshopId: Number(id), programType: null, programId: null } : { workshopId: null, programType: type, programId: Number(id) };
+}
+
+const dayStr = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const WINDOWS: Record<string, { label: string; match: (p: ProgramOption, today: string) => boolean }> = {
+  ALL: { label: 'כל התכניות', match: () => true },
+  NOW: { label: 'קורה עכשיו', match: (p, t) => !!p.start && p.start <= t && (!p.end || p.end >= t) },
+  SOON: { label: 'מתחיל בשבועיים הקרובים', match: (p, t) => !!p.start && p.start >= t && p.start <= dayStr(14) },
+  RECENT: { label: 'הסתיים בשבועיים האחרונים', match: (p, t) => !!p.end && p.end < t && p.end >= dayStr(-14) },
+};
+
+/** בחירת סדנה / אירוע / מחזור / סדרה, עם סינון לפי זמן והקלדה */
+export function ProgramPicker({ value, onChange, programs, required, error, label = 'קשור לסדנה / אירוע / תכנית', disabled }: {
+  value: string; onChange: (key: string) => void; programs: ProgramOption[]; required?: boolean; error?: string; label?: string; disabled?: boolean;
+}) {
+  const [win, setWin] = useState('ALL');
+  const [typed, setTyped] = useState('');
+  const today = dayStr(0);
+  const q = typed.trim();
+  const shown = programs.filter((p) => p.key === value || (WINDOWS[win].match(p, today) && (!q || p.name.includes(q) || p.typeLabel.includes(q))));
+  const groups = [...new Set(shown.map((p) => p.typeLabel))];
+  return (
+    <Field label={label} required={required} error={error}>
+      <div className="space-y-2">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Select aria-label="סינון לפי זמן" value={win} onChange={(e) => setWin(e.target.value)} disabled={disabled}>
+            {Object.entries(WINDOWS).map(([k, w]) => <option key={k} value={k}>{w.label}</option>)}
+          </Select>
+          <Input aria-label="הקלדה לסינון" placeholder="הקלידו שם לסינון" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={disabled} />
+        </div>
+        <Select aria-label="בחירת תכנית" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+          <option value="">ללא</option>
+          {groups.map((g) => (
+            <optgroup key={g} label={g}>
+              {shown.filter((p) => p.typeLabel === g).map((p) => <option key={p.key} value={p.key}>{p.name}{p.start ? ` (${p.start.split('-').reverse().join('/')})` : ''}</option>)}
+            </optgroup>
+          ))}
+        </Select>
+      </div>
+    </Field>
   );
 }

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Field, InlineAlert, Input, Select, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { BankQuestion, FormDto, FormsMeta, isLayout } from './formShared';
+import { BankQuestion, FormDto, FormsMeta, isLayout, linkPayload, ProgramPicker } from './formShared';
 
 interface Draft {
   key: number;
@@ -38,7 +38,7 @@ export default function FormBuilder({ form, meta }: { form: FormDto; meta: Forms
   const [name, setName] = useState(form.name);
   const [intro, setIntro] = useState(form.intro ?? '');
   const [closeDate, setCloseDate] = useState(form.closeDate ?? '');
-  const [workshopId, setWorkshopId] = useState(String(form.workshopId ?? ''));
+  const [program, setProgram] = useState(form.programKey);
   const [items, setItems] = useState<Draft[]>(() => toDrafts(form));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -51,10 +51,10 @@ export default function FormBuilder({ form, meta }: { form: FormDto; meta: Forms
     [next[idx], next[idx + by]] = [next[idx + by], next[idx]];
     change(next);
   };
-  const optionsOf = (d: Draft) => (d.type === 'VERBAL' ? meta.verbalOptions : lines(d.options));
+  const optionsOf = (d: Draft) => lines(d.options);
 
   const payload = () => ({
-    kind: form.kind, name, intro: intro || null, closeDate: closeDate || null, workshopId: Number(workshopId) || null,
+    kind: form.kind, name, intro: intro || null, closeDate: closeDate || null, ...linkPayload(program),
     items: items.map((d, idx) => {
       const parentIdx = items.findIndex((p) => p.key === d.parentKey);
       return {
@@ -77,12 +77,7 @@ export default function FormBuilder({ form, meta }: { form: FormDto; meta: Forms
       <Card className="grid gap-3 p-4 md:grid-cols-2">
         <Field label="שם" required error={errors.name}><Input value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }} /></Field>
         <Field label="תאריך סגירה לתגובות" error={errors.closeDate} hint="פתוח עד סוף היום הזה"><Input type="date" value={closeDate} onChange={(e) => { setCloseDate(e.target.value); setDirty(true); }} /></Field>
-        <Field label="אירוע / סדנה מקושרים" required={form.kind === 'FEEDBACK'} error={errors.workshopId}>
-          <Select value={workshopId} onChange={(e) => { setWorkshopId(e.target.value); setDirty(true); }}>
-            <option value="">ללא</option>
-            {meta.workshops.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        </Field>
+        <ProgramPicker value={program} onChange={(k) => { setProgram(k); setDirty(true); }} programs={meta.programs} required={form.kind === 'FEEDBACK'} error={errors.workshopId} />
         <Field label="פסקת פתיחה" className="md:col-span-2"><Textarea value={intro} onChange={(e) => { setIntro(e.target.value); setDirty(true); }} /></Field>
       </Card>
 
@@ -108,7 +103,7 @@ export default function FormBuilder({ form, meta }: { form: FormDto; meta: Forms
               <div className="space-y-3">
                 <Field label={d.type === 'HEADING' ? 'כותרת' : 'נוסח השאלה'} required error={err}><Input value={d.text} disabled={locked} onChange={(e) => update(d.key, { text: e.target.value })} /></Field>
                 <Field label="הסבר מתחת לשאלה (לא חובה)"><Textarea className="!min-h-16" value={d.description} onChange={(e) => update(d.key, { description: e.target.value })} /></Field>
-                {(d.type === 'RADIO' || d.type === 'CHECKBOX') && <Field label="אפשרויות (אחת בכל שורה)" required><Textarea disabled={locked} value={d.options} onChange={(e) => update(d.key, { options: e.target.value })} /></Field>}
+                {(d.type === 'RADIO' || d.type === 'CHECKBOX' || d.type === 'VERBAL') && <Field label={d.type === 'VERBAL' ? 'אפשרויות הדירוג (אחת בכל שורה, מהטובה ביותר)' : 'אפשרויות (אחת בכל שורה)'} required><Textarea disabled={locked} value={d.options} onChange={(e) => update(d.key, { options: e.target.value })} /></Field>}
                 {d.type === 'NUMBER' && <Field label="דירוג עד"><Input type="number" min={2} max={10} disabled={locked} value={d.maxRating} onChange={(e) => update(d.key, { maxRating: Number(e.target.value) })} className="max-w-28" /></Field>}
                 {!isLayout(d.type) && <Checkbox label="שאלת חובה" checked={d.required} onChange={(v) => update(d.key, { required: v })} />}
               </div>
@@ -137,7 +132,7 @@ export default function FormBuilder({ form, meta }: { form: FormDto; meta: Forms
 
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <Field label="הוספה לטופס" className="min-w-56">
-          <Select value="" onChange={(e) => e.target.value && change([...items, blank(e.target.value)])}>
+          <Select value="" onChange={(e) => e.target.value && change([...items, e.target.value === 'VERBAL' ? { ...blank('VERBAL'), options: meta.verbalOptions.join('\n') } : blank(e.target.value)])}>
             <option value="">בחרו סוג...</option>
             {Object.entries(meta.types).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </Select>

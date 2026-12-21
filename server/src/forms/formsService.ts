@@ -1,6 +1,6 @@
 /**
  * שאלונים ומשובים (טופס אחד, שני סוגים).
- * מה שהאפיון משאיר פתוח לא נבנה: מענה אנונימי, ייצוא, שליחה מהמערכת, שליחה אוטומטית, QR,
+ * מה שהאפיון משאיר פתוח לא נבנה: מענה אנונימי, שליחה אוטומטית, QR,
  * ו"כל חברי החצר יכולים לענות". ראו docs/remaining-work.md.
  */
 import crypto from 'crypto';
@@ -10,8 +10,10 @@ import { currentUser } from '../auth/context';
 import { LEVEL, MATRIX } from '../auth/permissions';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
-import { todayDateOnly } from '../lib/dates';
+import { todayDateOnly, toDateOnly } from '../lib/dates';
 import { normalizePhone } from '../lib/phone';
+import { sendToMember } from '../messaging/messageService';
+import { activeMembers, attendeesOf, enrolledIn, linkColumns, studyClubMembers, listPrograms, OTHER_PROGRAMS, programName, programOf, ProgramRef, ProgramType } from './formPrograms';
 
 export const QUESTION_TYPES = ['SHORT', 'LONG', 'CHECKBOX', 'RADIO', 'NUMBER', 'STARS', 'VERBAL'] as const;
 export const LAYOUT_TYPES = ['HEADING', 'PAGE_BREAK'] as const;
@@ -54,6 +56,8 @@ export const formSchema = z.object({
   intro: text(4000).nullish(),
   closeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').nullish(),
   workshopId: z.number().int().positive().nullish(),
+  programType: z.enum(OTHER_PROGRAMS).nullish(),
+  programId: z.number().int().positive().nullish(),
   items: z.array(itemSchema).max(150).default([]),
 });
 
@@ -65,8 +69,9 @@ export const bankQuestionSchema = z.object({
   maxRating: z.number().int().min(2).max(10).nullish(),
 });
 
-export const copySchema = z.object({ name: text(200).min(1, 'יש להזין שם'), workshopId: z.number().int().positive().nullish() });
-export const linkSchema = z.object({ workshopId: z.number().int().positive().nullable() });
+const linkFields = { workshopId: z.number().int().positive().nullish(), programType: z.enum(OTHER_PROGRAMS).nullish(), programId: z.number().int().positive().nullish() };
+export const copySchema = z.object({ name: text(200).min(1, 'יש להזין שם'), ...linkFields });
+export const linkSchema = z.object(linkFields);
 export const identifySchema = z.object({ phone: z.string().trim().min(9, 'יש להזין מספר טלפון').max(20) });
 export const submitSchema = identifySchema.extend({
   answers: z.array(z.object({ itemId: z.number().int().positive(), value: z.union([z.string().max(5000), z.number(), z.array(z.string().max(200)).max(30)]) })).max(200),
@@ -86,7 +91,12 @@ function shapeOf(type: string, options: string[], maxRating: number | null | und
     if (unique.length < 2) throw bad('בשאלת בחירה צריך לפחות שתי אפשרויות שונות', field);
     return { options: JSON.stringify(unique), maxRating: null };
   }
-  if (type === 'VERBAL') return { options: JSON.stringify(VERBAL_OPTIONS), maxRating: null };
+  if (type === 'VERBAL') {
+    // יוצר הטופס מגדיר את אפשרויות הדירוג. בלי הגדרה, ברירת המחדל
+    const unique = [...new Set(options.map((o) => o.trim()).filter(Boolean))];
+    if (unique.length === 1) throw bad('בדירוג מילולי צריך לפחות שתי אפשרויות שונות', field);
+    return { options: JSON.stringify(unique.length ? unique : VERBAL_OPTIONS), maxRating: null };
+  }
   if (type === 'NUMBER') return { options: null, maxRating: maxRating ?? 5 };
   if (type === 'STARS') return { options: null, maxRating: 5 };
   return { options: null, maxRating: null };
@@ -123,8 +133,13 @@ async function buildItems(kind: string, items: ItemInput[]) {
   return rows;
 }
 
-async function requireWorkshop(workshopId: number | null | undefined) {
-  if (workshopId && !(await prisma.workshop.findUnique({ where: { id: workshopId }, select: { id: true } }))) throw bad('האירוע לא נמצא', 'workshopId');
+/** הקישור שנבחר בבקשה: סדנה / אירוע, או תכנית אחרת */
+type LinkInput = { workshopId?: number | null; programType?: string | null; programId?: number | null };
+const linkOfInput = (i: LinkInput): ProgramRef | null =>
+  i.workshopId ? { type: 'WORKSHOP', id: i.workshopId } : i.programType && i.programId ? { type: i.programType as ProgramType, id: i.programId } : null;
+
+async function requireProgram(p: ProgramRef | null) {
+  if (p && !(await programName(p))) throw bad('התכנית לא נמצאה', 'workshopId');
 }
 
 const include = {
@@ -153,12 +168,10 @@ const itemDto = (i: FormRow['items'][number], workshopName?: string | null) => (
   bankQuestionId: i.bankQuestionId,
 });
 
-/** כמה אנשים רשאים לענות על משוב: מי שנכח בלפחות מפגש אחד */
-const attendeesOf = (workshopId: number) =>
-  prisma.registration.findMany({ where: { workshopId, attendance: { some: { status: 'PRESENT' } } }, select: { memberId: true }, distinct: ['memberId'] });
-
 async function dto(f: FormRow) {
-  const eligible = f.kind === 'FEEDBACK' && f.workshopId ? (await attendeesOf(f.workshopId)).length : null;
+  const program = programOf(f);
+  const linkedName = await programName(program);
+  const eligible = f.kind === 'FEEDBACK' && program ? (await attendeesOf(program)).length : null;
   return {
     id: f.id,
     kind: f.kind,
@@ -172,13 +185,15 @@ async function dto(f: FormRow) {
     closedAt: f.closedAt,
     token: f.token,
     workshopId: f.workshopId,
-    workshopName: f.workshop?.name ?? null,
+    program,
+    workshopName: linkedName, // שם הסדנה או התכנית המקושרת
+    programKey: program ? `${program.type}:${program.id}` : '',
     copiedFromId: f.copiedFromId,
     responses: f._count.responses,
     eligible,
     responsePercent: eligible ? Math.round((f._count.responses / eligible) * 100) : null,
     canSeeResults: canSeeResults(f),
-    items: f.items.map((i) => itemDto(i, f.workshop?.name)),
+    items: f.items.map((i) => itemDto(i, linkedName)),
   };
 }
 
@@ -203,15 +218,17 @@ export async function listForms(filter: { kind?: string; status?: string; worksh
 export const getForm = async (id: number) => dto(await load(id));
 
 export const workshopOptions = () => prisma.workshop.findMany({ select: { id: true, name: true, kind: true }, orderBy: { id: 'desc' } });
+export const programOptions = listPrograms;
 
 export async function createForm(input: z.infer<typeof formSchema>) {
-  if (input.kind === 'FEEDBACK' && !input.workshopId) throw bad('משוב חייב להיות מקושר לאירוע', 'workshopId');
-  await requireWorkshop(input.workshopId);
+  const program = linkOfInput(input);
+  if (input.kind === 'FEEDBACK' && !program) throw bad('משוב חייב להיות מקושר לאירוע או לתכנית', 'workshopId');
+  await requireProgram(program);
   const items = await buildItems(input.kind, input.items);
   const u = currentUser();
   const f = await prisma.form.create({
     data: {
-      kind: input.kind, name: input.name, intro: input.intro || null, closeDate: input.closeDate || null, workshopId: input.workshopId ?? null,
+      kind: input.kind, name: input.name, intro: input.intro || null, closeDate: input.closeDate || null, ...linkColumns(program),
       createdById: u && u.id > 0 ? u.id : null, createdByName: u?.name ?? '', items: { create: items },
     },
   });
@@ -222,12 +239,13 @@ export async function updateForm(id: number, input: z.infer<typeof formSchema>) 
   const f = await load(id);
   if (f.status !== 'DRAFT') throw new AppError(409, 'FORM_LOCKED', 'אחרי ההפצה אי אפשר לערוך את הטופס');
   if (input.kind !== f.kind) throw bad('אי אפשר לשנות את סוג הטופס', 'kind');
-  if (f.kind === 'FEEDBACK' && !input.workshopId) throw bad('משוב חייב להיות מקושר לאירוע', 'workshopId');
-  await requireWorkshop(input.workshopId);
+  const program = linkOfInput(input);
+  if (f.kind === 'FEEDBACK' && !program) throw bad('משוב חייב להיות מקושר לאירוע או לתכנית', 'workshopId');
+  await requireProgram(program);
   const items = await buildItems(f.kind, input.items);
   await prisma.$transaction([
     prisma.formItem.deleteMany({ where: { formId: id } }),
-    prisma.form.update({ where: { id }, data: { name: input.name, intro: input.intro || null, closeDate: input.closeDate || null, workshopId: input.workshopId ?? null, items: { create: items } } }),
+    prisma.form.update({ where: { id }, data: { name: input.name, intro: input.intro || null, closeDate: input.closeDate || null, ...linkColumns(program), items: { create: items } } }),
   ]);
   return getForm(id);
 }
@@ -241,6 +259,41 @@ export async function distribute(id: number) {
   return getForm(id);
 }
 
+// ---------- הפצה דרך המערכת ----------
+
+export const AUDIENCES = ['PROGRAM', 'ACTIVE', 'STUDY_CLUB'] as const;
+export const sendSchema = z.object({
+  audiences: z.array(z.enum(AUDIENCES)).min(1, 'יש לבחור למי להפיץ'),
+  message: text(2000).min(1, 'יש לנסח את הודעת ההפצה'), // אין נוסח ברירת מחדל
+});
+
+const formLink = (token: string) => `${(process.env.PUBLIC_BASE_URL ?? '').replace(/\/$/, '')}/form/${token}`;
+
+/** שליחת הטופס שבהפצה לנמענים שנבחרו. מי שכבר ענה לא מקבל שוב. ההודעות נשמרות בתיבת היוצאות */
+export async function sendForm(id: number, input: z.infer<typeof sendSchema>) {
+  const f = await load(id);
+  if (statusOf(f) !== 'OPEN' || !f.token) throw new AppError(409, 'NOT_OPEN', 'אפשר לשלוח רק טופס שנמצא בהפצה');
+  const program = programOf(f);
+  const ids = new Set<number>();
+  for (const a of input.audiences) {
+    const members = a === 'PROGRAM' ? (program ? await enrolledIn(program) : []) : a === 'ACTIVE' ? await activeMembers() : await studyClubMembers();
+    members.forEach((m) => ids.add(m));
+  }
+  const answered = new Set((await prisma.formResponse.findMany({ where: { formId: id }, select: { memberId: true } })).map((r) => r.memberId));
+  const link = formLink(f.token);
+  let sent = 0, skipped = 0;
+  for (const memberId of ids) {
+    if (answered.has(memberId)) continue;
+    const row = await sendToMember({
+      memberId, templateKey: 'forms.distribution', vars: { קישור: link }, bodyOverride: input.message,
+      appendLine: input.message.includes('{{קישור}}') ? undefined : `למילוי: ${link}`,
+      related: { type: 'FORM', id },
+    });
+    if (row && row.status !== 'SKIPPED') sent += 1; else skipped += 1;
+  }
+  return { recipients: ids.size - [...ids].filter((m) => answered.has(m)).length, sent, skipped, alreadyAnswered: [...ids].filter((m) => answered.has(m)).length };
+}
+
 export async function close(id: number) {
   const f = await load(id);
   if (statusOf(f) !== 'OPEN') throw new AppError(409, 'NOT_OPEN', 'אפשר לנעול רק טופס שנמצא בהפצה');
@@ -249,11 +302,12 @@ export async function close(id: number) {
 }
 
 /** קישור שאלון לאירוע אפשרי גם אחרי שנסגר. משוב נשאר קשור לאירוע שלו אחרי ההפצה */
-export async function link(id: number, workshopId: number | null) {
+export async function link(id: number, input: LinkInput) {
   const f = await load(id);
-  if (f.kind === 'FEEDBACK' && (!workshopId || f.status !== 'DRAFT')) throw new AppError(409, 'FEEDBACK_LINK', 'אי אפשר לשנות את הקישור של משוב שהופץ, או להסיר אותו');
-  await requireWorkshop(workshopId);
-  await prisma.form.update({ where: { id }, data: { workshopId } });
+  const program = linkOfInput(input);
+  if (f.kind === 'FEEDBACK' && (!program || f.status !== 'DRAFT')) throw new AppError(409, 'FEEDBACK_LINK', 'אי אפשר לשנות את הקישור של משוב שהופץ, או להסיר אותו');
+  await requireProgram(program);
+  await prisma.form.update({ where: { id }, data: linkColumns(program) });
   return getForm(id);
 }
 
@@ -265,6 +319,8 @@ export async function copy(id: number, input: z.infer<typeof copySchema>) {
     intro: f.intro,
     closeDate: null,
     workshopId: input.workshopId ?? null,
+    programType: input.programType ?? null,
+    programId: input.programId ?? null,
     items: f.items.map((i) => ({
       type: i.type as ItemInput['type'], text: i.text, description: i.description, required: i.required, options: parseOptions(i.options), maxRating: i.maxRating,
       showIf: i.showIfPosition === null ? null : { index: i.showIfPosition, value: i.showIfValue! }, bankQuestionId: i.bankQuestionId,
@@ -294,11 +350,12 @@ export async function results(id: number) {
   if (!canSeeResults(f)) throw new AppError(403, 'FORBIDDEN', 'אין לך הרשאה לצפות בתוצאות הטופס');
   const responses = await prisma.formResponse.findMany({ where: { formId: id }, include: { answers: true, member: { select: { id: true, firstName: true, lastName: true } } }, orderBy: { submittedAt: 'asc' } });
   const questions = f.items.filter((i) => isQuestion(i.type));
+  const linkedName = await programName(programOf(f));
   return {
     form: await dto(f),
     byQuestion: questions.map((q) => {
       const values = responses.flatMap((r) => r.answers.filter((a) => a.itemId === q.id).map((a) => JSON.parse(a.value) as unknown));
-      return { itemId: q.id, text: resolve(q.text, f.workshop?.name), type: q.type, answered: values.length, ...summarize(q.type, parseOptions(q.options), values) };
+      return { itemId: q.id, text: resolve(q.text, linkedName), type: q.type, answered: values.length, ...summarize(q.type, parseOptions(q.options), values) };
     }),
     byMember: responses.map((r) => ({
       memberId: r.member.id,
@@ -313,12 +370,15 @@ export async function results(id: number) {
 
 export async function listBank() {
   const rows = await prisma.bankQuestion.findMany({
-    include: { items: { select: { form: { select: { id: true, name: true, workshop: { select: { name: true } } } }, _count: { select: { answers: true } } } } },
+    include: { items: { select: { form: { select: { id: true, name: true, workshopId: true, programType: true, programId: true } }, _count: { select: { answers: true } } } } },
     orderBy: [{ category: 'asc' }, { id: 'asc' }],
   });
+  const names = new Map<string, string | null>();
+  for (const q of rows) for (const i of q.items) { const p = programOf(i.form); if (p) names.set(`${p.type}:${p.id}`, names.get(`${p.type}:${p.id}`) ?? await programName(p)); }
+  const nameOf = (f: { workshopId: number | null; programType: string | null; programId: number | null }) => { const p = programOf(f); return p ? names.get(`${p.type}:${p.id}`) ?? null : null; };
   return rows.map((q) => ({
     id: q.id, category: q.category, text: q.text, type: q.type, options: parseOptions(q.options), maxRating: q.maxRating,
-    forms: q.items.map((i) => ({ id: i.form.id, name: i.form.name, workshopName: i.form.workshop?.name ?? null })),
+    forms: q.items.map((i) => ({ id: i.form.id, name: i.form.name, workshopName: nameOf(i.form) })),
     answers: q.items.reduce((n, i) => n + i._count.answers, 0),
   }));
 }
@@ -344,13 +404,15 @@ export async function compareBankQuestion(id: number, formIds?: number[]) {
   if (!q) throw notFound('השאלה');
   const items = await prisma.formItem.findMany({
     where: { bankQuestionId: id, ...(formIds?.length ? { formId: { in: formIds } } : {}) },
-    include: { answers: true, form: { include: { workshop: { select: { name: true } } } } },
+    include: { answers: true, form: true },
     orderBy: { formId: 'asc' },
   });
+  const names = new Map<number, string | null>();
+  for (const i of items) names.set(i.formId, await programName(programOf(i.form)));
   return {
     question: { id: q.id, text: q.text, type: q.type },
     forms: items.filter((i) => canSeeResults(i.form)).map((i) => ({
-      formId: i.formId, formName: i.form.name, workshopName: i.form.workshop?.name ?? null, distributedAt: i.form.distributedAt, answered: i.answers.length,
+      formId: i.formId, formName: i.form.name, workshopName: names.get(i.formId) ?? null, distributedAt: i.form.distributedAt, answered: i.answers.length,
       ...summarize(q.type, parseOptions(q.options), i.answers.map((a) => JSON.parse(a.value) as unknown)),
     })),
   };
@@ -366,7 +428,9 @@ async function loadByToken(token: string) {
 
 export async function publicInfo(token: string) {
   const f = await loadByToken(token);
-  return { name: f.name, kind: f.kind, open: statusOf(f) === 'OPEN' };
+  // תאריך הסגירה: ידנית (הכפתור) לפי רגע הנעילה, או לפי התאריך שנקבע בטופס
+  const closedOn = f.closedAt ? toDateOnly(f.closedAt) : statusOf(f) === 'CLOSED' ? f.closeDate : null;
+  return { name: f.name, kind: f.kind, open: statusOf(f) === 'OPEN', closedOn };
 }
 
 /** מזהה את המשיב לפי טלפון, ובודק שהטופס פתוח, שהוא רשאי לענות ושעוד לא ענה */
@@ -375,7 +439,8 @@ async function identify(f: FormRow, phone: string) {
   let members = await prisma.member.findMany({ where: { phoneNormalized: normalizePhone(phone) }, select: { id: true, firstName: true } });
   if (!members.length) throw new AppError(404, 'UNKNOWN_PHONE', 'לא מצאנו חבר עם מספר הטלפון הזה');
   if (f.kind === 'FEEDBACK') {
-    const attended = new Set((await attendeesOf(f.workshopId!)).map((a) => a.memberId));
+    const program = programOf(f);
+    const attended = new Set(program ? await attendeesOf(program) : []);
     members = members.filter((m) => attended.has(m.id));
     if (!members.length) throw new AppError(403, 'NOT_PARTICIPANT', 'המשוב מיועד רק למי שהשתתף');
   }
@@ -388,12 +453,13 @@ async function identify(f: FormRow, phone: string) {
 export async function publicOpen(token: string, phone: string) {
   const f = await loadByToken(token);
   const member = await identify(f, phone);
+  const linkedName = await programName(programOf(f));
   return {
     firstName: member.firstName,
     name: f.name,
     intro: f.intro,
     items: f.items.map((i) => {
-      const { template: _t, bankQuestionId: _b, ...rest } = itemDto(i, f.workshop?.name);
+      const { template: _t, bankQuestionId: _b, ...rest } = itemDto(i, linkedName);
       return rest;
     }),
   };

@@ -6,6 +6,7 @@ import { useParams } from 'react-router-dom';
 import { Button, Card, ErrorBlock, Field, InlineAlert, Input, Spinner } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { AnswerValue, FormItem, QuestionField } from './formShared';
+import { fmtDate } from '../../lib/format';
 
 interface Opened { firstName: string; name: string; intro: string | null; items: FormItem[] }
 
@@ -14,7 +15,7 @@ const empty = (v: AnswerValue) => v === undefined || v === '' || (Array.isArray(
 /** מענה על שאלון או משוב: הזדהות בטלפון, ואז הטופס, עמוד אחר עמוד */
 export default function PublicForm() {
   const { token } = useParams();
-  const info = useQuery({ queryKey: ['public-form', token], queryFn: () => api.get<{ name: string; kind: string; open: boolean }>(`/public/forms/${token}`), retry: false });
+  const info = useQuery({ queryKey: ['public-form', token], queryFn: () => api.get<{ name: string; kind: string; open: boolean; closedOn: string | null }>(`/public/forms/${token}`), retry: false });
   const [phone, setPhone] = useState('');
   const [data, setData] = useState<Opened | null>(null);
   const [values, setValues] = useState<Record<number, AnswerValue>>({});
@@ -70,7 +71,7 @@ export default function PublicForm() {
                 <p className="text-lg font-semibold">התשובות נשלחו, תודה!</p>
               </div>
             ) : !info.data.open ? (
-              <InlineAlert>הטופס סגור לתגובות.</InlineAlert>
+              <InlineAlert>{info.data.closedOn ? `הטופס נסגר לתגובות ב-${fmtDate(info.data.closedOn)}.` : 'הטופס סגור לתגובות.'}</InlineAlert>
             ) : !data ? (
               <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); open.mutate(); }}>
                 <Field label="מספר הטלפון שלך" required><Input type="tel" ltr autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
