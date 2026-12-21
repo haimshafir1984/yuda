@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
+import { currentActorName } from '../auth/context';
+import { readFile, saveFile } from '../files/fileStore';
 import { deliver } from '../messaging/messageService';
 import { renderText } from '../messaging/templates';
 
@@ -25,7 +27,7 @@ async function load(id: number) {
 }
 
 const dto = (c: Awaited<ReturnType<typeof load>>) => ({
-  id: c.id, name: c.name, line2: c.line2, line3: c.line3, published: c.published, sentAt: c.sentAt, sentChannel: c.sentChannel, sentText: c.sentText,
+  id: c.id, name: c.name, line2: c.line2, line3: c.line3, imageFileId: c.imageFileId, published: c.published, sentAt: c.sentAt, sentChannel: c.sentChannel, sentText: c.sentText,
   interested: c.interests.map((i) => ({ memberId: i.memberId, memberName: `${i.member.firstName} ${i.member.lastName}`, phone: i.member.phone })),
 });
 
@@ -70,7 +72,36 @@ export async function sendToInterested(id: number, input: z.infer<typeof soonSen
   return { ...dto(await load(id)), result: { sent, notSent: c.interests.length - sent } };
 }
 
-export const publicSoon = () => prisma.soonCard.findMany({ where: { published: true, sentAt: null }, select: { id: true, name: true, line2: true, line3: true }, orderBy: { id: 'desc' } });
+/** נתיב יחסי לבסיס ממשק האתר. הפרמטר v משתנה כשמחליפים תמונה */
+const imagePath = (id: number, fileId: number | null) => (fileId ? `/soon/${id}/image?v=${fileId}` : null);
+
+export async function publicSoon() {
+  const rows = await prisma.soonCard.findMany({ where: { published: true, sentAt: null }, select: { id: true, name: true, line2: true, line3: true, imageFileId: true }, orderBy: { id: 'desc' } });
+  return rows.map(({ imageFileId, ...c }) => ({ ...c, image: imagePath(c.id, imageFileId) }));
+}
+
+const isImage = (data: unknown) => Buffer.isBuffer(data) && (data[0] === 0xff || data[0] === 0x89);
+
+export async function setImage(id: number, data: unknown, name: string) {
+  await load(id);
+  if (!isImage(data)) throw new AppError(415, 'FILE_TYPE', 'אפשר להעלות רק תמונת JPG או PNG');
+  const file = await saveFile({ data, name, category: 'ACTIVITY_IMAGE', uploadedBy: currentActorName() });
+  await prisma.soonCard.update({ where: { id }, data: { imageFileId: file.id } });
+  return dto(await load(id));
+}
+
+export async function removeImage(id: number) {
+  await load(id);
+  await prisma.soonCard.update({ where: { id }, data: { imageFileId: null } });
+  return dto(await load(id));
+}
+
+/** לצוות: כל כרטיס. לאתר: רק כרטיס מפורסם שההודעה עליו לא נשלחה */
+export async function readImage(id: number, forSite: boolean) {
+  const c = await load(id);
+  if (!c.imageFileId || (forSite && (!c.published || c.sentAt))) throw notFound('התמונה');
+  return readFile(c.imageFileId);
+}
 
 export async function addInterest(cardId: number, memberId: number) {
   const c = await load(cardId);

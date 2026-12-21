@@ -240,7 +240,7 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 | קריאה | גוף | תשובה |
 |---|---|---|
-| `GET /soon` | | `[{ "id", "name", "line2", "line3" }]` |
+| `GET /soon` | | `[{ "id", "name", "line2", "line3", "image" }]`. `image` נוסף ב-21.12 (תוספת בלבד): נתיב יחסי כמו בתמונות הפעילות, למשל `/soon/4/image?v=31`, או `null` כשאין תמונה. מורידים אותו מהשרת של האתר עם המפתח (`GET` לבסיס + הנתיב), JPG או PNG. כרטיס שלא מפורסם, או שההודעה עליו נשלחה: `404` |
 | `POST /soon/{id}/interest` | `{ "phone" }` | `{ "ok": true }`. `409 NOT_AVAILABLE` כשהכרטיס ירד |
 | `GET /proposals` | | `[{ "id", "name" }]` |
 | `POST /proposals/{id}/vote` | `{ "phone" }` | `{ "ok": true, "remaining": 3 }`. `409 ALREADY_VOTED` או `VOTE_LIMIT` (עד 4 ב-30 יום) |

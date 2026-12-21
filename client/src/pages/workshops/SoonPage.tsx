@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Plus } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { UploadButton } from '../../components/FileUpload';
 import { useState } from 'react';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
@@ -8,7 +9,7 @@ import { useEditState } from '../../lib/auth';
 import { fmtDateTime } from '../../lib/format';
 
 interface SoonCard {
-  id: number; name: string; line2: string | null; line3: string | null; published: boolean; sentAt: string | null; sentChannel: string | null; sentText: string | null;
+  id: number; name: string; line2: string | null; line3: string | null; imageFileId: number | null; published: boolean; sentAt: string | null; sentChannel: string | null; sentText: string | null;
   interested: { memberId: number; memberName: string; phone: string }[];
 }
 
@@ -41,6 +42,7 @@ export default function SoonPage() {
                 <h2 className="text-base font-semibold">{c.name}</h2>
                 {c.line2 && <p className="text-slate-600">{c.line2}</p>}
                 {c.line3 && <p className="text-slate-600">{c.line3}</p>}
+                <CardImage card={c} readOnly={readOnly} />
                 <p className="mt-1">{c.sentAt ? <Badge>ההודעה נשלחה {fmtDateTime(c.sentAt)}</Badge> : c.published ? <Badge tone="green">מפורסם</Badge> : <Badge tone="amber">לא מפורסם</Badge>}</p>
               </div>
               {!readOnly && (
@@ -61,6 +63,24 @@ export default function SoonPage() {
       {editing && <Editor card={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {sending && <SendDialog card={sending} onClose={() => setSending(null)} />}
     </>
+  );
+}
+
+/** תמונת הכרטיס באתר: תצוגה, העלאה והסרה. השמירה מיידית */
+function CardImage({ card, readOnly }: { card: SoonCard; readOnly: boolean }) {
+  const qc = useQueryClient();
+  const path = `/soon/${card.id}/image`;
+  const remove = useAction(() => api.del(path), { success: 'התמונה הוסרה', onSuccess: () => qc.invalidateQueries({ queryKey: ['soon'] }) });
+  return (
+    <div className="mt-2">
+      {card.imageFileId ? <img src={`/api${path}?v=${card.imageFileId}`} alt={`תמונת ${card.name}`} className="mb-2 max-h-40 rounded-md border border-slate-200" /> : <p className="mb-1 text-xs text-slate-500">אין תמונה</p>}
+      {!readOnly && (
+        <div className="flex flex-wrap items-start gap-2">
+          <UploadButton path={path} accept="image/png,image/jpeg" label={card.imageFileId ? 'החלפת תמונה' : 'העלאת תמונה'} onDone={() => qc.invalidateQueries({ queryKey: ['soon'] })} />
+          {card.imageFileId && <Button size="sm" variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}><Trash2 className="size-4" aria-hidden /> הסרה</Button>}
+        </div>
+      )}
+    </div>
   );
 }
 

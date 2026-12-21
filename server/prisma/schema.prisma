@@ -1389,6 +1389,7 @@ model SoonCard {
   sentAt      DateTime? // אחרי שליחת ההודעה אי אפשר להוסיף מתעניינים
   sentChannel String?
   sentText    String?
+  imageFileId Int? // תמונת הכרטיס באתר
   createdAt   DateTime  @default(now())
 
   interests SoonInterest[]

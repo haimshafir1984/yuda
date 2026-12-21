@@ -48,6 +48,10 @@ r.post('/activities/:id/waitlist', asyncHandler(async (req, res) => {
 
 // ---------- "בקרוב", "הצביעו והשפיעו" ורעיונות ----------
 r.get('/soon', asyncHandler(async (_req, res) => res.json((await soon.publicSoon()).map((x) => ({ ...x, editUrl: crmUrl('/workshops/soon') })))));
+r.get('/soon/:id/image', asyncHandler(async (req, res) => {
+  const f = await soon.readImage(idParam(req), true);
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=3600' }).send(f.content);
+}));
 r.post('/soon/:id/interest', asyncHandler(async (req, res) => res.json(await soon.addInterest(idParam(req), await memberByPhone(req.body)))));
 r.get('/proposals', asyncHandler(async (_req, res) => res.json((await vote.publicProposals()).map((x) => ({ ...x, editUrl: crmUrl('/workshops/vote') })))));
 r.post('/proposals/:id/vote', asyncHandler(async (req, res) => res.json(await vote.vote(idParam(req), await memberByPhone(req.body)))));

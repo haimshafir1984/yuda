@@ -183,3 +183,23 @@ describe('שדות נוספים לדף הפעילות', () => {
     expect((await api().get(`${SITE}/activities`).expect(200)).body.items).toEqual([]);
   });
 });
+
+describe('תמונה בכרטיס "בקרוב"', () => {
+  const PNG2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  it('עולה, האתר מקבל נתיב ומוריד אותה, והחלפה והסרה מתעדכנות', async () => {
+    const card = (await api().post('/api/soon').send({ name: 'סדנה בדויה' }).expect(201)).body;
+    await api().post(`/api/soon/${card.id}/publish`).send({ published: true }).expect(200);
+    expect((await api().get(`${SITE}/soon`).expect(200)).body[0].image).toBeNull();
+    await api().post(`/api/soon/${card.id}/image`).set('Content-Type', 'application/octet-stream').send(Buffer.from('%PDF-1.4 x')).expect(415);
+    await api().post(`/api/soon/${card.id}/image`).set('Content-Type', 'application/octet-stream').send(PNG2).expect(201);
+    const item = (await api().get(`${SITE}/soon`).expect(200)).body[0];
+    expect(item.image).toMatch(new RegExp(`^/soon/${card.id}/image\\?v=\\d+$`));
+    const file = await api().get(`${SITE}${item.image}`).expect(200);
+    expect(file.headers['content-type']).toBe('image/png');
+    expect(Buffer.compare(file.body, PNG2)).toBe(0);
+    await api().get(`/api/soon/${card.id}/image`).expect(200);
+    await api().delete(`/api/soon/${card.id}/image`).expect(200);
+    expect((await api().get(`${SITE}/soon`).expect(200)).body[0].image).toBeNull();
+    await api().get(`${SITE}/soon/${card.id}/image`).expect(404);
+  });
+});
