@@ -71,3 +71,16 @@ describe('מלגה בכרטיס הסדרה ובכרטיס החבר', () => {
     expect((await api().get(`/api/members/${m.id}/study`)).body.series[0]).toMatchObject({ scholarship: 200, seriesId: s.id });
   });
 });
+
+describe('שינוי תאריך התחלה', () => {
+  it('מייצר את המפגשים מחדש כל עוד לא סומנה נוכחות', async () => {
+    const s = (await api().post('/api/study/series').send({ name: 'סדרה בדויה', year: 2027, season: 'WINTER', weekday: 2, sessionsCount: 3, startDate: addDays(todayDateOnly(), 10) }).expect(201)).body;
+    const before = (await api().get(`/api/study/series/${s.id}`)).body.sessions.map((x: { date: string }) => x.date);
+    expect(before).toHaveLength(3);
+    const newStart = addDays(todayDateOnly(), 40);
+    const after = (await api().put(`/api/study/series/${s.id}`).send({ startDate: newStart }).expect(200)).body.sessions.map((x: { date: string }) => x.date);
+    expect(after).toHaveLength(3);
+    expect(after[0] >= newStart).toBe(true);
+    expect(after[0]).not.toBe(before[0]);
+  });
+});

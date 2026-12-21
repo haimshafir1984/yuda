@@ -276,6 +276,10 @@ export async function updateSeries(id: number, input: z.infer<typeof seriesUpdat
     data.endDate = s.sessions.at(-1)?.date ?? todayDateOnly();
   }
   await prisma.studySeries.update({ where: { id }, data });
+  // שינוי בלוח הזמנים (תאריך, יום, מספר מפגשים) מייצר את המפגשים מחדש, כל עוד לא סומנה נוכחות ולא הוזנו מפגשים ידנית אחרת
+  const scheduleChanged = (['startDate', 'weekday', 'sessionsCount'] as const).some((k) => input[k] !== undefined && input[k] !== s[k]);
+  const untouched = s.sessions.every((x) => x.held === null && x.attendance.length === 0);
+  if (scheduleChanged && untouched && s.sessions.length) await prisma.studySeriesSession.deleteMany({ where: { seriesId: id } });
   if (status === 'FINISHED') await syncArchiveOptions();
   await createWeeklySessions(id);
   return seriesDetail(id);
