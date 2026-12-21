@@ -2,7 +2,7 @@ export type CycleStatus = 'UPCOMING' | 'RUNNING' | 'FINISHED';
 export interface CycleBasics {
   id: number; name: string; year: number; weekday: number | null; startDate: string | null; endDate: string | null;
   status: CycleStatus; nationalInsurance: boolean; marketingUrl: string | null; bonusMinPercent: number | null; bonusAmount: number | null;
-  registrationOpen: boolean; content: { subtitle: string | null; shortDescription: string | null; richDescription: string | null; audienceNote: string | null; uniqueTrait1: string | null; uniqueTrait2: string | null };
+  registrationOpen: boolean; sitePublished: boolean; content: { registrationOpensAt: string | null; closedNote: string | null; applyUntil: string | null; seats: number | null; applyNote: string | null; subtitle: string | null; shortDescription: string | null; richDescription: string | null; audienceNote: string | null; uniqueTrait1: string | null; uniqueTrait2: string | null };
   studySessionsHeld: number; participantCounts: { full: number; winter: number; summer: number }; pendingCandidates: number;
 }
 export interface ReminderRequest { id: number; memberId: number; fullName: string; requestedAt: string }

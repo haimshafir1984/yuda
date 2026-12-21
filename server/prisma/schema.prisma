@@ -135,6 +135,9 @@ model Workshop {
   imageFileId            Int?
   facilitatorImageFileId Int?
   cardImageFileId        Int?
+  imageOriginalFileId    Int? // המקור שממנו נחתכה התמונה, לחיתוך מחדש
+  facilitatorImageOriginalFileId Int?
+  cardImageOriginalFileId Int?
   shortDescription       String?
   richDescription        String? // Markdown: כותרות, הדגשות ורשימות
   priceNote              String?
@@ -1390,6 +1393,7 @@ model SoonCard {
   sentChannel String?
   sentText    String?
   imageFileId Int? // תמונת הכרטיס באתר
+  imageOriginalFileId Int? // המקור שממנו נחתכה, לחיתוך מחדש
   createdAt   DateTime  @default(now())
 
   interests SoonInterest[]
@@ -1849,6 +1853,12 @@ model ScholarshipCycle {
   bonusMinPercent   Int?
   bonusAmount       Float?
   registrationOpen  Boolean  @default(false)
+  sitePublished     Boolean  @default(false) // מוצג באתר (גם כשההרשמה סגורה). מחזור שלא פורסם הוא טיוטה
+  registrationOpensAt String? // ההרשמה נפתחת ב
+  closedNote        String? // טקסט כשההרשמה סגורה
+  applyUntil        String? // הגשת מועמדות עד
+  seats             Int?
+  applyNote         String? // מה חשוב לדעת לפני שנרשמים. Markdown מצומצם
   // תוכן לאתר: לא ניתן לפרסם מחזור בלי תיאור קצר ותיאור מעוצב
   subtitle          String?
   shortDescription  String?

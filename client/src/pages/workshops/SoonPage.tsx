@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Plus, Trash2 } from 'lucide-react';
-import { UploadButton } from '../../components/FileUpload';
+import { ExternalLink, Plus } from 'lucide-react';
+import { IMAGE_SPECS, ImageCropField } from '../../components/ImageCrop';
 import { useState } from 'react';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, PageHeader, Select, Spinner, Textarea } from '../../components/ui';
@@ -9,7 +9,7 @@ import { useEditState } from '../../lib/auth';
 import { fmtDateTime } from '../../lib/format';
 
 interface SoonCard {
-  id: number; name: string; line2: string | null; line3: string | null; imageFileId: number | null; published: boolean; sentAt: string | null; sentChannel: string | null; sentText: string | null;
+  id: number; name: string; line2: string | null; line3: string | null; imageFileId: number | null; hasOriginal?: boolean; published: boolean; sentAt: string | null; sentChannel: string | null; sentText: string | null;
   interested: { memberId: number; memberName: string; phone: string }[];
 }
 
@@ -66,20 +66,16 @@ export default function SoonPage() {
   );
 }
 
-/** תמונת הכרטיס באתר: תצוגה, העלאה והסרה. השמירה מיידית */
+/** תמונת הכרטיס באתר: תצוגה, העלאה עם חיתוך והסרה. השמירה מיידית */
 function CardImage({ card, readOnly }: { card: SoonCard; readOnly: boolean }) {
   const qc = useQueryClient();
   const path = `/soon/${card.id}/image`;
-  const remove = useAction(() => api.del(path), { success: 'התמונה הוסרה', onSuccess: () => qc.invalidateQueries({ queryKey: ['soon'] }) });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['soon'] });
+  const remove = useAction(() => api.del(path), { success: 'התמונה הוסרה', onSuccess: refresh });
   return (
     <div className="mt-2">
-      {card.imageFileId ? <img src={`/api${path}?v=${card.imageFileId}`} alt={`תמונת ${card.name}`} className="mb-2 max-h-40 rounded-md border border-slate-200" /> : <p className="mb-1 text-xs text-slate-500">אין תמונה</p>}
-      {!readOnly && (
-        <div className="flex flex-wrap items-start gap-2">
-          <UploadButton path={path} accept="image/png,image/jpeg" label={card.imageFileId ? 'החלפת תמונה' : 'העלאת תמונה'} onDone={() => qc.invalidateQueries({ queryKey: ['soon'] })} />
-          {card.imageFileId && <Button size="sm" variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}><Trash2 className="size-4" aria-hidden /> הסרה</Button>}
-        </div>
-      )}
+      <ImageCropField spec={IMAGE_SPECS.card} path={path} imageUrl={card.imageFileId ? `/api${path}?v=${card.imageFileId}` : null} hasOriginal={!!card.hasOriginal}
+        onChanged={refresh} onRemove={() => remove.mutate(undefined)} removing={remove.isPending} readOnly={readOnly} />
     </div>
   );
 }

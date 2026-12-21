@@ -7,6 +7,7 @@ import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, toDateOnly } from '../lib/dates';
 import { z } from 'zod';
 import { isChoice, questionSchema, sessionSchema, workshopCreateSchema, workshopUpdateSchema } from '../validation';
+import { hasOriginals } from './activityImages';
 
 type WorkshopWithSessions = Workshop & { sessions: WorkshopSession[]; _count?: { registrations: number } };
 
@@ -110,6 +111,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     uniqueTrait1: w.uniqueTrait1,
     uniqueTrait2: w.uniqueTrait2,
     cardImageFileId: w.cardImageFileId,
+    originalImages: hasOriginals(w),
     shortDescription: w.shortDescription,
     richDescription: w.richDescription,
     priceNote: w.priceNote,

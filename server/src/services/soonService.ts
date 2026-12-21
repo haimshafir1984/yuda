@@ -27,7 +27,7 @@ async function load(id: number) {
 }
 
 const dto = (c: Awaited<ReturnType<typeof load>>) => ({
-  id: c.id, name: c.name, line2: c.line2, line3: c.line3, imageFileId: c.imageFileId, published: c.published, sentAt: c.sentAt, sentChannel: c.sentChannel, sentText: c.sentText,
+  id: c.id, name: c.name, line2: c.line2, line3: c.line3, imageFileId: c.imageFileId, hasOriginal: !!c.imageOriginalFileId, published: c.published, sentAt: c.sentAt, sentChannel: c.sentChannel, sentText: c.sentText,
   interested: c.interests.map((i) => ({ memberId: i.memberId, memberName: `${i.member.firstName} ${i.member.lastName}`, phone: i.member.phone })),
 });
 
@@ -77,7 +77,8 @@ const imagePath = (id: number, fileId: number | null) => (fileId ? `/soon/${id}/
 
 export async function publicSoon() {
   const rows = await prisma.soonCard.findMany({ where: { published: true, sentAt: null }, select: { id: true, name: true, line2: true, line3: true, imageFileId: true }, orderBy: { id: 'desc' } });
-  return rows.map(({ imageFileId, ...c }) => ({ ...c, image: imagePath(c.id, imageFileId) }));
+  // cardImage: המבנה שהאתר מצפה לו. image נשאר לתאימות לאחור (אותה תמונה)
+  return rows.map(({ imageFileId, ...c }) => ({ ...c, image: imagePath(c.id, imageFileId), cardImage: imageFileId ? `/soon/${c.id}/images/card?v=${imageFileId}` : null }));
 }
 
 const isImage = (data: unknown) => Buffer.isBuffer(data) && (data[0] === 0xff || data[0] === 0x89);
@@ -86,13 +87,29 @@ export async function setImage(id: number, data: unknown, name: string) {
   await load(id);
   if (!isImage(data)) throw new AppError(415, 'FILE_TYPE', 'אפשר להעלות רק תמונת JPG או PNG');
   const file = await saveFile({ data, name, category: 'ACTIVITY_IMAGE', uploadedBy: currentActorName() });
-  await prisma.soonCard.update({ where: { id }, data: { imageFileId: file.id } });
+  await prisma.soonCard.update({ where: { id }, data: { imageFileId: file.id, imageOriginalFileId: null } });
   return dto(await load(id));
+}
+
+/** המקור שממנו נחתכה התמונה, לחיתוך מחדש */
+export async function setOriginal(id: number, data: unknown, name: string) {
+  const c = await load(id);
+  if (!c.imageFileId) throw new AppError(409, 'NO_IMAGE', 'אין תמונה לשייך אליה מקור');
+  if (!isImage(data)) throw new AppError(415, 'FILE_TYPE', 'אפשר להעלות רק תמונת JPG או PNG');
+  const file = await saveFile({ data, name, category: 'ACTIVITY_IMAGE', uploadedBy: currentActorName() });
+  await prisma.soonCard.update({ where: { id }, data: { imageOriginalFileId: file.id } });
+  return dto(await load(id));
+}
+
+export async function readOriginal(id: number) {
+  const c = await load(id);
+  if (!c.imageOriginalFileId) throw notFound('המקור של התמונה');
+  return readFile(c.imageOriginalFileId);
 }
 
 export async function removeImage(id: number) {
   await load(id);
-  await prisma.soonCard.update({ where: { id }, data: { imageFileId: null } });
+  await prisma.soonCard.update({ where: { id }, data: { imageFileId: null, imageOriginalFileId: null } });
   return dto(await load(id));
 }
 

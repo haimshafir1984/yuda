@@ -1,6 +1,5 @@
-import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { UploadButton } from '../../components/FileUpload';
+import { IMAGE_SPECS, ImageCropField, type Spec } from '../../components/ImageCrop';
 import { useAction } from '../../components/toast';
 import { Button, Card, Checkbox, Field, InlineAlert, Input, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
@@ -9,30 +8,15 @@ import RichTextField from './RichTextField';
 import SessionTexts from './SessionTexts';
 import { useQueryClient } from '@tanstack/react-query';
 
-/** תמונה אחת: תצוגה, העלאה והסרה. השמירה מיידית */
-function ImageField({ w, kind, label, hint }: { w: Workshop; kind: 'card' | 'main' | 'facilitator'; label: string; hint: string }) {
+/** תמונה אחת: תצוגה, העלאה עם חיתוך והסרה. השמירה מיידית */
+function ImageField({ w, kind, spec, label }: { w: Workshop; kind: 'card' | 'main' | 'facilitator'; spec: Spec; label: string }) {
   const qc = useQueryClient();
   const fileId = { card: w.cardImageFileId, main: w.imageFileId, facilitator: w.facilitatorImageFileId }[kind];
   const path = `/workshops/${w.id}/images/${kind}`;
-  const remove = useAction(() => api.del(path), { success: 'התמונה הוסרה' });
+  const remove = useAction(() => api.del(path), { success: 'התמונה הוסרה', onSuccess: () => qc.invalidateQueries() });
   return (
-    <div>
-      <p className="mb-1 text-sm font-medium text-slate-700">{label}</p>
-      {fileId ? (
-        <img src={`/api${path}?v=${fileId}`} alt={label} className="mb-2 max-h-44 rounded-md border border-slate-200" />
-      ) : (
-        <p className="mb-2 rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">אין תמונה</p>
-      )}
-      <div className="flex flex-wrap items-start gap-2">
-        <UploadButton path={path} accept="image/png,image/jpeg" label={fileId ? 'החלפת תמונה' : 'העלאת תמונה'} onDone={() => qc.invalidateQueries()} />
-        {fileId && (
-          <Button size="sm" variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>
-            <Trash2 className="size-4" aria-hidden /> הסרה
-          </Button>
-        )}
-      </div>
-      <p className="mt-1 text-xs text-slate-500">{hint}</p>
-    </div>
+    <ImageCropField spec={spec} label={label} path={path} imageUrl={fileId ? `/api${path}?v=${fileId}` : null} hasOriginal={w.originalImages?.[kind] ?? false}
+      onChanged={() => qc.invalidateQueries()} onRemove={() => remove.mutate(undefined)} removing={remove.isPending} />
   );
 }
 
@@ -63,9 +47,9 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
     <Card className="space-y-5 p-5">
       <InlineAlert tone="blue">התוכן כאן מוצג בדף הפעילות באתר. שם הפעילות ושם {host} נערכים בלשונית "פרטים כלליים".</InlineAlert>
       <div className="grid gap-5 sm:grid-cols-3">
-        <ImageField w={w} kind="card" label="תמונת כרטיס" hint="לאורך, ביחס 3:4" />
-        <ImageField w={w} kind="main" label="תמונה ראשית" hint="JPG או PNG, עד 10MB. לרוחב, ביחס 3:2, הנושא במרכז" />
-        <ImageField w={w} kind="facilitator" label={`תמונת ${host}`} hint="JPG או PNG. מומלץ תמונה ריבועית" />
+        <ImageField w={w} kind="card" spec={IMAGE_SPECS.card} label="תמונת כרטיס" />
+        <ImageField w={w} kind="main" spec={IMAGE_SPECS.main} label="תמונה ראשית" />
+        <ImageField w={w} kind="facilitator" spec={IMAGE_SPECS.host} label={`תמונת ${host}`} />
       </div>
       <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!mut.isPending) mut.mutate(undefined); }}>
         <Field label="כותרת משנה" error={errors.subtitle}><Input value={v.subtitle} onChange={(e) => set('subtitle', e.target.value)} /></Field>

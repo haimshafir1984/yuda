@@ -48,7 +48,7 @@ r.post('/activities/:id/waitlist', asyncHandler(async (req, res) => {
 
 // ---------- "בקרוב", "הצביעו והשפיעו" ורעיונות ----------
 r.get('/soon', asyncHandler(async (_req, res) => res.json((await soon.publicSoon()).map((x) => ({ ...x, editUrl: crmUrl('/workshops/soon') })))));
-r.get('/soon/:id/image', asyncHandler(async (req, res) => {
+r.get(['/soon/:id/image', '/soon/:id/images/card'], asyncHandler(async (req, res) => {
   const f = await soon.readImage(idParam(req), true);
   res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=3600' }).send(f.content);
 }));
@@ -58,7 +58,7 @@ r.post('/proposals/:id/vote', asyncHandler(async (req, res) => res.json(await vo
 r.post('/ideas', asyncHandler(async (req, res) => res.status(201).json(await site.submitIdea(site.ideaSchema.parse(req.body)))));
 
 // ---------- תכנית מלגות לסטודנטים ----------
-r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: (await scholarships.openCycles()).map((x) => ({ ...x, editUrl: crmUrl(`/scholarships/${x.id}`) })) })));
+r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: (await scholarships.publicCycles()).map((x) => ({ ...x, editUrl: crmUrl(`/scholarships/${x.id}`) })) })));
 r.post('/scholarships/cycles/:id/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyForScholarship(idParam(req), site.scholarshipApplySchema.parse(req.body)))));
 r.post('/scholarships/reminder', asyncHandler(async (req, res) => res.status(201).json(await site.requestScholarshipReminder(site.reminderSchema.parse(req.body)))));
 

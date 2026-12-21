@@ -32,6 +32,11 @@ r.get('/soon/:id/image', asyncHandler(async (rq, res) => {
   res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store' }).send(f.content);
 }));
 r.post('/soon/:id/image', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await soon.setImage(idParam(rq), rq.body, fileName(rq.query.name)))));
+r.get('/soon/:id/image/original', asyncHandler(async (rq, res) => {
+  const f = await soon.readOriginal(idParam(rq));
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store' }).send(f.content);
+}));
+r.post('/soon/:id/image/original', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await soon.setOriginal(idParam(rq), rq.body, fileName(rq.query.name)))));
 r.delete('/soon/:id/image', asyncHandler(async (rq, res) => res.json(await soon.removeImage(idParam(rq)))));
 r.post('/soon/:id/publish', asyncHandler(async (rq, res) => res.json(await soon.setPublished(idParam(rq), soon.publishSchema.parse(rq.body).published))));
 r.post('/soon/:id/send', asyncHandler(async (rq, res) => res.json(await soon.sendToInterested(idParam(rq), soon.soonSendSchema.parse(rq.body)))));

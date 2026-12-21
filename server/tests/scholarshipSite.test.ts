@@ -44,12 +44,28 @@ describe('תוכן לאתר', () => {
 });
 
 describe('מחזורים פתוחים להרשמה', () => {
-  it('רק מחזורים שהרישום אליהם פתוח, ורק שדות שמותר להציג לציבור', async () => {
+  it('כל המחזורים שפורסמו בארבעת המצבים, בלי טיוטות, ורק שדות שמותר להציג לציבור', async () => {
     const id = await open();
-    await cycle(); // רישום סגור
-    await cycle({ registrationOpen: true, ...CONTENT, status: 'FINISHED' });
+    await cycle(); // טיוטה: לא מוצג
+    const NULLS = { registrationOpensAt: null, closedNote: null, applyUntil: null, seats: null, applyNote: null };
     const res = (await api().get(`${SITE}/cycles`).expect(200)).body;
-    expect(res.items).toEqual([{ id, name: 'נופל וקם', year: 2027, startDate: '2027-10-12', weekday: 2, subtitle: null, ...CONTENT, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null, editUrl: `/scholarships/${id}` }]);
+    expect(res.items).toEqual([{ id, name: 'נופל וקם', year: 2027, startDate: '2027-10-12', weekday: 2, status: 'OPEN', ...NULLS, subtitle: null, ...CONTENT, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null, editUrl: `/scholarships/${id}` }]);
+  });
+
+  it('SOON, RUNNING ו-FINISHED מוצגים עם השדות החדשים, והגשה כשלא OPEN נדחית', async () => {
+    const soon = await cycle({ sitePublished: true, ...CONTENT, registrationOpensAt: '2027-09-01', closedNote: 'ההרשמה תיפתח בקרוב', applyUntil: '2027-10-01', seats: 25, applyNote: '## חשוב' });
+    const running = await cycle({ sitePublished: true, ...CONTENT, status: 'RUNNING' });
+    const done = await cycle({ registrationOpen: true, ...CONTENT, status: 'FINISHED' });
+    await cycle(); // טיוטה
+    const items = (await api().get(`${SITE}/cycles`).expect(200)).body.items as { id: number; status: string }[];
+    expect(items.map((x) => [x.id, x.status])).toEqual([[soon, 'SOON'], [running, 'RUNNING'], [done, 'FINISHED']]);
+    expect(items[0]).toMatchObject({ registrationOpensAt: '2027-09-01', closedNote: 'ההרשמה תיפתח בקרוב', applyUntil: '2027-10-01', seats: 25, applyNote: '## חשוב' });
+    await member();
+    for (const c of [soon, running, done]) expect((await apply(c, { phone: '050-000-0001' }).expect(409)).body.error.code).toBe('REGISTRATION_CLOSED');
+    await api().put(`/api/scholarships/cycles/${soon}`).send({ registrationOpen: true }).expect(200);
+    expect(((await api().get(`${SITE}/cycles`).expect(200)).body.items as { status: string }[])[0].status).toBe('OPEN');
+    await api().put(`/api/scholarships/cycles/${soon}`).send({ sitePublished: false }).expect(200);
+    expect(((await api().get(`${SITE}/cycles`).expect(200)).body.items as { id: number }[]).some((x) => x.id === soon)).toBe(false);
   });
 });
 

@@ -89,13 +89,13 @@ function DetailsTab({ c, canEdit }: Props) {
     }),
     { success: 'הפרטים נשמרו' },
   );
-  const registration = useAction((open: boolean) => api.put(`/scholarships/cycles/${c.id}`, { registrationOpen: open }), { success: 'נשמר' });
+  const registration = useAction((body: { registrationOpen?: boolean; sitePublished?: boolean }) => api.put(`/scholarships/cycles/${c.id}`, body), { success: 'נשמר' });
   const [missing, setMissing] = useState<string[]>([]);
   // לפרסום באתר נדרשים הפרטים הבסיסיים. "תוכן לאתר" עוד לא נדרש, כי הלשונית ריקה
   const publish = () => {
     const m = [!c.name.trim() && 'שם', !c.year && 'שנה', c.weekday === null && 'יום בשבוע', !c.startDate && 'תאריך התחלה', !c.content.shortDescription && 'תיאור קצר (תוכן לאתר)', !c.content.richDescription && 'תיאור מעוצב (תוכן לאתר)'].filter(Boolean) as string[];
     setMissing(m);
-    if (!m.length) registration.mutate(true);
+    if (!m.length) registration.mutate({ sitePublished: true });
   };
   const counts = c.participantCounts;
   const main = useQuery({ queryKey: ['scholarships'], queryFn: () => api.get<ProgramMain>('/scholarships') });
@@ -103,13 +103,16 @@ function DetailsTab({ c, canEdit }: Props) {
     <div className="space-y-4">
       {canEdit && c.registrationOpen && c.status !== 'FINISHED' && <ReminderNotice requests={main.data?.reminderRequests ?? []} cycle={c} />}
       <Card className="p-4">
-        <dl className="grid gap-4 sm:grid-cols-4">
+        <dl className="grid gap-4 sm:grid-cols-5">
           <Info label="מפגשי לימוד שהתקיימו">{c.studySessionsHeld}</Info>
           <Info label="משתתפי שנה מלאה">{counts.full}</Info>
           <Info label="משתתפי חצי (חורף / קיץ)">{counts.winter} / {counts.summer}</Info>
-          <Info label="פרסום באתר">{c.registrationOpen ? 'מפורסם, הרישום פתוח' : 'לא מפורסם'} {canEdit && c.status !== 'FINISHED' && (c.registrationOpen
-            ? <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate(false)}>הסר פרסום</button>
+          <Info label="פרסום באתר">{c.sitePublished ? 'מפורסם באתר' : 'טיוטה, לא מפורסם'} {canEdit && (c.sitePublished
+            ? <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate({ sitePublished: false })}>הסר פרסום</button>
             : <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={publish}>פרסם באתר</button>)}</Info>
+          {c.sitePublished && <Info label="הרשמה">{c.registrationOpen ? 'פתוחה' : 'סגורה'} {canEdit && c.status !== 'FINISHED' && (c.registrationOpen
+            ? <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate({ registrationOpen: false })}>סגור הרשמה</button>
+            : <button type="button" className="ms-2 text-teal-700 hover:underline" onClick={() => registration.mutate({ registrationOpen: true })}>פתח הרשמה</button>)}</Info>}
         </dl>
         {missing.length > 0 && <div className="mt-3"><InlineAlert>כדי לפרסם באתר צריך למלא ולשמור את הפרטים הבאים: {missing.join(', ')}.</InlineAlert></div>}
       </Card>

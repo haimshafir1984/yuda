@@ -240,7 +240,7 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 | קריאה | גוף | תשובה |
 |---|---|---|
-| `GET /soon` | | `[{ "id", "name", "line2", "line3", "image" }]`. `image` נוסף ב-21.12 (תוספת בלבד): נתיב יחסי כמו בתמונות הפעילות, למשל `/soon/4/image?v=31`, או `null` כשאין תמונה. מורידים אותו מהשרת של האתר עם המפתח (`GET` לבסיס + הנתיב), JPG או PNG. כרטיס שלא מפורסם, או שההודעה עליו נשלחה: `404` |
+| `GET /soon` | | `[{ "id", "name", "line2", "line3", "cardImage", "image" }]`. `cardImage` נוסף ב-21.12: נתיב יחסי `/soon/{id}/images/card?v=...` או `null`, ו-`GET` עליו מחזיר את הקובץ עם המפתח (404 לכרטיס שלא מוצג או בלי תמונה; `v` משתנה בכל החלפה). `image` הוא אותה תמונה בנתיב הישן, ונשאר לתאימות. `image` נוסף ב-21.12 (תוספת בלבד): נתיב יחסי כמו בתמונות הפעילות, למשל `/soon/4/image?v=31`, או `null` כשאין תמונה. מורידים אותו מהשרת של האתר עם המפתח (`GET` לבסיס + הנתיב), JPG או PNG. כרטיס שלא מפורסם, או שההודעה עליו נשלחה: `404` |
 | `POST /soon/{id}/interest` | `{ "phone" }` | `{ "ok": true }`. `409 NOT_AVAILABLE` כשהכרטיס ירד |
 | `GET /proposals` | | `[{ "id", "name" }]` |
 | `POST /proposals/{id}/vote` | `{ "phone" }` | `{ "ok": true, "remaining": 3 }`. `409 ALREADY_VOTED` או `VOTE_LIMIT` (עד 4 ב-30 יום) |
@@ -252,12 +252,22 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 ### `GET /scholarships/cycles`
 
-המחזורים שההרשמה אליהם פתוחה כרגע. הרשימה ריקה כשאין הרשמה פתוחה, ואז מציגים את טופס התזכורת במקום כפתור ההגשה.
+כל המחזורים שפורסמו באתר (ב-CRM: "פרסם באתר"), בכל ארבעת המצבים. טיוטות לא מוחזרות. מנהלים אותם כולם ב-CRM, גם כשההרשמה פתוחה וגם כשהיא סגורה. כשאין מחזור במצב `OPEN` מציגים את טופס התזכורת במקום כפתור ההגשה.
+
+`status` (נוסף ב-21.12): `SOON` בקרוב (ההרשמה עוד לא נפתחה), `OPEN` הרשמה פתוחה, `RUNNING` פעיל (ההרשמה נסגרה), `FINISHED` הסתיים. `OPEN` הוא בדיוק המצב שבו הגשת מועמדות מתקבלת. שדות נוספים, כולם `null` כשלא מולאו: `registrationOpensAt` ו-`applyUntil` (`YYYY-MM-DD`), `closedNote` (עד 300 תווים), `seats` (מספר), `applyNote` (Markdown מצומצם כמו `richDescription`).
 
 ```json
-{ "items": [ { "id": 3, "name": "…", "year": 2027, "startDate": "2027-10-12", "weekday": 2,
-  "subtitle": null, "shortDescription": "…", "richDescription": "## …", "audienceNote": null, "uniqueTrait1": null, "uniqueTrait2": null } ] }
+{ "items": [
+  { "id": 4, "name": "מחזור חורף", "year": 2027, "startDate": "2027-10-12", "weekday": 2,
+    "status": "SOON", "registrationOpensAt": "2027-09-01", "closedNote": "ההרשמה תיפתח בקרוב", "applyUntil": "2027-10-01", "seats": 25, "applyNote": "## חשוב לדעת\n- …",
+    "subtitle": null, "shortDescription": "…", "richDescription": "## …", "audienceNote": null, "uniqueTrait1": null, "uniqueTrait2": null, "editUrl": "/scholarships/4" },
+  { "id": 3, "name": "מחזור קיץ", "year": 2027, "startDate": "2027-03-09", "weekday": 2,
+    "status": "OPEN", "registrationOpensAt": null, "closedNote": null, "applyUntil": "2027-03-01", "seats": null, "applyNote": null,
+    "subtitle": null, "shortDescription": "…", "richDescription": "## …", "audienceNote": null, "uniqueTrait1": null, "uniqueTrait2": null, "editUrl": "/scholarships/3" }
+] }
 ```
+
+הגשה למחזור שאינו `OPEN` מחזירה `409 REGISTRATION_CLOSED`, כמו קודם.
 
 שדות התוכן נוספו ב-15.12 (תוספת בלבד). `shortDescription` ו-`richDescription` תמיד מלאים, כי אי אפשר לפתוח הרשמה בלי תוכן. `richDescription` הוא Markdown מצומצם, בדיוק כמו בסדנאות (ראו למעלה). לא להעביר HTML.
 

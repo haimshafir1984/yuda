@@ -82,6 +82,14 @@ for (const kind of ['card', 'main', 'facilitator'] as const) {
     await images.setImage(idParam(req), kind, req.body, fileName(req.query.name));
     res.status(201).json(await workshops.getWorkshop(idParam(req)));
   }));
+  workshopsRouter.get(`${path}/original`, asyncHandler(async (req, res) => {
+    const f = await images.readOriginal(idParam(req), kind);
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store' }).send(f.content);
+  }));
+  workshopsRouter.post(`${path}/original`, rawFile, asyncHandler(async (req, res) => {
+    await images.setOriginal(idParam(req), kind, req.body, fileName(req.query.name));
+    res.status(201).json(await workshops.getWorkshop(idParam(req)));
+  }));
   workshopsRouter.delete(path, asyncHandler(async (req, res) => {
     await images.removeImage(idParam(req), kind);
     res.json(await workshops.getWorkshop(idParam(req)));

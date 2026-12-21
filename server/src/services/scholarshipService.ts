@@ -34,6 +34,12 @@ export const cycleUpdateSchema = z.object({
   marketingUrl: z.string().trim().max(500).regex(/^(https?:\/\/.+)?$/, 'קישור חייב להתחיל ב-http').nullish().transform((v) => (v === undefined ? undefined : v || null)),
   status: z.enum(['UPCOMING', 'RUNNING', 'FINISHED']),
   registrationOpen: z.boolean(),
+  sitePublished: z.boolean(),
+  registrationOpensAt: dateField.nullish(),
+  applyUntil: dateField.nullish(),
+  closedNote: text(300),
+  applyNote: text(4000),
+  seats: z.number().int().min(0).max(100000).nullish(),
   subtitle: text(150),
   shortDescription: text(400),
   richDescription: text(8000),
@@ -141,8 +147,8 @@ function basics(c: Cycle) {
   return {
     id: c.id, name: c.name, year: c.year, weekday: c.weekday, startDate: c.startDate, endDate: c.endDate,
     status: statusOf(c), nationalInsurance: c.nationalInsurance, marketingUrl: c.marketingUrl,
-    bonusMinPercent: c.bonusMinPercent, bonusAmount: c.bonusAmount, registrationOpen: c.registrationOpen,
-    content: { subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2 },
+    bonusMinPercent: c.bonusMinPercent, bonusAmount: c.bonusAmount, registrationOpen: c.registrationOpen, sitePublished: c.sitePublished,
+    content: { registrationOpensAt: c.registrationOpensAt, closedNote: c.closedNote, applyUntil: c.applyUntil, seats: c.seats, applyNote: c.applyNote, subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2 },
     studySessionsHeld: c.sessions.filter((s) => s.kind === 'STUDY' && s.held).length,
     participantCounts: {
       full: c.participants.filter((p) => p.status === 'ACTIVE' && p.participation === 'FULL').length,
@@ -230,12 +236,12 @@ export async function updateCycle(cycleId: number, input: z.infer<typeof cycleUp
   const finishing = input.status === 'FINISHED' && c.status !== 'FINISHED';
   const reopening = input.status && input.status !== 'FINISHED' && c.status === 'FINISHED';
   // לא מפרסמים מחזור בלי תוכן לאתר
-  if (input.registrationOpen === true && !c.registrationOpen) {
+  if ((input.registrationOpen === true && !c.registrationOpen) || (input.sitePublished === true && !c.sitePublished)) {
     const short = input.shortDescription !== undefined ? input.shortDescription : c.shortDescription;
     const rich = input.richDescription !== undefined ? input.richDescription : c.richDescription;
     if (!short || !rich) throw new AppError(409, 'CONTENT_MISSING', 'לפני הפרסום יש להשלים בלשונית "תוכן לאתר" את התיאור הקצר ואת התיאור המעוצב');
   }
-  await prisma.scholarshipCycle.update({ where: { id: cycleId }, data: { ...input, ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(reopening ? { endDate: null } : {}) } });
+  await prisma.scholarshipCycle.update({ where: { id: cycleId }, data: { ...input, ...(input.registrationOpen === true ? { sitePublished: true } : {}), ...(input.sitePublished === false ? { registrationOpen: false } : {}), ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(reopening ? { endDate: null } : {}) } });
   // כשנקבעים יום ותאריך התחלה ועדיין אין מפגשים, נוצרת רשימת מפגשים שבועית. מפגשים קיימים לא משתנים
   if ((input.weekday !== undefined || input.startDate !== undefined) && !c.sessions.length) await createWeeklySessions(cycleId);
   return cycleDetail(cycleId);
@@ -413,10 +419,13 @@ export async function updateParticipant(participantId: number, input: z.infer<ty
 const takesApplications = (c: { registrationOpen: boolean; status: string }) => c.registrationOpen && c.status !== 'FINISHED';
 
 /** מה שמותר להציג לציבור */
-export async function openCycles() {
-  const cycles = await prisma.scholarshipCycle.findMany({ where: { registrationOpen: true, status: { not: 'FINISHED' } }, orderBy: [{ year: 'asc' }, { id: 'asc' }] });
+export async function publicCycles() {
+  const cycles = await prisma.scholarshipCycle.findMany({ where: { OR: [{ sitePublished: true }, { registrationOpen: true }] }, include: { sessions: { select: { date: true } } }, orderBy: [{ year: 'asc' }, { id: 'asc' }] });
   return cycles.map((c) => ({
     id: c.id, name: c.name, year: c.year, startDate: c.startDate, weekday: c.weekday,
+    // SOON | OPEN | RUNNING | FINISHED. OPEN בדיוק כשהגשת מועמדות מתקבלת
+    status: takesApplications(c) ? 'OPEN' : statusOf(c) === 'FINISHED' ? 'FINISHED' : statusOf(c) === 'RUNNING' ? 'RUNNING' : 'SOON',
+    registrationOpensAt: c.registrationOpensAt, closedNote: c.closedNote, applyUntil: c.applyUntil, seats: c.seats, applyNote: c.applyNote,
     subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2,
   }));
 }

@@ -89,6 +89,7 @@ export interface Workshop {
   imageFileId: number | null;
   facilitatorImageFileId: number | null;
   cardImageFileId: number | null;
+  originalImages?: { card: boolean; main: boolean; facilitator: boolean };
   shortDescription: string | null;
   richDescription: string | null;
   priceNote: string | null;

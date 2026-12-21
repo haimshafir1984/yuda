@@ -194,6 +194,8 @@ describe('תמונה בכרטיס "בקרוב"', () => {
     await api().post(`/api/soon/${card.id}/image`).set('Content-Type', 'application/octet-stream').send(PNG2).expect(201);
     const item = (await api().get(`${SITE}/soon`).expect(200)).body[0];
     expect(item.image).toMatch(new RegExp(`^/soon/${card.id}/image\\?v=\\d+$`));
+    expect(item.cardImage).toMatch(new RegExp(`^/soon/${card.id}/images/card\\?v=\\d+$`));
+    expect(Buffer.compare((await api().get(`${SITE}${item.cardImage}`).expect(200)).body, PNG2)).toBe(0);
     const file = await api().get(`${SITE}${item.image}`).expect(200);
     expect(file.headers['content-type']).toBe('image/png');
     expect(Buffer.compare(file.body, PNG2)).toBe(0);
@@ -201,5 +203,34 @@ describe('תמונה בכרטיס "בקרוב"', () => {
     await api().delete(`/api/soon/${card.id}/image`).expect(200);
     expect((await api().get(`${SITE}/soon`).expect(200)).body[0].image).toBeNull();
     await api().get(`${SITE}/soon/${card.id}/image`).expect(404);
+  });
+});
+
+describe('שמירת המקור לחיתוך מחדש', () => {
+  const ORIG = Buffer.from([0xff, 0xd8, 0xff, 9, 9, 9]);
+  const CUT = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const bin = (r: request.Test) => r.set('Content-Type', 'application/octet-stream');
+  it('סדנה: המקור נשמר אחרי החתוך, מוחזר, ונמחק עם החלפה והסרה', async () => {
+    const id = (await api().post('/api/workshops').send({ name: 'סדנת חיתוך', kind: 'WORKSHOP' }).expect(201)).body.id as number;
+    await bin(api().post(`/api/workshops/${id}/images/card/original`)).send(ORIG).expect(409);
+    await bin(api().post(`/api/workshops/${id}/images/card`)).send(CUT).expect(201);
+    await bin(api().post(`/api/workshops/${id}/images/card/original`)).send(Buffer.from('text')).expect(415);
+    const w = (await bin(api().post(`/api/workshops/${id}/images/card/original`)).send(ORIG).expect(201)).body;
+    expect(w.originalImages).toEqual({ card: true, main: false, facilitator: false });
+    expect(Buffer.compare((await api().get(`/api/workshops/${id}/images/card/original`).expect(200)).body, ORIG)).toBe(0);
+    await bin(api().post(`/api/workshops/${id}/images/card`)).send(CUT).expect(201);
+    await api().get(`/api/workshops/${id}/images/card/original`).expect(404);
+    await bin(api().post(`/api/workshops/${id}/images/card/original`)).send(ORIG).expect(201);
+    await api().delete(`/api/workshops/${id}/images/card`).expect(200);
+    await api().get(`/api/workshops/${id}/images/card/original`).expect(404);
+  });
+  it('כרטיס "בקרוב": אותו כלל', async () => {
+    const card = (await api().post('/api/soon').send({ name: 'סדנה בדויה' }).expect(201)).body;
+    await bin(api().post(`/api/soon/${card.id}/image/original`)).send(ORIG).expect(409);
+    await bin(api().post(`/api/soon/${card.id}/image`)).send(CUT).expect(201);
+    expect((await bin(api().post(`/api/soon/${card.id}/image/original`)).send(ORIG).expect(201)).body.hasOriginal).toBe(true);
+    expect(Buffer.compare((await api().get(`/api/soon/${card.id}/image/original`).expect(200)).body, ORIG)).toBe(0);
+    await api().delete(`/api/soon/${card.id}/image`).expect(200);
+    await api().get(`/api/soon/${card.id}/image/original`).expect(404);
   });
 });
