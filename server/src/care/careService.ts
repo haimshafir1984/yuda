@@ -305,6 +305,8 @@ const requireOpen = (p: { status: string }) => {
 export async function updatePlan(id: number, input: z.infer<typeof planUpdateSchema>) {
   const p = await loadPlan(id);
   requireOpen(p);
+  // אחרי ההתנעה בניית התכנית ננעלת. התיעוד, ההפניות והמימוש ממשיכים כרגיל
+  if (p.status !== 'DRAFT') throw new AppError(409, 'PLAN_LOCKED', 'אחרי שהתכנית הותנעה אי אפשר לערוך את בנייתה');
   const responses = input.responses;
   await prisma.personalPlan.update({
     where: { id },

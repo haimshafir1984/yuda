@@ -288,3 +288,15 @@ describe('ארכיון ליווי עו"ס הקודם', () => {
     expect((await api().get('/api/social-work/processes')).status).toBe(200);
   });
 });
+
+describe('נעילת בניית התכנית אחרי ההתנעה', () => {
+  it('אחרי שהתכנית הותנעה אי אפשר לערוך את בנייתה, ותיעוד פגישות ממשיך לעבוד', async () => {
+    const m = await mkMember();
+    const p = await startedPlan(m);
+    const r = await api().put(`/api/plans/${p.id}`).send({ background: 'רקע חדש' });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('PLAN_LOCKED');
+    const e = await meeting(p.id);
+    expect(e.status).toBe(201);
+  });
+});

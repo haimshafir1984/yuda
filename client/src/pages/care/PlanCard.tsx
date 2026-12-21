@@ -238,7 +238,7 @@ export default function PlanCard() {
         <TabsContent value="plan">
           {editing ? <BuildForm p={p} meta={m} onDone={() => setEditing(false)} /> : (
             <div className="space-y-3">
-              {open && <Button disabled={readOnly} onClick={() => setEditing(true)}>עריכת בניית התכנית</Button>}
+              {p.status === 'DRAFT' && <Button disabled={readOnly} onClick={() => setEditing(true)}>עריכת בניית התכנית</Button>}
               <PlanAndRealization p={p} meta={m} />
             </div>
           )}
