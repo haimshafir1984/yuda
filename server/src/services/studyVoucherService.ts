@@ -9,6 +9,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { todayDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
+import { readFile, saveFile } from '../files/fileStore';
 import { systemSubcategory } from './financeDefaults';
 import { balances } from './studyPointsService';
 
@@ -68,15 +69,17 @@ function issueStatus(i: StudyVoucherIssue, v: { type: string; validUntil: string
 
 export async function catalog() {
   const [rows, vendors, issues] = await Promise.all([
-    prisma.studyVoucher.findMany({ include: withCounts, orderBy: { id: 'asc' } }),
+    prisma.studyVoucher.findMany({ include: { ...withCounts, codes: { select: { id: true, code: true, issueId: true }, orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } }),
     vendorNames(),
     prisma.studyVoucherIssue.findMany({ include: { voucher: true, code: true }, orderBy: { id: 'desc' }, take: 300 }),
   ]);
   const members = await memberNames(issues.map((i) => i.memberId));
   return {
-    vouchers: rows.map(({ codes, issues: used, ...v }) => ({
-      ...v, vendorName: v.vendorId ? vendors.get(v.vendorId) ?? null : null,
-      stock: stockOf({ ...v, codes, issues: used }), status: statusOf({ ...v, codes, issues: used }),
+    vouchers: rows.map(({ codes, issues: used, imageFileId, ...v }) => ({
+      ...v, image: imageFileId ? `/study/vouchers/${v.id}/image?v=${imageFileId}` : null,
+      codesList: codes.map((c) => ({ id: c.id, code: c.code, used: c.issueId !== null })),
+      vendorName: v.vendorId ? vendors.get(v.vendorId) ?? null : null,
+      stock: stockOf({ ...v, imageFileId, codes, issues: used }), status: statusOf({ ...v, imageFileId, codes, issues: used }),
       issued: used.filter((i) => i.status !== 'CANCELLED').length, codesTotal: codes.length,
     })),
     issues: issues.map((i) => {
@@ -111,6 +114,28 @@ export async function updateVoucher(id: number, input: z.infer<typeof voucherSch
   await checkVoucher(input);
   await prisma.studyVoucher.update({ where: { id }, data: input });
   return catalog();
+}
+
+const isImage = (data: unknown) => Buffer.isBuffer(data) && (data[0] === 0xff || data[0] === 0x89);
+
+export async function setVoucherImage(id: number, data: unknown, name: string) {
+  if (!(await prisma.studyVoucher.findUnique({ where: { id } }))) throw notFound('השובר');
+  if (!isImage(data)) throw new AppError(415, 'FILE_TYPE', 'אפשר להעלות רק תמונת JPG או PNG');
+  const file = await saveFile({ data, name, category: 'ACTIVITY_IMAGE', uploadedBy: currentActorName() });
+  await prisma.studyVoucher.update({ where: { id }, data: { imageFileId: file.id } });
+  return catalog();
+}
+
+export async function removeVoucherImage(id: number) {
+  if (!(await prisma.studyVoucher.findUnique({ where: { id } }))) throw notFound('השובר');
+  await prisma.studyVoucher.update({ where: { id }, data: { imageFileId: null } });
+  return catalog();
+}
+
+export async function readVoucherImage(id: number) {
+  const v = await prisma.studyVoucher.findUnique({ where: { id } });
+  if (!v?.imageFileId) throw notFound('התמונה');
+  return readFile(v.imageFileId);
 }
 
 export async function addCodes(voucherId: number, text: string) {

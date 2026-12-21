@@ -14,7 +14,7 @@ import MemberForm, { fromMember } from './MemberForm';
 import { useProbations } from './ProbationCard';
 import { ComplaintsTab, StaffNotes, StatusTab } from './MemberStatusTabs';
 import IntakeInfoTab from './IntakeInfoTab';
-import { ActivityTab, ExceptionsTab, LedgerTab, PreferencesTab, RestrictionsTab, SocialServicesTab } from './MemberTabs';
+import { ActivityTab, ExceptionsTab, LedgerTab, PreferencesTab, RestrictionsTab, SocialServicesTab, StudyTab, useMemberStudy } from './MemberTabs';
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -78,6 +78,8 @@ export default function MemberCard() {
   const { readOnly } = useEditState();
   const canSocial = useCan('socialWork', 1);
   const canFamily = useCan('family', 1);
+  const canStudy = useCan('workshops', 1);
+  const studyData = useMemberStudy(id, canStudy);
   const nameAndPhoneOnly = useAuth().me?.user?.role === 'PROGRAM_COORDINATOR';
 
   if (isLoading) return <Spinner />;
@@ -90,6 +92,7 @@ export default function MemberCard() {
     { value: 'activity', label: 'פעילות קבוצתית' },
     ...(m.nationalInsurance ? [{ value: 'ni', label: 'ביטוח לאומי' }] : []),
     { value: 'social', label: 'שירותים סוציאליים' },
+    ...(studyData.data?.isMember ? [{ value: 'study', label: 'צא ולמד' }] : []),
     ...(canFamily ? [{ value: 'family', label: 'קשר משפחתי' }] : []),
     { value: 'ledger', label: 'כרטסת' },
     { value: 'conduct', label: 'תקינות והתנהלות' },
@@ -150,6 +153,7 @@ export default function MemberCard() {
         <TabsContent value="social">
           <SocialServicesTab member={m} />
         </TabsContent>
+        <TabsContent value="study"><Card><StudyTab memberId={m.id} /></Card></TabsContent>
         <TabsContent value="family">
           <MemberFamilyTab memberId={m.id} />
         </TabsContent>

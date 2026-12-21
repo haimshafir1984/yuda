@@ -45,7 +45,7 @@ import PublicRegister from './pages/PublicRegister';
 import PublicAttendance from './pages/PublicAttendance';
 import { ComingSoonPage, PublicVotePage, RsvpPage, ShabbatRsvpPage } from './pages/PublicExtras';
 import SoonPage from './pages/workshops/SoonPage';
-import StudyPage from './pages/study/StudyPage';
+import StudyPage, { SeriesCardPage } from './pages/study/StudyPage';
 import StaffPage from './pages/staff/StaffPage';
 import VotePage from './pages/workshops/VotePage';
 import WorkshopSettingsPage from './pages/workshops/WorkshopSettingsPage';
@@ -192,6 +192,7 @@ export default function App() {
           <Route path="/reports" element={g('reports', <ReportsPage />)} />
           <Route path="/staff" element={g('settings', <StaffPage />)} />
           <Route path="/study" element={g('workshops', <StudyPage />)} />
+          <Route path="/study/series/:id" element={g('workshops', <SeriesCardPage />)} />
           <Route path="/mutual" element={g('workshops', <MutualPage />)} />
           <Route path="/mutual/:id" element={g('workshops', <MutualCyclePage />)} />
           <Route path="/scholarships" element={g('workshops', <ScholarshipsPage />)} />

@@ -12,6 +12,9 @@ const COURSE_GRANT: Record<number, Record<number, number>> = {
   3: { 3: 400, 2: 200 },
 };
 
+/** הטבלה לתצוגה בלבד: מספר מפגשים -> שורות (כמה מפגשים השתתף -> מלגה) */
+export const grantTable = () => Object.entries(COURSE_GRANT).map(([sessions, rows]) => ({ sessions: Number(sessions), rows: Object.entries(rows).map(([attended, grant]) => ({ attended: Number(attended), grant })) })).sort((a, b) => a.sessions - b.sessions);
+
 export function studyGrant(total: number | null, attended: number): number | null {
   if (!total) return null;
   const row = COURSE_GRANT[total];

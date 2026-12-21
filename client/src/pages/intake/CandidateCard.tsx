@@ -218,7 +218,7 @@ export default function CandidateCard() {
             {c.signups.map((s) => (
               <p key={s.id} className="text-sm text-slate-700">
                 {s.attended === null && !s.decision ? 'השתבץ לראיון' : 'ראיון'} <Link className="text-teal-700 underline" to={`/intake/sessions/${s.sessionId}`}>{s.sessionName}</Link>, {fmtDate(s.sessionDate)} {s.startTime}
-                {s.sessionDate <= todayStr() && <> · נוכחות: {s.attended === true ? 'הגיע' : s.attended === false ? 'לא הגיע' : 'טרם סומנה'}</>}{s.decision ? ` · החלטה: ${signupDecisionLabel[s.decision]}` : ''}
+                {(s.sessionDate <= todayStr() || s.attended !== null || !!s.decision) && <> · נוכחות: {s.attended === true ? 'הגיע' : s.attended === false ? 'לא הגיע' : 'טרם סומנה'}</>}{s.decision ? ` · החלטה: ${signupDecisionLabel[s.decision]}` : ''}
               </p>
             ))}
             {decidable() && (

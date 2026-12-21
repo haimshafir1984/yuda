@@ -348,6 +348,7 @@ export async function sendClubReminder(kind: 'NONE' | 'ONE', year = new Date().g
   const [members, counts] = await Promise.all([prisma.studyClubMember.findMany({ where: { status: 'ACTIVE' } }), seriesInYear(year)]);
   const targets = members.filter((m) => (counts.get(m.memberId) ?? 0) === (kind === 'NONE' ? 0 : 1));
   for (const m of targets) await notify(m.memberId, kind === 'NONE' ? 'study.reminder.none' : 'study.reminder.one', { שנה: String(year) });
+  await prisma.studyClubMail.create({ data: { kind: 'REMINDER', subject: kind === 'NONE' ? 'תזכורת: לא השתתפו בשום סדרה השנה' : 'תזכורת: השתתפו בסדרה אחת השנה', sentCount: targets.length, totalCount: members.length } });
   return { sent: targets.length };
 }
 

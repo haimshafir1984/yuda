@@ -86,5 +86,18 @@ export async function broadcastToClub(input: z.infer<typeof broadcastSchema>) {
     sent += r.sent;
     skipped += r.skipped;
   }
+  await prisma.studyClubMail.create({ data: { kind: 'BROADCAST', subject: input.subject, text: input.text, sentCount: sent, totalCount: members.length } });
   return { sent, skipped, total: members.length };
+}
+
+/** לשונית "מיילים לחברי המועדון": מה נשלח בעבר, ונוסח הסיכום החודשי האוטומטי */
+export async function clubMails() {
+  const [mails, template] = await Promise.all([
+    prisma.studyClubMail.findMany({ orderBy: { id: 'desc' }, take: 100 }),
+    prisma.messageTemplate.findFirst({ where: { key: 'study.points.summary' } }),
+  ]);
+  return {
+    mails: mails.map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, text: m.text, sentCount: m.sentCount, totalCount: m.totalCount, createdAt: m.createdAt.toISOString() })),
+    monthlyTemplate: template ? { subject: template.subject ?? null, body: template.body } : null,
+  };
 }

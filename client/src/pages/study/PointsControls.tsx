@@ -37,24 +37,24 @@ function SettingsForm({ initial, onClose }: { initial: Settings; onClose: () => 
 }
 
 /** הגדרות נקודות וכפתור "שלח תזכורת" */
-export default function PointsControls() {
+export default function PointsControls({ part }: { part: 'mail' | 'settings' }) {
+  const qc = useQueryClient();
   const [open, setOpen] = useState<'settings' | 'remind' | 'mail' | null>(null);
   const [mail, setMail] = useState({ subject: '', text: '', url: '' });
   const [mailError, setMailError] = useState('');
   const send = useAction(() => api.post<{ sent: number; skipped: number; total: number }>('/study/club/broadcast', { subject: mail.subject, text: mail.text, url: mail.url || null }), {
     success: (r: { sent: number; skipped: number; total: number }) => `נשלח ל-${r.sent} מתוך ${r.total} חברי מועדון${r.skipped ? `. ${r.skipped} לא נשלחו (אין כתובת או שגיאה)` : ''}`,
     silentCodes: ['VALIDATION'], onError: (e: ApiError) => e.code === 'VALIDATION' && setMailError(Object.values(e.fields)[0] ?? e.message),
-    onSuccess: () => { setOpen(null); setMail({ subject: '', text: '', url: '' }); setMailError(''); },
+    onSuccess: () => { setOpen(null); setMail({ subject: '', text: '', url: '' }); setMailError(''); qc.invalidateQueries({ queryKey: ['study', 'mails'] }); },
   });
   const settings = useQuery({ queryKey: ['study', 'points-settings'], queryFn: () => api.get<Settings>('/study/points/settings'), enabled: open === 'settings' });
   const remind = useAction((kind: 'NONE' | 'ONE') => api.post<{ sent: number }>('/study/club/remind', { kind }), {
-    success: (r: { sent: number }) => `נשלחו ${r.sent} תזכורות`, onSuccess: () => setOpen(null),
+    success: (r: { sent: number }) => `נשלחו ${r.sent} תזכורות`, onSuccess: () => { setOpen(null); qc.invalidateQueries({ queryKey: ['study', 'mails'] }); },
   });
   return (
     <>
-      <Button onClick={() => setOpen('mail')}>שלח מייל לחברים</Button>
-      <Button onClick={() => setOpen('remind')}>שלח תזכורת</Button>
-      <Button onClick={() => setOpen('settings')}>הגדרות נקודות</Button>
+      {part === 'mail' && <><Button variant="primary" onClick={() => setOpen('mail')}>שלח מייל לחברים</Button><Button onClick={() => setOpen('remind')}>שלח תזכורת</Button></>}
+      {part === 'settings' && <Button onClick={() => setOpen('settings')}>הגדרות נקודות</Button>}
       {open === 'remind' && (
         <Dialog open onOpenChange={(o) => !o && setOpen(null)} title="תזכורת לחברי המועדון" footer={<Button onClick={() => setOpen(null)}>סגירה</Button>}>
           <div className="flex flex-col gap-2">

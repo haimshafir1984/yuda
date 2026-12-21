@@ -23,6 +23,7 @@ export default function MembersList() {
   const [q, setQ] = useState('');
   const [gender, setGender] = useState('');
   const [ni, setNi] = useState('');
+  const [club, setClub] = useState(false);
   const [status, setStatus] = useState('');
   // ?report=inactive: כניסה ישירה לדוח מהמסך הראשי
   const [report, setReport] = useState(useSearchParams()[0].get('report') === 'inactive');
@@ -34,7 +35,7 @@ export default function MembersList() {
   const [page, setPage] = useState(1);
   const dq = useDebounced(q);
 
-  const params = { q: dq, gender, nationalInsurance: ni, status, hidden: hidden || undefined, sort, order, page, pageSize: PAGE_SIZE };
+  const params = { q: dq, gender, nationalInsurance: ni, studyClub: club ? 'true' : undefined, status, hidden: hidden || undefined, sort, order, page, pageSize: PAGE_SIZE };
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['members', params],
     queryFn: () => api.get<Paged<MemberRow>>('/members', params),
@@ -106,6 +107,8 @@ export default function MembersList() {
             <Button variant="primary" disabled={!canEdit} title={canEdit ? undefined : 'אין לך הרשאת עריכה'} onClick={() => nav('/members/new')}>
               <Plus className="size-4" aria-hidden /> הוסף חבר חדש
             </Button>
+            {canRemove && <Button onClick={() => { setHidden((h) => !h); setPage(1); }}>{hidden ? 'חזרה לרשימה' : 'הצג מוסרים'}</Button>}
+            <Button onClick={() => setReport((r) => !r)}>{report ? 'הסתר דוח חברים לא פעילים' : 'דוח: חברים לא פעילים שנה'}</Button>
             {/* הדף האישי של החבר, בכרטיסייה חדשה כדי לא לצאת מהמערכת */}
             <Button onClick={() => window.open('/my-events', '_blank')}>
               <ExternalLink className="size-4" aria-hidden /> לחצר שלי
@@ -161,13 +164,10 @@ export default function MembersList() {
             <option value="INACTIVE">לא פעילים</option>
             <option value="REMOVED">מורחקים</option>
           </Select>
-          {canRemove && <Button onClick={() => { setHidden((h) => !h); setPage(1); }}>{hidden ? 'חזרה לרשימה' : 'הצג מוסרים'}</Button>}
-          <Button onClick={() => setReport((r) => !r)}>{report ? 'הסתר דוח חברים לא פעילים' : 'דוח: חברים לא פעילים שנה'}</Button>
-          <Select aria-label="סינון לפי ביטוח לאומי" className="w-48" value={ni} onChange={(e) => { setNi(e.target.value); setPage(1); }}>
-            <option value="">ביטוח לאומי: הכל</option>
-            <option value="true">שייכים לתכנית</option>
-            <option value="false">לא שייכים</option>
-          </Select>
+          <div className="flex flex-col gap-1 text-sm text-slate-700">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={ni === 'true'} onChange={(e) => { setNi(e.target.checked ? 'true' : ''); setPage(1); }} /> הצג חברי ביטוח לאומי</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={club} onChange={(e) => { setClub(e.target.checked); setPage(1); }} /> הצג חברי מועדון צא ולמד</label>
+          </div>
         </div>
         {isLoading ? (
           <Spinner />

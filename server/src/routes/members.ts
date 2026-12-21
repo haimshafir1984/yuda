@@ -19,6 +19,7 @@ membersRouter.get(
         q: q.q as string | undefined,
         gender: q.gender as string | undefined,
         nationalInsurance: q.nationalInsurance as string | undefined,
+        studyClub: q.studyClub as string | undefined,
         status: q.status as string | undefined,
         selectable: q.selectable as string | undefined,
         hidden: q.hidden as string | undefined,

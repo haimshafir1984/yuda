@@ -2083,9 +2083,21 @@ model StudyVoucher {
   maxPerMember Int?
   stopped      Boolean  @default(false)
   createdAt    DateTime @default(now())
+  imageFileId  Int? // תמונת השובר
 
   codes  StudyVoucherCode[]
   issues StudyVoucherIssue[]
+}
+
+/// תיעוד מיילים לחברי המועדון: ידניים, תזכורות והסיכום החודשי
+model StudyClubMail {
+  id         Int      @id @default(autoincrement())
+  kind       String // BROADCAST | REMINDER | MONTHLY
+  subject    String?
+  text       String?
+  sentCount  Int
+  totalCount Int
+  createdAt  DateTime @default(now())
 }
 
 model StudyVoucherCode {

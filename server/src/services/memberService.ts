@@ -38,6 +38,7 @@ export interface MemberListQuery {
   q?: string;
   gender?: string;
   nationalInsurance?: string;
+  studyClub?: string;
   status?: string;
   selectable?: string;
   hidden?: string;
@@ -70,6 +71,7 @@ export async function listMembers(query: MemberListQuery) {
   if (query.gender === 'MALE' || query.gender === 'FEMALE') where.gender = query.gender;
   if (query.nationalInsurance === 'true') where.nationalInsurance = true;
   if (query.nationalInsurance === 'false') where.nationalInsurance = false;
+  if (query.studyClub === 'true') where.studyClub = { is: { status: 'ACTIVE' } };
   if (query.status === 'REMOVED') where.status = { startsWith: 'REMOVED' };
   else if (query.status && (MEMBER_STATUSES as readonly string[]).includes(query.status)) where.status = query.status;
   // בחירת חברים להשתתפות: מורחקים, לא פעילים וחברים מרחוק לא מוצעים

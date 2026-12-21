@@ -80,3 +80,44 @@ describe('שוברי צא ולמד', () => {
     expect((await area()).catalog).toHaveLength(1);
   });
 });
+
+describe('כרטיס שובר: תמונה, רשימת קודים; לשונית מיילים, נקודות ומלגות', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  it('תמונת שובר: העלאה, הצגה והסרה, וסוג קובץ לא תקין נדחה', async () => {
+    const id = await add({ name: 'שובר עם תמונה', type: 'PURCHASED', points: 100 });
+    expect((await api().post(`/api/study/vouchers/${id}/image?name=a.txt`).set('Content-Type', 'application/octet-stream').send(Buffer.from('text'))).status).toBe(415);
+    const up = await api().post(`/api/study/vouchers/${id}/image?name=a.png`).set('Content-Type', 'application/octet-stream').send(PNG);
+    expect(up.status).toBe(201);
+    expect(up.body.vouchers.find((v: { id: number }) => v.id === id).image).toContain(`/study/vouchers/${id}/image`);
+    expect((await api().get(`/api/study/vouchers/${id}/image`)).status).toBe(200);
+    const gone = await api().delete(`/api/study/vouchers/${id}/image`);
+    expect(gone.body.vouchers.find((v: { id: number }) => v.id === id).image).toBeNull();
+    expect((await api().get(`/api/study/vouchers/${id}/image`)).status).toBe(404);
+  });
+
+  it('שובר קנוי מציג את רשימת הקודים שהוזנו', async () => {
+    const id = await add({ name: 'שובר קנוי', type: 'PURCHASED', points: 100 });
+    await api().post(`/api/study/vouchers/${id}/codes`).send({ codes: 'AAA\nBBB' }).expect(200);
+    const v = (await api().get('/api/study/vouchers')).body.vouchers.find((x: { id: number }) => x.id === id);
+    expect(v.codesList.map((c: { code: string }) => c.code)).toEqual(['AAA', 'BBB']);
+    expect(v.codesList.every((c: { used: boolean }) => c.used === false)).toBe(true);
+  });
+
+  it('מיילים: ידני ותזכורת נרשמים ביומן, ויש מפתח נקודות וטבלת מלגות', async () => {
+    await setup();
+    await api().post('/api/study/club/broadcast').send({ subject: 'עדכון', text: 'שלום לכולם' }).expect(200);
+    await api().post('/api/study/club/remind').send({ kind: 'NONE' }).expect(200);
+    const mails = (await api().get('/api/study/club/mails')).body.mails as { kind: string; subject: string }[];
+    expect(mails.map((m) => m.kind)).toEqual(expect.arrayContaining(['BROADCAST', 'REMINDER']));
+    expect((await api().get('/api/study/points/key')).body.perAction.length).toBeGreaterThan(2);
+    expect((await api().get('/api/study/grants')).body.find((g: { sessions: number }) => g.sessions === 10).rows[0]).toEqual({ attended: 8, grant: 600 });
+  });
+
+  it('רשימת חברים: סינון חברי מועדון צא ולמד', async () => {
+    const club = await setup();
+    const other = (await api().post('/api/members').send({ firstName: 'בדוי', lastName: 'אחר', phone: '050-3330002' }).expect(201)).body.id as number;
+    const ids = ((await api().get('/api/members?studyClub=true')).body.items as { id: number }[]).map((m) => m.id);
+    expect(ids).toContain(club);
+    expect(ids).not.toContain(other);
+  });
+});

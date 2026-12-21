@@ -136,7 +136,6 @@ export function ActivityTab({ memberId }: { memberId: number }) {
         )}
       </Dialog>
       <ScholarshipSection memberId={memberId} />
-      <StudySection memberId={memberId} />
       <MutualSection memberId={memberId} />
       <ShabbatSection memberId={memberId} />
     </div>
@@ -519,36 +518,58 @@ function CopaySection({ memberId }: { memberId: number }) {
 interface MemberScholarship { cycleId: number; cycleName: string; year: number; participation: 'FULL' | 'WINTER' | 'SUMMER'; status: string; attended: number; held: number; percent: number; total: number }
 
 /** השתתפות בתכנית המלגות לסטודנטים, כולל סכום הזכאות */
-interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number }[] } | null; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number; seriesId: number; seriesStatus: string; scholarship: number | null; points: number }[] }
+interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number; status: string }[] } | null; votes: { id: number; date: string; items: string[]; freeText: string | null }[]; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number; seriesId: number; seriesStatus: string; scholarship: number | null; points: number }[] }
 
 /** צא ולמד: מצב המועדון והסדרות של החבר */
-function StudySection({ memberId }: { memberId: number }) {
-  const can = useCan('workshops', 1);
-  const q = useQuery({ queryKey: ['study', 'member', memberId], queryFn: () => api.get<MemberStudy>(`/members/${memberId}/study`), enabled: can });
-  if (!can) return null;
+export const useMemberStudy = (memberId: number, enabled: boolean) => useQuery({ queryKey: ['study', 'member', memberId], queryFn: () => api.get<MemberStudy>(`/members/${memberId}/study`), enabled });
+
+const voucherState: Record<string, string> = { PENDING: 'ממתין', DELIVERED: 'נשלח לחבר', REDEEMED: 'מומש', EXPIRED: 'פג תוקף', CANCELLED: 'בוטל' };
+
+/** לשונית "צא ולמד" בכרטיס חבר מועדון: פרטים, סדרות, חשבון נקודות, שוברים והצבעות */
+export function StudyTab({ memberId }: { memberId: number }) {
+  const q = useMemberStudy(memberId, true);
+  const d = q.data;
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !d) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   const columns: Column<MemberStudy['series'][number]>[] = [
-    { key: 'n', header: 'סדרה', cell: (r) => <Link className="text-teal-700 hover:underline" to={`/study?tab=series&series=${r.seriesId}`}>{r.name} ({r.seasonLabel} {r.year})</Link> },
+    { key: 'n', header: 'סדרה', cell: (r) => <Link className="text-teal-700 hover:underline" to={`/study/series/${r.seriesId}`}>{r.name}</Link> },
+    { key: 'y', header: 'שנה ועונה', cell: (r) => `${r.seasonLabel} ${r.year}` },
     { key: 'a', header: 'נוכחות', cell: (r) => `${r.attended} מתוך ${r.held}` },
+    { key: 'g', header: 'מלגה שקיבל', cell: (r) => (r.scholarship === null ? <span className="text-slate-500">{r.seriesStatus === 'FINISHED' ? 'אין שורה בטבלה' : 'תחושב בסיום הסדרה'}</span> : fmtMoney(r.scholarship)) },
     { key: 'p', header: 'נקודות שצבר', cell: (r) => r.points },
-    { key: 'g', header: 'מלגה', cell: (r) => (r.scholarship === null ? <span className="text-slate-500">{r.seriesStatus === 'FINISHED' ? 'אין שורה בטבלה' : 'תחושב בסיום הסדרה'}</span> : fmtMoney(r.scholarship)) },
     { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'APPROVED' ? 'משתתף' : 'ממתין לאישור') },
   ];
-  const d = q.data;
+  const earned = d.points?.items.reduce((n, i) => n + i.points, 0) ?? 0;
+  const spent = d.points?.vouchers.reduce((n, v) => n + v.points, 0) ?? 0;
   return (
-    <div>
-      <h3 className="border-y border-slate-200 p-3 text-sm font-semibold text-slate-900">צא ולמד</h3>
-      {q.isLoading ? <Spinner /> : q.error || !d ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : (
-        <>
-          <p className="px-3 py-2 text-sm">{d.club ? (d.club.status === 'ACTIVE' ? `חבר/ת מועדון מ-${fmtDate(d.club.joinedAt)}` : 'חבר/ת מועדון לא פעיל/ה') : d.pendingCandidacy ? 'מועמדות למועדון ממתינה להחלטה' : 'לא חבר/ת מועדון'}</p>
-          {d.points && (
-            <details className="border-t border-slate-100 px-3 py-2 text-sm">
-              <summary className="cursor-pointer">יתרת נקודות: <b>{d.points.balance}</b>{d.points.since ? ` (מאז ${fmtDate(d.points.since)})` : ''}</summary>
-              <ul className="mt-1 space-y-1 text-slate-700">{d.points.items.map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}{i.series ? ` · ${i.series}` : ''}: {i.points}</li>)}{d.points.vouchers.map((v) => <li key={`v${v.id}`}>{fmtDate(v.date)} · שובר: {v.name}: -{v.points}</li>)}</ul>
-            </details>
-          )}
-          <DataTable caption="סדרות צא ולמד" columns={columns} rows={d.series} rowKey={(r) => r.registrationId} empty={<EmptyState title="לא נרשם לסדרות" />} />
-        </>
+    <div className="divide-y divide-slate-100">
+      <section className="p-4">
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">פרטים</h3>
+        {d.club && <p className="text-sm">{d.club.status === 'ACTIVE' ? 'חבר/ת מועדון פעיל/ה' : `חבר/ת מועדון לא פעיל/ה (עזב/ה ${fmtDate(d.club.leftAt)})`} · תאריך הצטרפות למועדון: {fmtDate(d.club.joinedAt)}</p>}
+      </section>
+      <section>
+        <h3 className="p-4 pb-0 text-sm font-semibold text-slate-900">סדרות שלקח/ה בהן חלק</h3>
+        <DataTable caption="סדרות צא ולמד" columns={columns} rows={d.series} rowKey={(r) => r.registrationId} empty={<EmptyState title="לא נרשם לסדרות" />} />
+        <p className="px-4 pb-3 text-xs text-slate-500">נקודות הנוכחות והמשוב מחושבות אוטומטית. בונוס המעורבות ידני.</p>
+      </section>
+      {d.points && (
+        <section className="p-4">
+          <h3 className="mb-2 text-sm font-semibold text-slate-900">חשבון נקודות</h3>
+          <p className="text-sm">נקודות שצבר: <b>{earned}</b> · נקודות שקנה בהן שוברים: <b>{spent}</b> · יתרה: <b>{d.points.balance}</b>{d.points.since ? ` (מאז ${fmtDate(d.points.since)})` : ''}</p>
+          <details className="mt-2 text-sm"><summary className="cursor-pointer text-teal-700">פירוט הצבירה</summary>
+            <ul className="mt-1 space-y-1 text-slate-700">{d.points.items.map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}{i.series ? ` · ${i.series}` : ''}: {i.points}</li>)}{!d.points.items.length && <li className="text-slate-500">עוד לא נצברו נקודות</li>}</ul></details>
+        </section>
       )}
+      {d.points && (
+        <section className="p-4">
+          <h3 className="mb-2 text-sm font-semibold text-slate-900">שוברים</h3>
+          <ul className="space-y-1 text-sm">{d.points.vouchers.map((v) => <li key={v.id}>{fmtDate(v.date)} · {v.name} · {v.points} נקודות · {voucherState[v.status] ?? v.status}</li>)}{!d.points.vouchers.length && <li className="text-slate-500">עוד לא קנה שוברים</li>}</ul>
+        </section>
+      )}
+      <section className="p-4">
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">הצבעות שהצביע</h3>
+        <ul className="space-y-1 text-sm">{d.votes.map((v) => <li key={v.id}>{fmtDate(v.date.slice(0, 10))} · {v.items.join(', ') || '—'}{v.freeText ? ` · הצעה חופשית: ${v.freeText}` : ''}</li>)}{!d.votes.length && <li className="text-slate-500">עוד לא הצביע</li>}</ul>
+      </section>
     </div>
   );
 }

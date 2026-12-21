@@ -10,6 +10,15 @@ import { sendToMember } from '../messaging/messageService';
 import { registerTickHook } from '../messaging/scheduler';
 
 export const POINTS = { attendance: 10, onTime: 5, backOnTime: 5, launch: 50, bonusMin: 15, bonusMax: 25 };
+/** מפתח צבירת הנקודות, לתצוגה בלשונית "נקודות" */
+export const pointsKey = () => ({
+  perAction: [
+    { label: 'נוכחות במפגש', points: POINTS.attendance }, { label: 'הגעה בזמן', points: POINTS.onTime }, { label: 'חזרה בזמן מההפסקה', points: POINTS.backOnTime },
+    { label: 'הצטרפות למועדון בתקופת ההשקה (פעם אחת)', points: POINTS.launch },
+  ],
+  bonus: { min: POINTS.bonusMin, max: POINTS.bonusMax },
+  completion: [{ sessions: 'עד 4 מפגשים', points: 20 }, { sessions: '5 מפגשים', points: 25 }, { sessions: '6 מפגשים ומעלה', points: 30 }],
+});
 export const completionPoints = (sessions: number) => (sessions <= 4 ? 20 : sessions === 5 ? 25 : 30);
 
 export type PointKind = 'ATTENDANCE' | 'ON_TIME' | 'BACK_ON_TIME' | 'COMPLETION' | 'BONUS' | 'LAUNCH';
@@ -169,6 +178,7 @@ export async function sendMonthlySummaries(today = todayDateOnly()) {
     });
     sent++;
   }
+  await prisma.studyClubMail.create({ data: { kind: 'MONTHLY', subject: 'סיכום חודשי', text: null, sentCount: sent, totalCount: ids.length } });
   return sent;
 }
 

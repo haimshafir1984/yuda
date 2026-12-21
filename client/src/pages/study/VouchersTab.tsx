@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Select, Spinner, Textarea } from '../../components/ui';
+import { UploadButton, uploadFile } from '../../components/FileUpload';
 import { api, ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney } from '../../lib/format';
@@ -17,6 +18,7 @@ export const issueStatusLabel: Record<string, string> = { PENDING: 'ממתין',
 interface Voucher {
   id: number; name: string; type: VoucherType; points: number; vendorId: number | null; vendorName: string | null; cashValue: number | null; details: string | null; infoUrl: string | null;
   validUntil: string | null; initialStock: number | null; maxPerMember: number | null; stopped: boolean; stock: number | null; status: string; issued: number; codesTotal: number;
+  image: string | null; codesList: { id: number; code: string; used: boolean }[];
 }
 interface Issue { id: number; memberId: number; memberName: string; voucher: string; type: VoucherType; points: number; date: string; status: string; redeemedAt: string | null; handlingNote: string | null }
 interface Catalog { vouchers: Voucher[]; issues: Issue[]; vendors: { id: number; name: string }[] }
@@ -32,6 +34,8 @@ function VoucherDialog({ voucher, vendors, onClose }: { voucher: Voucher | null;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [codes, setCodes] = useState('');
+  const [newImage, setNewImage] = useState<File | null>(null);
+  const removeImage = useAction(() => api.del(`/study/vouchers/${voucher!.id}/image`), { success: 'התמונה הוסרה', onSuccess: () => qc.invalidateQueries({ queryKey: ['study'] }) });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const refresh = () => qc.invalidateQueries({ queryKey: ['study'] });
   const save = useAction(
@@ -40,9 +44,17 @@ function VoucherDialog({ voucher, vendors, onClose }: { voucher: Voucher | null;
         ...f, points: Number(f.points) || 0, vendorId: f.type === 'LOCAL' ? num(f.vendorId) : null, cashValue: f.type === 'LOCAL' ? num(f.cashValue) : null,
         initialStock: f.type === 'PURCHASED' ? null : num(f.initialStock), maxPerMember: num(f.maxPerMember), validUntil: f.validUntil || null,
       };
-      return voucher ? api.put(`/study/vouchers/${voucher.id}`, body) : api.post('/study/vouchers', body);
+      return voucher ? api.put(`/study/vouchers/${voucher.id}`, body) : api.post<Catalog>('/study/vouchers', body);
     },
-    { success: 'השובר נשמר', silentCodes: ['VALIDATION'], onError: (e: ApiError) => e.code === 'VALIDATION' && setErrors(e.fields), onSuccess: () => { refresh(); onClose(); } },
+    {
+      success: 'השובר נשמר', silentCodes: ['VALIDATION'], onError: (e: ApiError) => e.code === 'VALIDATION' && setErrors(e.fields),
+      onSuccess: async (res: unknown) => {
+        // שובר חדש עם תמונה שנבחרה: מעלים אותה אחרי היצירה
+        const created = !voucher && newImage ? (res as Catalog).vouchers.reduce((a, b) => (b.id > a.id ? b : a)) : null;
+        if (created && newImage) await uploadFile(`/study/vouchers/${created.id}/image`, newImage).catch(() => undefined);
+        refresh(); onClose();
+      },
+    },
   );
   const addCodes = useAction(() => api.post(`/study/vouchers/${voucher!.id}/codes`, { codes }), { success: 'הקודים נוספו', onSuccess: () => { setCodes(''); refresh(); } });
   return (
@@ -63,11 +75,28 @@ function VoucherDialog({ voucher, vendors, onClose }: { voucher: Voucher | null;
         <Field label="תוקף (תאריך אחרון למימוש)"><Input type="date" value={f.validUntil} onChange={set('validUntil')} /></Field>
         {f.type === 'PURCHASED' && <Field label="קישור לעמוד המידע" error={errors.infoUrl}><Input ltr value={f.infoUrl} onChange={set('infoUrl')} /></Field>}
       </div>
+      <div className="mt-3 space-y-2">
+        <p className="text-sm font-medium text-slate-700">תמונה</p>
+        {voucher?.image && <img src={`/api${voucher.image}`} alt={`תמונת ${voucher.name}`} className="max-h-40 rounded-md border border-slate-200" />}
+        {voucher ? (
+          <div className="flex flex-wrap items-start gap-2">
+            <UploadButton path={`/study/vouchers/${voucher.id}/image`} accept="image/png,image/jpeg" label={voucher.image ? 'החלפת תמונה' : 'העלאת תמונה'} onDone={refresh} />
+            {voucher.image && <Button size="sm" variant="ghost" loading={removeImage.isPending} onClick={() => removeImage.mutate(undefined)}>הסרה</Button>}
+          </div>
+        ) : (
+          <div className="text-sm"><input type="file" accept="image/png,image/jpeg" aria-label="תמונת השובר" onChange={(e) => setNewImage(e.target.files?.[0] ?? null)} />{newImage && <span className="ms-2 text-slate-500">{newImage.name}</span>}</div>
+        )}
+      </div>
       <Field label={f.type === 'PURCHASED' ? 'הערות פנימיות' : 'תנאי מימוש (מוצג לחבר)'}><Textarea className="min-h-16" value={f.details} onChange={set('details')} /></Field>
       <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.stopped} onChange={(e) => setF({ ...f, stopped: e.target.checked })} />הופסק ידנית (לא מוצג לחברים)</label>
       {f.type === 'PURCHASED' && (voucher ? (
         <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
           <p className="text-sm">קודים פנויים: <b>{voucher.stock}</b> מתוך {voucher.codesTotal}</p>
+          {!!voucher.codesList.length && (
+            <ul dir="ltr" className="max-h-48 space-y-0.5 overflow-auto rounded-md border border-slate-200 p-2 text-sm" aria-label="רשימת הקודים">
+              {voucher.codesList.map((c) => <li key={c.id} className={c.used ? 'text-slate-400 line-through' : ''}>{c.code}{c.used && <span className="ms-2 text-xs no-underline">(נוצל)</span>}</li>)}
+            </ul>
+          )}
           <Field label="הוספת קודים או קישורים, אחד בכל שורה"><Textarea dir="ltr" className="min-h-24" value={codes} onChange={(e) => setCodes(e.target.value)} /></Field>
           <Button disabled={!codes.trim()} loading={addCodes.isPending} onClick={() => addCodes.mutate(undefined)}>הוסף למלאי</Button>
         </div>

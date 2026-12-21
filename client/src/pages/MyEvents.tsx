@@ -1,7 +1,7 @@
 import BrandLogo from '../components/BrandLogo';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input } from '../components/ui';
+import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Tabs, TabsContent, TabsList } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { fmtDateRange, kindLabel } from '../lib/format';
 import MyStudy, { StudyArea } from './MyStudy';
@@ -111,6 +111,10 @@ export default function MyEvents() {
               </span>
               <Button size="sm" onClick={logout}>התנתקות</Button>
             </Card>
+            <Tabs defaultValue="events">
+            {data.study && <TabsList tabs={[{ value: 'events', label: 'אירועים וסדנאות' }, { value: 'study', label: 'צא ולמד' }]} />}
+            <TabsContent value="events">
+            <div className="space-y-4">
             <Card>
               <h1 className="border-b border-slate-200 p-4 text-lg font-bold text-slate-900">אירועים וסדנאות שאני רשום/ה אליהם</h1>
               {done && <div className="p-3"><InlineAlert tone="green">{done}</InlineAlert></div>}
@@ -126,7 +130,7 @@ export default function MyEvents() {
               )}
             </Card>
             <h2 className="pt-2 text-lg font-bold text-slate-900">תכניות שאני משתתף/ת בהן</h2>
-            {!data.programs.length && !data.study && <Card><EmptyState title="אינך משתתף/ת באף תכנית כרגע" /></Card>}
+            {!data.programs.length && <Card><EmptyState title="אינך משתתף/ת באף תכנית כרגע" /></Card>}
             {data.programs.length > 0 && (
               <Card>
                 <ul aria-label="תכניות שלי" className="divide-y divide-slate-100">
@@ -138,7 +142,10 @@ export default function MyEvents() {
                 </ul>
               </Card>
             )}
-            {data.study && <MyStudy area={data.study} phone={phone} demoCode={data.demoCode} onChange={(d) => setData((p) => (p ? { ...p, ...d } : p))} />}
+            </div>
+            </TabsContent>
+            {data.study && <TabsContent value="study"><MyStudy area={data.study} phone={phone} demoCode={data.demoCode} onChange={(d) => setData((p) => (p ? { ...p, ...d } : p))} /></TabsContent>}
+            </Tabs>
             <UpdateDetails phone={phone} demoCode={data.demoCode} />
           </div>
         )}
