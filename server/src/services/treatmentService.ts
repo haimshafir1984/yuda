@@ -533,7 +533,7 @@ export async function setPayment(reportId: number, input: z.infer<typeof payment
   if (r.status !== 'APPROVED') throw new AppError(409, 'NOT_APPROVED', 'ניתן לעדכן סטטוס תשלום רק לדיווח מאושר');
   const upd = await prisma.treatmentMonthlyReport.update({
     where: { id: reportId },
-    data: { ...(input.therapistPaymentStatus && { therapistPaymentStatus: input.therapistPaymentStatus }), ...(input.copayPaymentStatus && { copayPaymentStatus: input.copayPaymentStatus }) },
+    data: { ...(input.therapistPaymentStatus && { therapistPaymentStatus: input.therapistPaymentStatus }), ...(input.copayPaymentStatus && { copayPaymentStatus: input.copayPaymentStatus, copayPaidAt: input.copayPaymentStatus === 'PAID' ? new Date() : null }) },
     include: { therapist: true },
   });
   return reportDto(upd);

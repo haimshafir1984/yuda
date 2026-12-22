@@ -5,6 +5,7 @@ import * as rsvp from '../services/rsvpService';
 import * as shabbat from '../services/shabbatService';
 import * as therapistReport from '../services/therapistReportService';
 import * as treatmentFeedback from '../services/treatmentFeedbackService';
+import * as copayPayment from '../services/copayPaymentService';
 import { fileName, rawFile } from './treatmentExtras';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
@@ -85,6 +86,11 @@ publicRouter.post('/vote/idea', asyncHandler(async (req, res) => {
 publicRouter.get('/therapist-report/:token', asyncHandler(async (req, res) => res.json(await therapistReport.publicForm(String(req.params.token)))));
 publicRouter.post('/therapist-report/:token/files', rawFile, asyncHandler(async (req, res) => res.status(201).json(await therapistReport.publicUpload(String(req.params.token), req.body, fileName(req.query.name)))));
 publicRouter.post('/therapist-report/:token', asyncHandler(async (req, res) => res.status(201).json(await therapistReport.publicSubmit(String(req.params.token), therapistReport.submitSchema.parse(req.body)))));
+
+// ----- תשלום השתתפות עצמית בשפ"ח (נדרים פלוס), בקישור אישי -----
+publicRouter.get('/treatment-copay/:token', asyncHandler(async (req, res) => res.json(await copayPayment.publicCopay(String(req.params.token)))));
+publicRouter.post('/treatment-copay/:token/start', asyncHandler(async (req, res) => res.status(201).json(await copayPayment.startPayment(String(req.params.token)))));
+publicRouter.get('/treatment-copay/:token/status', asyncHandler(async (req, res) => res.json(await copayPayment.paymentStatus(String(req.params.token)))));
 
 // ----- משוב מטופל בשפ"ח, בקישור אישי -----
 publicRouter.get('/treatment-feedback/:token', asyncHandler(async (req, res) => res.json(await treatmentFeedback.publicFeedback(String(req.params.token)))));

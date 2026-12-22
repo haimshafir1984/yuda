@@ -9,6 +9,7 @@ import { addDays, parseDateOnly, toDateOnly } from '../lib/dates';
 import { sendToContact, sendToMember } from '../messaging/messageService';
 import { registerTickHook } from '../messaging/scheduler';
 import type { TemplateKey } from '../messaging/templates';
+import { nedarimEnabled, payLink, retryUnverified } from './copayPaymentService';
 import { monthLabel, pauseTreatment, reportDto, treatmentDto } from './treatmentService';
 import { FEEDBACK_KINDS, FeedbackKind, feedbackQuestions } from './treatmentFeedbackService';
 
@@ -29,8 +30,11 @@ const treatmentInclude = { member: true, currentTherapist: true } as const;
 const loadTreatment = (id: number) => prisma.psychologicalTreatment.findUniqueOrThrow({ where: { id }, include: treatmentInclude });
 type Loaded = Awaited<ReturnType<typeof loadTreatment>>;
 
-const toMember = (t: Loaded, key: TemplateKey, vars: Record<string, string | number> = {}) =>
-  sendToMember({ memberId: t.memberId, templateKey: key, vars, related: { type: 'TREATMENT', id: t.id } });
+const toMember = (t: Loaded, key: TemplateKey, vars: Record<string, string | number> = {}, appendLine?: string) =>
+  sendToMember({ memberId: t.memberId, templateKey: key, vars, related: { type: 'TREATMENT', id: t.id }, appendLine });
+
+/** שורת קישור לתשלום מקוון, רק כשהסליקה מוגדרת */
+const payLine = async (reportId: number) => (nedarimEnabled() ? `לתשלום מאובטח: ${await payLink(reportId)}` : undefined);
 
 const toTherapist = async (t: Loaded, key: TemplateKey, vars: Record<string, string | number> = {}) => {
   const th = t.currentTherapist;
@@ -66,9 +70,10 @@ export async function afterApproval(reportId: number) {
   }
   if (r.copayTotal > 0 && r.copayPaymentStatus === 'PENDING') {
     await prisma.treatmentMonthlyReport.update({ where: { id: reportId }, data: { copayDemandSentAt: now } });
+    const line = await payLine(reportId).catch(() => undefined);
     await quietly(() => toMember(t, 'treatment.copay.demand', {
       חודש: month, פגישות: r.sessionsHeld, ביטולים: r.paidCancellations, 'מחיר לפגישה': r.copayPerSession, סכום: r.copayTotal,
-    }));
+    }, line));
   }
   await quietly(() => noticeSessionsLeft(report.treatmentId, now));
   await quietly(() => evaluateFeedback(report.treatmentId, now));
@@ -153,6 +158,7 @@ async function feedbackTick(now: Date) {
 export const netPlus30 = (d: Date) => addDays(dateOnly(new Date(d.getFullYear(), d.getMonth() + 1, 0)), 30);
 
 async function paymentTick(now: Date) {
+  await quietly(() => retryUnverified());
   const today = dateOnly(now);
   const waiting = await prisma.treatmentMonthlyReport.findMany({ where: { therapistPaymentStatus: 'ACCOUNTING', accountingAt: { not: null } } });
   for (const r of waiting) if (today >= netPlus30(r.accountingAt!)) await prisma.treatmentMonthlyReport.update({ where: { id: r.id }, data: { therapistPaymentStatus: 'PAID' } });
@@ -169,7 +175,8 @@ async function paymentTick(now: Date) {
     }
     if (daysSince(report.copayLastReminderAt ?? report.copayDemandSentAt!, now) >= REMINDER_EVERY_DAYS) {
       await prisma.treatmentMonthlyReport.update({ where: { id: report.id }, data: { copayLastReminderAt: now } });
-      await quietly(() => toMember(t, 'treatment.copay.reminder', { חודש: month, סכום: r.copayTotal }));
+      const line = await payLine(report.id).catch(() => undefined);
+      await quietly(() => toMember(t, 'treatment.copay.reminder', { חודש: month, סכום: r.copayTotal }, line));
     }
   }
 }

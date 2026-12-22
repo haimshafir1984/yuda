@@ -372,6 +372,9 @@ model TreatmentMonthlyReport {
   copayDemandSentAt   DateTime?
   copayLastReminderAt DateTime?
   copayOverdueAt      DateTime? // 30 יום בלי תשלום
+  copayPayToken       String?   @unique // קישור תשלום אישי (נדרים פלוס)
+  copayPaidAt         DateTime?
+  copayPayments       TreatmentCopayPayment[]
   @@unique([treatmentId, therapistId, year, month])
 }
 
@@ -2379,4 +2382,21 @@ model MutualAttendance {
   participant MutualParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
 
   @@id([sessionId, participantId])
+}
+
+/// ניסיון תשלום השתתפות עצמית בנדרים פלוס. ref נשלח כ-Param2 וחוזר ב-Callback להצלבה
+model TreatmentCopayPayment {
+  id            Int       @id @default(autoincrement())
+  reportId      Int
+  ref           String    @unique
+  amount        Float
+  status        String    @default("PENDING") // PENDING | PAID | FAILED | DUPLICATE | MISMATCH
+  nedarimId     String? // מזהה העסקה שהוקמה (CreateTransaction)
+  historyId     String? // מזהה העסקה בהיסטוריית נדרים
+  confirmation  String?
+  lastNum       String?
+  errorMessage  String?
+  paidAt        DateTime?
+  createdAt     DateTime  @default(now())
+  report        TreatmentMonthlyReport @relation(fields: [reportId], references: [id])
 }

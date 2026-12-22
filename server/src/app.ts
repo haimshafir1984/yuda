@@ -8,6 +8,7 @@ import { rateLimit, sameOrigin, securityHeaders } from './auth/hardening';
 import { attachUser, requireAccess } from './auth/middleware';
 import { errorHandler } from './http';
 import { adminRouter, authRouter } from './routes/auth';
+import { nedarimWebhookRouter } from './routes/nedarimWebhook';
 import { meRouter } from './routes/me';
 import { homeRouter } from './routes/home';
 import { memberImportRouter } from './routes/memberImport';
@@ -41,6 +42,8 @@ export function createApp() {
   if (!isReal()) app.use(cors()); // במצב אמיתי הלקוח והשרת באותו מקור בלבד
   app.use('/api', accessLogger);
   app.use('/api', sameOrigin);
+  // עדכוני סליקה מנדרים פלוס: הגוף הגולמי נדרש לאימות החתימה, ולכן לפני פרסר ה-JSON. לא עובר הזדהות משתמשים, החתימה היא ההוכחה
+  app.use('/api/webhooks/nedarim', rateLimit('nedarim', 120), nedarimWebhookRouter);
   const jsonBody = express.json({ limit: '1mb' });
   // ייבוא חברים מקבל קובץ גדול יותר, והפרסר שלו פועל בנתיב עצמו, אחרי הזדהות והרשאה
   app.use((req, res, next) => (req.path.startsWith('/api/members/import') ? next() : jsonBody(req, res, next)));

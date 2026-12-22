@@ -62,6 +62,7 @@ import TreatmentCard from './pages/treatments/TreatmentCard';
 import TherapistReportsPage from './pages/treatments/TherapistReportsPage';
 import { IntakeCard, IntakeList } from './pages/treatments/TreatmentIntakes';
 import PublicTherapistReport from './pages/PublicTherapistReport';
+import PublicCopayPay from './pages/PublicCopayPay';
 import PublicTreatmentFeedback from './pages/PublicTreatmentFeedback';
 import { FeedbackQuestionsPage, SnapshotPage } from './pages/treatments/TreatmentAutomationUi';
 import TreatmentCreate from './pages/treatments/TreatmentCreate';
@@ -134,6 +135,7 @@ export default function App() {
       <Route path="/shabbat/:token" element={<ShabbatRsvpPage />} />
       <Route path="/therapist-report/:token" element={<PublicTherapistReport />} />
       <Route path="/treatment-feedback/:token" element={<PublicTreatmentFeedback />} />
+      <Route path="/pay/copay/:token" element={<PublicCopayPay />} />
       <Route path="/coming-soon" element={<ComingSoonPage />} />
       <Route path="/vote" element={<PublicVotePage />} />
       <Route path="/invite/:token" element={<InvitationPage />} />

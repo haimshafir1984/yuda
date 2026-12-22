@@ -10,7 +10,7 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
     // קישורים אישיים מכילים טוקן: הכתובת לא נשלחת לאתרים אחרים
     'Referrer-Policy': 'no-referrer',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://www.matara.pro https://matara.pro; frame-ancestors 'none'",
   });
   if (req.path.startsWith('/api')) res.set('Cache-Control', 'no-store');
   if (isReal() && cookieSecure()) res.set('Strict-Transport-Security', 'max-age=31536000');
