@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(() => {
   setCreateTransactionForTests(null);
   setHistoryForTests(null);
-  for (const k of ['NEDARIM_API_PASSWORD', 'NEDARIM_MOSAD', 'NEDARIM_API_VALID', 'NEDARIM_WEBHOOK_SECRET']) delete process.env[k];
+  for (const k of ['NEDARIM_ALLOWED_IPS', 'NEDARIM_API_PASSWORD', 'NEDARIM_MOSAD', 'NEDARIM_API_VALID', 'NEDARIM_WEBHOOK_SECRET']) delete process.env[k];
 });
 
 const tokenOf = async (reportId: number) => (await prisma.treatmentMonthlyReport.findUniqueOrThrow({ where: { id: reportId } })).copayPayToken!;
@@ -114,7 +114,7 @@ describe('תשלום השתתפות עצמית בנדרים פלוס', () => {
     await callback(ref, body, sign(raw, String(Math.floor(Date.now() / 1000) - 3600))).expect(401);
     await api().post(`/api/webhooks/nedarim/${ref}`).set('content-type', 'application/json').send(raw).expect(401);
     delete process.env.NEDARIM_WEBHOOK_SECRET;
-    await callback(ref, body, sign(raw)).expect(503);
+    await callback(ref, body, sign(raw)).expect(403);
     expect((await prisma.treatmentMonthlyReport.findUniqueOrThrow({ where: { id } })).copayPaymentStatus).toBe('PENDING');
   });
 
@@ -196,7 +196,52 @@ describe('תשלום השתתפות עצמית בנדרים פלוס', () => {
 
     it('בלי חתימה ובלי מפתח API: נדחה', async () => {
       const { ref, body } = await setup();
+      delete process.env.NEDARIM_ALLOWED_IPS;
       delete process.env.NEDARIM_API_PASSWORD;
+      await post(ref, body).expect(403);
+    });
+  });
+
+  describe('בלי חתימה ובלי מפתח API: מזהה סודי, סכום וכתובת מקור', () => {
+    const setup = async () => {
+      delete process.env.NEDARIM_WEBHOOK_SECRET;
+      const id = await approvedReport();
+      const token = await tokenOf(id);
+      await api().post(`/api/public/treatment-copay/${token}/start`).expect(201);
+      const ref = created[0].Param2;
+      return { id, ref, body: { Status: 'OK', Amount: '250', TransactionId: '777', ID: '9001', Confirmation: '0012345', Param2: ref } };
+    };
+    const post = (ref: string, body: object, ip?: string) => {
+      const r = api().post(`/api/webhooks/nedarim/${ref}`).set('content-type', 'application/json');
+      return (ip ? r.set('X-Forwarded-For', ip) : r).send(JSON.stringify(body));
+    };
+    const paid = async (id: number) => (await prisma.treatmentMonthlyReport.findUniqueOrThrow({ where: { id } })).copayPaymentStatus;
+
+    it('מכתובת של נדרים, בסכום ובמזהה הנכונים: מסומן שולם', async () => {
+      process.env.NEDARIM_ALLOWED_IPS = '127.0.0.1,::1';
+      const { id, ref, body } = await setup();
+      await post(ref, body).expect(200);
+      expect(await paid(id)).toBe('PAID');
+    });
+
+    it('מכתובת אחרת: נדחה ולא מסומן', async () => {
+      process.env.NEDARIM_ALLOWED_IPS = '18.196.146.117';
+      const { id, ref, body } = await setup();
+      await post(ref, body).expect(403);
+      expect(await paid(id)).toBe('PENDING');
+    });
+
+    it('מזהה לא מוכר או סכום שונה: לא מסומן', async () => {
+      process.env.NEDARIM_ALLOWED_IPS = '127.0.0.1,::1';
+      const { id, ref, body } = await setup();
+      await post('11111111-1111-1111-1111-111111111111', body).expect(200);
+      await post(ref, { ...body, Amount: '5' }).expect(200);
+      expect(await paid(id)).toBe('PENDING');
+    });
+
+    it('בלי הגדרות סליקה בכלל: נדחה', async () => {
+      const { ref, body } = await setup();
+      delete process.env.NEDARIM_MOSAD;
       await post(ref, body).expect(503);
     });
   });

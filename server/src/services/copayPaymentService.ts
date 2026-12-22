@@ -8,8 +8,11 @@
  *  3. "שולם" נקבע רק לפי ה-Callback שרת-אל-שרת מנדרים (חתום HMAC), אחרי הצלבה של הסכום והמזהה.
  *     התגובה בדפדפן (TransactionResponse) משמשת רק לחוויית המשתמש.
  *
- * הוכחה שהעדכון אמיתי: חתימת HMAC (אם הוגדר NEDARIM_WEBHOOK_SECRET), ואחרת אימות מול הסטוריית העסקאות של נדרים
- * עם מפתח ה-API (NEDARIM_API_PASSWORD). אחד מהשניים חובה.
+ * הוכחה שהעדכון אמיתי, לפי מה שמוגדר (מהחזק לחלש):
+ *  - NEDARIM_WEBHOOK_SECRET: חתימת HMAC.
+ *  - NEDARIM_API_PASSWORD: אימות מול הסטוריית העסקאות של נדרים.
+ *  - בלי שניהם: מזהה הניסיון (ref) הוא הסוד. הוא נשלח רק לנדרים (בכתובת ה-CallBack) ולא לדפדפן, ובנוסף
+ *    העדכון חייב להגיע מכתובות ה-IP של נדרים, והסכום ומזהה העסקה חייבים להתאים.
  * הגדרות בסביבה (שמות בלבד, הערכים לא בקוד ולא ב-Git): NEDARIM_MOSAD, NEDARIM_API_VALID, NEDARIM_API_PASSWORD, NEDARIM_WEBHOOK_SECRET.
  */
 import crypto from 'crypto';
@@ -28,6 +31,8 @@ export const nedarimConfig = () => ({
   mosad: (process.env.NEDARIM_MOSAD ?? '').trim(),
   apiValid: (process.env.NEDARIM_API_VALID ?? '').trim(),
   apiPassword: (process.env.NEDARIM_API_PASSWORD ?? '').trim(),
+  // כתובות המקור של ה-Callback לפי נדרים (קובץ ציבורי: matara.pro/nedarimplus/webhook-ips.txt). אפשר לעקוף בהגדרה
+  allowedIps: (process.env.NEDARIM_ALLOWED_IPS ?? '18.196.146.117,18.194.219.73').split(',').map((s) => s.trim()).filter(Boolean),
   // כמה מפתחות מופרדים בפסיק: בהחלפת מפתח מקבלים את הישן והחדש יחד
   secrets: (process.env.NEDARIM_WEBHOOK_SECRET ?? '').split(',').map((s) => s.trim()).filter(Boolean),
 });
@@ -159,11 +164,17 @@ export function verifySignature(rawBody: Buffer, headers: Record<string, string 
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 
 /** מעבד עדכון מנדרים. מחזיר את הסטטוס ל-HTTP ואת התוצאה ליומן */
-export async function handleCallback(ref: string, rawBody: Buffer, headers: Record<string, string | string[] | undefined>): Promise<{ http: number; body: Record<string, unknown> }> {
+const normalizeIp = (ip?: string | null) => (ip ?? '').replace(/^::ffff:/, '');
+
+export async function handleCallback(ref: string, rawBody: Buffer, headers: Record<string, string | string[] | undefined>, ip?: string | null): Promise<{ http: number; body: Record<string, unknown> }> {
   const cfg = nedarimConfig();
-  // בלי הוכחת מקור לא מקבלים עדכון: אחרת כל מי שמנחש את הכתובת יכול לסמן תשלום
-  if (!cfg.secrets.length && !cfg.apiPassword) return { http: 503, body: { error: 'NOT_CONFIGURED' } };
+  if (!nedarimEnabled()) return { http: 503, body: { error: 'NOT_CONFIGURED' } };
   const signed = cfg.secrets.length > 0;
+  // בלי חתימה ובלי מפתח API המזהה הסודי הוא ההוכחה, והעדכון חייב להגיע מכתובות נדרים
+  if (!signed && !cfg.apiPassword && !cfg.allowedIps.includes(normalizeIp(ip))) {
+    console.warn('[nedarim] callback rejected: source address is not a Nedarim address');
+    return { http: 403, body: { error: 'BAD_SOURCE' } };
+  }
   if (signed && !verifySignature(rawBody, headers)) {
     console.warn('[nedarim] callback rejected: bad signature or timestamp');
     return { http: 401, body: { error: 'BAD_SIGNATURE' } };
@@ -196,7 +207,7 @@ export async function handleCallback(ref: string, rawBody: Buffer, headers: Reco
 
   if (payment.status === 'PAID') return { http: 200, body: { ok: true, WEBDocID: payment.id } }; // עדכון כפול של אותה עסקה
   const historyId = str(data.ID);
-  if (!signed) {
+  if (!signed && cfg.apiPassword) {
     // בלי חתימה: העסקה חייבת להופיע בהסטוריית נדרים עם אותו סכום
     const v = await verifyInHistory(payment, historyId);
     if (v === 'ERROR') {
