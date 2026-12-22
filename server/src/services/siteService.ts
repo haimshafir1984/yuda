@@ -227,7 +227,7 @@ const REMINDER_MESSAGE = 'רשמנו. נשלח לך הודעה כשתיפתח ה
 const BLOCKED_MESSAGE = 'לא ניתן להשלים את הבקשה דרך האתר. אנא פנו למשרד הארגון.';
 
 const phoneField = z.string({ required_error: 'יש להזין מספר טלפון' }).trim().min(1, 'יש להזין מספר טלפון');
-export const scholarshipApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(4000).optional() });
+export const scholarshipApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(4000).optional(), responses: scholarships.applyAnswersSchema });
 export const reminderSchema = z.object({ phone: phoneField });
 
 /** חבר לפי טלפון. מורחק נדחה בהודעה כללית, בלי לגלות את הסיבה */
@@ -242,7 +242,8 @@ export async function applyForScholarship(cycleId: number, input: z.infer<typeof
   await scholarships.assertTakesApplications(cycleId);
   const memberId = await allowedMember(input.phone);
   try {
-    await scholarships.addCandidate(cycleId, { memberId, answers: input.answers || null });
+    const answers = await scholarships.formatApplicationAnswers(cycleId, input.responses, input.answers || null);
+    await scholarships.addCandidate(cycleId, { memberId, answers });
   } catch (e) {
     if (e instanceof AppError && e.code === 'DUPLICATE') throw new AppError(409, 'ALREADY_APPLIED', 'כבר הגשת מועמדות למחזור זה, ואין צורך להגיש שוב.');
     throw e;

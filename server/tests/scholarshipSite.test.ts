@@ -49,7 +49,7 @@ describe('מחזורים פתוחים להרשמה', () => {
     await cycle(); // טיוטה: לא מוצג
     const NULLS = { registrationOpensAt: null, closedNote: null, applyUntil: null, seats: null, applyNote: null };
     const res = (await api().get(`${SITE}/cycles`).expect(200)).body;
-    expect(res.items).toEqual([{ id, name: 'נופל וקם', year: 2027, startDate: '2027-10-12', weekday: 2, status: 'OPEN', ...NULLS, subtitle: null, ...CONTENT, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null, editUrl: `/scholarships/${id}` }]);
+    expect(res.items).toEqual([{ id, name: 'נופל וקם', year: 2027, startDate: '2027-10-12', weekday: 2, status: 'OPEN', ...NULLS, questions: [], subtitle: null, ...CONTENT, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null, editUrl: `/scholarships/${id}` }]);
   });
 
   it('SOON, RUNNING ו-FINISHED מוצגים עם השדות החדשים, והגשה כשלא OPEN נדחית', async () => {

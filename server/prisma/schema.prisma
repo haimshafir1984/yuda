@@ -1877,6 +1877,7 @@ model ScholarshipCycle {
   candidates   ScholarshipCandidate[]
   participants ScholarshipParticipant[]
   tasks        ScholarshipTask[]
+  questions    ScholarshipQuestion[]
 }
 
 model ScholarshipLecturer {
@@ -2399,4 +2400,30 @@ model TreatmentCopayPayment {
   paidAt        DateTime?
   createdAt     DateTime  @default(now())
   report        TreatmentMonthlyReport @relation(fields: [reportId], references: [id])
+}
+
+/// שאלות טופס הגשת המועמדות למחזור מלגות. האתר שואב אותן מכאן. התשובות נשמרות כטקסט בשורת המועמד
+model ScholarshipQuestion {
+  id        Int     @id @default(autoincrement())
+  cycleId   Int
+  text      String
+  type      String // TEXT | SINGLE_CHOICE | MULTI_CHOICE
+  required  Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  cycle   ScholarshipCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  options ScholarshipQuestionOption[]
+
+  @@index([cycleId])
+}
+
+model ScholarshipQuestionOption {
+  id         Int    @id @default(autoincrement())
+  questionId Int
+  label      String
+  sortOrder  Int    @default(0)
+
+  question ScholarshipQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
 }

@@ -271,6 +271,8 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 שדות התוכן נוספו ב-15.12 (תוספת בלבד). `shortDescription` ו-`richDescription` תמיד מלאים, כי אי אפשר לפתוח הרשמה בלי תוכן. `richDescription` הוא Markdown מצומצם, בדיוק כמו בסדנאות (ראו למעלה). לא להעביר HTML.
 
+**`questions` (נוסף ב-22.12, תוספת בלבד):** שאלות טופס ההגשה של המחזור, כפי שהוגדרו ב-CRM (לשונית "שאלות מועמדות"). מערך ריק = אין שאלות מובנות, והטופס נשאר שדה טקסט חופשי אחד (`answers`). כל שאלה: `{ "id": 7, "text": "…", "type": "TEXT | SINGLE_CHOICE | MULTI_CHOICE", "required": true, "options": [{ "id": 11, "label": "…" }] }`, בסדר התצוגה. `options` ריק בשאלת `TEXT`.
+
 `weekday`: 0 ראשון עד 6 שבת. `startDate` ו-`weekday` יכולים להיות `null`. את `id` רואים גם ב-CRM בכרטיס המחזור ("מספר המחזור לבונה האתר").
 
 ### `POST /scholarships/cycles/{id}/apply`
@@ -279,12 +281,14 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 { "phone": "050-0000000", "answers": "טקסט חופשי, לא חובה" }
 ```
 
-- `answers`: טקסט אחד עד 4000 תווים. שאלות הטופס עוד לא הוגדרו באפיון. אם בטופס כמה שדות, לשלוח אותם כשורות "שאלה: תשובה".
+- `answers`: טקסט חופשי עד 4000 תווים. במחזור בלי `questions` זה השדה היחיד. במחזור עם שאלות הוא נשמר כ"הערות נוספות" (לא חובה).
+- `responses` (נוסף ב-22.12): במחזור עם `questions`, תשובה לכל שאלה: `[{ "questionId": 7, "textValue": "…" }, { "questionId": 8, "optionId": 11 }, { "questionId": 9, "optionIds": [12, 13] }]`. `TEXT` משתמש ב-`textValue`, `SINGLE_CHOICE` ב-`optionId`, `MULTI_CHOICE` ב-`optionIds`. שאלת חובה בלי תשובה, או אפשרות לא תקפה, מחזירה `422 ANSWERS_INVALID` עם `error.details.errors` (מפתח = `questionId`, ערך = הודעה להצגה ליד השאלה).
 - תשובה `201 {"ok":true,"message":"…"}`. את `message` מציגים בסוף התהליך. ה-CRM שולח לחבר גם הודעה.
 
 | קוד | מתי |
 |---|---|
 | `NOT_A_MEMBER` 404 | הטלפון לא של חבר |
+| `ANSWERS_INVALID` 422 | תשובות חסרות או לא תקפות (ראו `responses`) |
 | `ALREADY_APPLIED` 409 | כבר הוגשה מועמדות למחזור הזה |
 | `REGISTRATION_CLOSED` 409 | ההרשמה למחזור סגורה |
 | `NOT_FOUND` 404 | אין מחזור כזה |

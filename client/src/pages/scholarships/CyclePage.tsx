@@ -9,6 +9,7 @@ import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
 import ContentTab from './ContentTab';
 import { ReminderNotice } from './Reminders';
+import QuestionsTab from './QuestionsTab';
 import SessionPlanner from './SessionPlanner';
 import {
   Candidate, CycleDetail, CycleStatus, Participant, Participation, ProgramMain, Session, Task,
@@ -293,6 +294,7 @@ function ParticipantsTab({ c, canEdit }: Props) {
           {openRejected && <CandidateDialog candidate={openRejected} canEdit={false} onClose={() => setOpenRejected(null)} />}
         </div>
       )}
+      {showIntake && intake && <CandidateDialog candidate={intake} canEdit={false} onClose={() => setShowIntake(false)} />}
       {open && (
         <Dialog
           open onOpenChange={(o) => { if (!o) { setOpenId(null); setShowIntake(false); } }} wide title={open.fullName} description={participationLabel[open.participation]}
@@ -303,16 +305,6 @@ function ParticipantsTab({ c, canEdit }: Props) {
         >
           <div className="space-y-3 text-sm">
             <p>סטטוס: {open.status === 'ACTIVE' ? 'משתתף כעת' : `יצא מהמחזור${open.leftAt ? ` ב-${fmtDate(open.leftAt)}` : ''}`}</p>
-            <button type="button" className="text-teal-700 hover:underline" aria-expanded={showIntake} onClick={() => setShowIntake(!showIntake)}>{showIntake ? 'הסתר פרטי קבלה' : 'הצג פרטי קבלה'}</button>
-            {showIntake && (
-              <div className="space-y-1 rounded-md bg-slate-50 p-3">
-                <p>התקבל ב-{fmtDate(open.acceptedAt)}{intake?.decidedByName ? ` (${intake.decidedByName})` : ''}</p>
-                {intake?.submittedAt && <p>מועמדות הוגשה ב-{fmtDate(intake.submittedAt)}</p>}
-                {intake?.interviewDate && <p>ראיון: {fmtDate(intake.interviewDate)}{intake.interviewer ? ` עם ${intake.interviewer}` : ''}</p>}
-                {intake?.interviewNote && <p>הערת המראיין: {intake.interviewNote}</p>}
-                <p className="whitespace-pre-wrap">{intake?.answers ?? <span className="text-slate-500">תשובות המועמד מהטופס באתר יוצגו כאן.</span>}</p>
-              </div>
-            )}
             <p>השתתף ב-{open.eligibility.attended} מפגשים מתוך {open.eligibility.held}, סה״כ {open.eligibility.percent}%.</p>
             <table className="w-full text-right">
               <caption className="sr-only">זכאות לפי חודש</caption>
@@ -334,6 +326,7 @@ function ParticipantsTab({ c, canEdit }: Props) {
             <p>בונוס סוף תכנית: {c.bonusAmount && c.bonusMinPercent ? `${fmtMoney(c.bonusAmount)} ל-${c.bonusMinPercent}% השתתפות. ${open.eligibility.specialBonus > 0 ? `הוענק: ${fmtMoney(open.eligibility.specialBonus)}` : 'יחושב כשהמחזור יסומן כהסתיים.'}` : 'לא הוגדר במחזור.'}</p>
             <p className="text-slate-500">משוב אמצע ומשוב סוף: יוצגו כאן כשיווצרו.</p>
             <p className="text-base font-semibold">סך המלגה עד עכשיו: {fmtMoney(open.eligibility.total)}</p>
+            <p>{intake ? <button type="button" className="text-teal-700 hover:underline" onClick={() => setShowIntake(true)}>הצג פרטי קבלה לתכנית</button> : <span className="text-slate-500">אין כרטיס מועמדות למשתתף זה (נוסף ישירות).</span>}</p>
           </div>
         </Dialog>
       )}
@@ -357,6 +350,7 @@ function SessionsTab({ c, canEdit, focusId, onFocused }: Props & { focusId?: num
     onFocused?.();
   }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [planning, setPlanning] = useState(false);
+  const started = c.status !== 'UPCOMING';
   const remove = useAction((id: number) => api.del(`/scholarships/sessions/${id}`), { success: 'המפגש נמחק' });
   const columns: Column<Session>[] = [
     { key: 'd', header: 'תאריך', cell: (s) => <span className={notYet(s) ? 'text-slate-400' : undefined}>{fmtDate(s.date)}{s.startTime ? ` ${s.startTime}${s.endTime ? `-${s.endTime}` : ''}` : ''}</span> },
@@ -377,9 +371,16 @@ function SessionsTab({ c, canEdit, focusId, onFocused }: Props & { focusId?: num
       <InlineAlert tone="blue">הנוכחות מסומנת ידנית. החיבור לשעון טביעת האצבע עוד לא קיים. לפי האפיון, איחור של 10 דקות ומעלה נחשב חיסור.</InlineAlert>
       <Card>
         {(c.weekday === null || !c.startDate) && <div className="border-b border-slate-200 p-3"><InlineAlert>רשימת המפגשים נוצרת אוטומטית כשמגדירים בפרטים הבסיסיים יום בשבוע ותאריך התחלה.</InlineAlert></div>}
-        {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מפגש'}</Button></div>}
-        {planning && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
+        {canEdit && !started && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מפגש'}</Button></div>}
+        {planning && !started && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
         <DataTable caption="מפגשים וימי גיבוש" columns={columns} rows={c.sessions} rowKey={(s) => s.id} empty={<EmptyState title="עוד לא הוגדרו מפגשים" />} />
+        {/* אחרי שהמחזור התחיל, עריכת התכנית נשארת אפשרית אבל קטנה ובתחתית, כדי שלא ילחצו עליה בטעות */}
+        {canEdit && started && (
+          <div className="border-t border-slate-200 p-3">
+            <button type="button" className="text-xs text-slate-500 underline hover:text-slate-700" aria-expanded={planning} onClick={() => (planning || window.confirm('המחזור כבר התחיל. להוסיף מפגש לתכנית?')) && setPlanning(!planning)}>{planning ? 'סגירת הוספת מפגש' : 'הוספת מפגש לתכנית שכבר התחילה'}</button>
+            {planning && <div className="mt-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
+          </div>
+        )}
       </Card>
       {marking && <AttendanceDialog session={marking} participants={c.participants} onClose={() => setMarking(null)} />}
       {editing && <SessionDialog session={editing} c={c} onClose={() => setEditing(null)} />}
@@ -498,6 +499,7 @@ export default function CyclePage() {
   const tabs = [
     { value: 'details', label: 'פרטים בסיסיים' },
     { value: 'content', label: 'תוכן לאתר' },
+    { value: 'questions', label: 'שאלות מועמדות' },
     { value: 'lecturers', label: 'מרצים' },
     ...(showCandidates ? [{ value: 'candidates', label: c.pendingCandidates ? `מועמדים (${c.pendingCandidates} ממתינים)` : 'מועמדים' }] : []),
     { value: 'participants', label: 'משתתפים' },
@@ -521,6 +523,7 @@ export default function CyclePage() {
         <TabsList tabs={tabs} />
         <TabsContent value="details"><DetailsTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="content"><ContentTab key={c.id} c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="questions"><QuestionsTab key={c.id} cycleId={c.id} canEdit={canEdit} /></TabsContent>
         <TabsContent value="lecturers">
           <Card className="space-y-4 p-4">
             <LecturersEditor cycleId={c.id} lecturers={c.lecturers} disabled={!canEdit} sessionsFor={!running ? undefined : (l) => {
