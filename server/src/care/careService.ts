@@ -220,7 +220,11 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
       // כל ההתערבויות נרשמות מול "תהליך ליווי על ידי עו"ס", מתחת לכותרת משנה לפי הקטגוריה. מול הצרכים אין מימוש
       for (const l of interventionLines(e)) (swSections[l.section] ??= []).push({ date: toDateOnly(e.date)!, text: l.text });
       // קישור לגורם חיצוני בפגישה מתועד מול סוג המענה שנבחר
-      if (e.responseCode?.startsWith('REF:')) push(e.responseCode, e.date, e.partnerName ?? 'גורם חיצוני');
+      // ליד שם הגורם מוצג סטטוס ההפניה הנוכחי (אותה פגישה יוצרת הפניה עם אותו שם ותאריך)
+      if (e.responseCode?.startsWith('REF:')) {
+        const ref = p.referrals.find((r) => r.orgName === e.partnerName && toDateOnly(r.referredAt) === toDateOnly(e.date));
+        push(e.responseCode, e.date, `${e.partnerName ?? 'גורם חיצוני'}${ref ? ` (${REFERRAL_STATUS[ref.status] ?? ref.status})` : ''}`);
+      }
     }
   }
 

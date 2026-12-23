@@ -214,6 +214,8 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect(second.body.realization.successfulReferrals).toHaveLength(1);
     // מתועד מול סוג המענה שנבחר, גם אם לא תוכנן
     expect(second.body.realization.byResponse['REF:MENTORING']).toHaveLength(2);
+    // ליד שם הגורם מוצג סטטוס ההפניה
+    expect(second.body.realization.byResponse['REF:MENTORING'][0].text).toContain('מרכז הזדמנות (');
   });
 
   it('מימוש: נוכחות בפעילות ששייכת למענה משתבצת אוטומטית, ופעילות לא מתועדת מוזנת ידנית', async () => {
