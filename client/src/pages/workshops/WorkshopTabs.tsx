@@ -7,7 +7,7 @@ import {
   Badge, Button, Card, Checkbox, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Ltr, Select, Spinner,
 } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
-import { fmtDate, fmtDateTime, fmtTimeRange, todayStr } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtTimeRange } from '../../lib/format';
 import { uploadFile } from '../../components/FileUpload';
 import QuestionInput, { AnswerValue, QuestionDef, isMissing, toAnswerInput } from '../../components/QuestionInput';
 import { questionTypeLabel } from '../../lib/format';
@@ -492,19 +492,11 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
   const atts = useQueries({ queries: started.map((s) => ({ queryKey: ['session-attendance', s.id], queryFn: () => api.get<SessionAttendance>(`/sessions/${s.id}/attendance`) })) });
 
   const [pending, setPending] = useState<string | null>(null);
-  const [absentFor, setAbsentFor] = useState<number | null>(null);
   const [linkFor, setLinkFor] = useState<number | null>(null);
   const [linkEmail, setLinkEmail] = useState('');
   const sendLink = useAction(() => api.post<{ sentTo: string }>(`/sessions/${linkFor}/attendance-link`, linkEmail.trim() ? { email: linkEmail.trim() } : {}), {
     success: 'הקישור נשלח למייל', onSuccess: () => { setLinkFor(null); setLinkEmail(''); },
   });
-  const bulk = useAction(
-    async (v: { sessionId: number; status: AttendanceStatus; rows: { registrationId: number }[] }) => {
-      await Promise.all(v.rows.map((r) => api.put(`/sessions/${v.sessionId}/attendance`, { registrationId: r.registrationId, status: v.status === 'UNMARKED' ? null : v.status })));
-    },
-    { success: 'הנוכחות נשמרה' },
-  );
-  const markAbsent = useAction(() => api.post(`/sessions/${absentFor}/attendance/mark-absent`), { success: 'הנוכחות נשמרה', onSuccess: () => setAbsentFor(null) });
   const mark = useAction(
     (v: { sessionId: number; registrationId: number; status: AttendanceStatus }) => {
       setPending(`${v.sessionId}:${v.registrationId}`);
@@ -534,7 +526,6 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
     people.set(r.registrationId, p);
   }
   const rowOf = (i: number, registrationId: number) => data[i].rows.find((r) => r.registrationId === registrationId);
-  const absentData = absentFor ? data.find((d) => d.session.id === absentFor) : undefined;
 
   return (
     <Card>
@@ -552,10 +543,7 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
                     {d.summary.unmarked > 0 && <Badge tone="amber">טרם סומנו {d.summary.unmarked}</Badge>}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ sessionId: d.session.id, status: 'PRESENT', rows: d.rows })}>✓ כולן</Button>
-                    <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ sessionId: d.session.id, status: 'UNMARKED', rows: d.rows })}>✗ ניקוי</Button>
                     <Button size="sm" onClick={() => setLinkFor(d.session.id)}>קישור לנייד</Button>
-                    {d.summary.unmarked > 0 && d.session.date <= todayStr() && <Button size="sm" onClick={() => setAbsentFor(d.session.id)}>את כל שלא סומן: לא הגיע</Button>}
                   </div>
                 </th>
               ))}
@@ -596,15 +584,7 @@ export function AttendanceTab({ workshop }: { workshop: Workshop }) {
       >
         <Field label="למייל אחר (לא חובה)" hint="ריק: נשלח למייל שמוגדר למשתמש שלך"><Input ltr type="email" value={linkEmail} onChange={(e) => setLinkEmail(e.target.value)} /></Field>
       </Dialog>
-      <ConfirmDialog
-        open={absentFor !== null}
-        onOpenChange={(o) => !o && setAbsentFor(null)}
-        title='סימון "לא הגיע"'
-        description={absentData ? `${absentData.summary.unmarked === 1 ? 'נרשם אחד שעוד לא סומן יירשם כ"לא הגיע", והדבר ייספר בחריגות שלו' : `${absentData.summary.unmarked} נרשמים שעוד לא סומנו יירשמו כ"לא הגיע", והדבר ייספר בחריגות שלהם`} (מפגש ${absentData.session.number}).` : ''}
-        confirmLabel="סימון"
-        loading={markAbsent.isPending}
-        onConfirm={() => markAbsent.mutate(undefined)}
-      />
+      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">כל לחיצה על הריבוע משנה את הסימון: · טרם סומן, ✓ הגיע, ✗ לא הגיע. כדי לסמן ✗ יש ללחוץ פעמיים.</p>
       <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">"לא הגיע" ו"טרם סומן" הם מצבים נפרדים: רק "לא הגיע" נספר כאי-הגעה בחריגות החבר ובחסימת ההרשמה.</p>
     </Card>
   );

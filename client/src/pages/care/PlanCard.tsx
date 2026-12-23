@@ -106,7 +106,8 @@ function PlanAndRealization({ p, meta }: { p: PlanFull; meta: CareMeta }) {
                 <td className="p-3 text-slate-400" aria-label="אין מימוש מול צרכים">—</td>
               </tr>
             ))}
-            {p.responses.map((x) => (
+            {/* ליווי עו"ס הוא המענה הראשון, ואחריו שאר המענים */}
+            {[...p.responses].sort((a, b) => Number(b.code === meta.alwaysResponse) - Number(a.code === meta.alwaysResponse)).map((x) => (
               <tr key={x.code} className="border-b border-slate-100 align-top">
                 <td className="p-3"><Badge tone="teal">מענה</Badge> <b>{responseText(meta, x.code)}</b>{x.detail && <span className="block text-slate-600">{x.detail}</span>}</td>
                 <td className="p-3">
