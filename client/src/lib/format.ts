@@ -234,3 +234,11 @@ export const socialTypeLabel: Record<string, string> = {
 export const FIXED_EVENT_OPTIONS = ['חמישי בחצר'];
 export const activityText = (w: { activityType: string; fixedType: string | null; seriesName: string | null; socialType: string | null }) =>
   w.activityType === 'FIXED' ? w.fixedType : w.activityType === 'SERIES' ? w.seriesName : w.activityType === 'SOCIAL' ? socialTypeLabel[w.socialType ?? 'GENERAL'] : null;
+
+/** יום בשבוע ותאריך התחלה חייבים להתאים. מחזיר הודעה או '' */
+export function weekdayMismatch(weekday: string | number | null | undefined, startDate: string | null | undefined): string {
+  if (weekday === '' || weekday === null || weekday === undefined || !startDate) return '';
+  const names = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const actual = new Date(`${startDate}T00:00:00Z`).getUTCDay();
+  return actual === Number(weekday) ? '' : `התאריך שנבחר חל ביום ${names[actual]}, ולא ביום ${names[Number(weekday)]}`;
+}

@@ -518,7 +518,7 @@ function CopaySection({ memberId }: { memberId: number }) {
 interface MemberScholarship { cycleId: number; cycleName: string; year: number; participation: 'FULL' | 'WINTER' | 'SUMMER'; status: string; attended: number; held: number; percent: number; total: number }
 
 /** השתתפות בתכנית המלגות לסטודנטים, כולל סכום הזכאות */
-interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number; status: string }[] } | null; votes: { id: number; date: string; items: string[]; freeText: string | null }[]; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number; seriesId: number; seriesStatus: string; scholarship: number | null; points: number }[] }
+interface MemberStudy { isMember: boolean; club: { status: string; joinedAt: string; leftAt: string | null } | null; pendingCandidacy: boolean; points: { since: string | null; balance: number; items: { date: string; label: string; series: string | null; seriesId: number | null; points: number }[]; vouchers: { id: number; name: string; date: string; points: number; status: string }[] } | null; votes: { id: number; date: string; items: string[]; freeText: string | null }[]; series: { registrationId: number; name: string; year: number; seasonLabel: string; status: string; attended: number; held: number; seriesId: number; seriesStatus: string; scholarship: number | null; points: number }[] }
 
 /** צא ולמד: מצב המועדון והסדרות של החבר */
 export const useMemberStudy = (memberId: number, enabled: boolean) => useQuery({ queryKey: ['study', 'member', memberId], queryFn: () => api.get<MemberStudy>(`/members/${memberId}/study`), enabled });
@@ -536,7 +536,10 @@ export function StudyTab({ memberId }: { memberId: number }) {
     { key: 'y', header: 'שנה ועונה', cell: (r) => `${r.seasonLabel} ${r.year}` },
     { key: 'a', header: 'נוכחות', cell: (r) => `${r.attended} מתוך ${r.held}` },
     { key: 'g', header: 'מלגה שקיבל', cell: (r) => (r.scholarship === null ? <span className="text-slate-500">{r.seriesStatus === 'FINISHED' ? 'אין שורה בטבלה' : 'תחושב בסיום הסדרה'}</span> : fmtMoney(r.scholarship)) },
-    { key: 'p', header: 'נקודות שצבר', cell: (r) => r.points },
+    { key: 'p', header: 'נקודות שצבר', cell: (r) => {
+      const rows = d.points?.items.filter((i) => i.seriesId === r.seriesId) ?? [];
+      return rows.length ? <details><summary className="cursor-pointer text-teal-700">{r.points}</summary><ul className="mt-1 space-y-0.5 text-xs text-slate-600">{rows.map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}: {i.points}</li>)}</ul></details> : r.points;
+    } },
     { key: 's', header: 'סטטוס', cell: (r) => (r.status === 'APPROVED' ? 'משתתף' : 'ממתין לאישור') },
   ];
   const earned = d.points?.items.reduce((n, i) => n + i.points, 0) ?? 0;
@@ -555,9 +558,16 @@ export function StudyTab({ memberId }: { memberId: number }) {
       {d.points && (
         <section className="p-4">
           <h3 className="mb-2 text-sm font-semibold text-slate-900">חשבון נקודות</h3>
-          <p className="text-sm">נקודות שצבר: <b>{earned}</b> · נקודות שקנה בהן שוברים: <b>{spent}</b> · יתרה: <b>{d.points.balance}</b>{d.points.since ? ` (מאז ${fmtDate(d.points.since)})` : ''}</p>
-          <details className="mt-2 text-sm"><summary className="cursor-pointer text-teal-700">פירוט הצבירה</summary>
-            <ul className="mt-1 space-y-1 text-slate-700">{d.points.items.map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}{i.series ? ` · ${i.series}` : ''}: {i.points}</li>)}{!d.points.items.length && <li className="text-slate-500">עוד לא נצברו נקודות</li>}</ul></details>
+          <ul className="space-y-0.5 text-sm">
+            <li>נקודות שצבר: <b>{earned}</b></li>
+            <li>נקודות שקנה בהן שוברים: <b>{spent}</b></li>
+            <li>יתרה: <b>{d.points.balance}</b>{d.points.since ? ` (מאז ${fmtDate(d.points.since)})` : ''}</li>
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">כאן מתועד גם איפוס הנקודות כשיתרחש, ומתחתיו מתחיל חשבון חדש. פירוט הצבירה של כל סדרה מופיע בטבלת הסדרות, ליד "נקודות שצבר".</p>
+          {d.points.items.some((i) => i.seriesId === null) && (
+            <div className="mt-2 text-sm"><h4 className="font-semibold text-slate-800">שונות</h4>
+              <ul className="text-slate-700">{d.points.items.filter((i) => i.seriesId === null).map((i, n) => <li key={n}>{fmtDate(i.date)} · {i.label}: {i.points}</li>)}</ul></div>
+          )}
         </section>
       )}
       {d.points && (

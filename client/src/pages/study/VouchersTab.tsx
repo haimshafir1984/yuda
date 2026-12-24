@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, Select, Spinner, Textarea } from '../../components/ui';
 import { UploadButton, uploadFile } from '../../components/FileUpload';
@@ -18,7 +17,7 @@ export const issueStatusLabel: Record<string, string> = { PENDING: 'ממתין',
 interface Voucher {
   id: number; name: string; type: VoucherType; points: number; vendorId: number | null; vendorName: string | null; cashValue: number | null; details: string | null; infoUrl: string | null;
   validUntil: string | null; initialStock: number | null; maxPerMember: number | null; stopped: boolean; stock: number | null; status: string; issued: number; codesTotal: number;
-  image: string | null; codesList: { id: number; code: string; used: boolean }[];
+  image: string | null; codesList: { id: number; code: string; used: boolean; boughtBy: string | null; boughtAt: string | null }[];
 }
 interface Issue { id: number; memberId: number; memberName: string; voucher: string; type: VoucherType; points: number; date: string; status: string; redeemedAt: string | null; handlingNote: string | null }
 interface Catalog { vouchers: Voucher[]; issues: Issue[]; vendors: { id: number; name: string }[] }
@@ -91,10 +90,11 @@ function VoucherDialog({ voucher, vendors, onClose }: { voucher: Voucher | null;
       <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.stopped} onChange={(e) => setF({ ...f, stopped: e.target.checked })} />הופסק ידנית (לא מוצג לחברים)</label>
       {f.type === 'PURCHASED' && (voucher ? (
         <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+          <h4 className="text-sm font-semibold">שוברים שנרכשו</h4>
           <p className="text-sm">קודים פנויים: <b>{voucher.stock}</b> מתוך {voucher.codesTotal}</p>
           {!!voucher.codesList.length && (
             <ul dir="ltr" className="max-h-48 space-y-0.5 overflow-auto rounded-md border border-slate-200 p-2 text-sm" aria-label="רשימת הקודים">
-              {voucher.codesList.map((c) => <li key={c.id} className={c.used ? 'text-slate-400 line-through' : ''}>{c.code}{c.used && <span className="ms-2 text-xs no-underline">(נוצל)</span>}</li>)}
+              {voucher.codesList.map((c) => <li key={c.id} className={c.used ? 'text-slate-400 line-through' : ''}>{c.code}{c.used && <span dir="rtl" className="ms-2 text-xs no-underline">(נרכש{c.boughtBy ? ` על ידי ${c.boughtBy}` : ''}{c.boughtAt ? ` ב-${fmtDate(c.boughtAt)}` : ''})</span>}</li>)}
             </ul>
           )}
           <Field label="הוספת קודים או קישורים, אחד בכל שורה"><Textarea dir="ltr" className="min-h-24" value={codes} onChange={(e) => setCodes(e.target.value)} /></Field>
@@ -182,7 +182,7 @@ export default function VouchersTab({ canEdit }: { canEdit: boolean }) {
   ];
   const issueCols: Column<Issue>[] = [
     { key: 'd', header: 'תאריך', cell: (i) => fmtDate(i.date) },
-    { key: 'm', header: 'חבר', cell: (i) => <Link className="text-teal-700 hover:underline" to={`/members/${i.memberId}`}>{i.memberName}</Link> },
+    { key: 'm', header: 'חבר', cell: (i) => i.memberName },
     { key: 'v', header: 'שובר', cell: (i) => i.voucher },
     { key: 'p', header: 'נקודות', cell: (i) => i.points },
     { key: 's', header: 'סטטוס', cell: (i) => <span>{i.type === 'MANUAL' && i.status === 'PENDING' ? <Badge tone="amber">ממתין לטיפול הצוות</Badge> : issueStatusLabel[i.status]}{i.handlingNote && <span className="block text-xs text-slate-500">{i.handlingNote}</span>}</span> },

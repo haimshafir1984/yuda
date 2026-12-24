@@ -6,8 +6,8 @@ import { fmtDate, fmtDateTime } from '../lib/format';
 export interface StudyArea {
   balance: number;
   series: { id: number; name: string; year: number }[];
-  catalog: { id: number; name: string; type: string; points: number; vendorName: string | null; details: string | null; infoUrl: string | null; blocked: string | null }[];
-  vouchers: { id: number; name: string; type: 'LOCAL' | 'PURCHASED' | 'MANUAL'; vendorName: string | null; details: string | null; date: string; validUntil: string | null; status: string; redeemedAt: string | null; sentTo: string | null }[];
+  catalog: { id: number; name: string; type: string; points: number; image: string | null; vendorName: string | null; details: string | null; infoUrl: string | null; blocked: string | null }[];
+  vouchers: { id: number; name: string; image: string | null; type: 'LOCAL' | 'PURCHASED' | 'MANUAL'; vendorName: string | null; details: string | null; date: string; validUntil: string | null; maxPerMember: number | null; status: string; redeemedAt: string | null; sentTo: string | null }[];
 }
 type Voucher = StudyArea['vouchers'][number];
 const isActive = (v: Voucher) => v.status === 'PENDING' || v.status === 'DELIVERED';
@@ -15,6 +15,7 @@ const isActive = (v: Voucher) => v.status === 'PENDING' || v.status === 'DELIVER
 /** טאב "צא ולמד" בדף האישי: סדרות, יתרה, קטלוג והשוברים שלי */
 export default function MyStudy({ area, phone, demoCode, onChange }: { area: StudyArea; phone: string; demoCode: string; onChange: (data: object) => void }) {
   const [choosing, setChoosing] = useState<StudyArea['catalog'][number] | null>(null);
+  const [view, setView] = useState<'mine' | 'catalog'>('mine');
   const [openId, setOpenId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [code, setCode] = useState('');
@@ -57,13 +58,24 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
       <h2 className="border-b border-slate-200 p-4 text-lg font-bold text-slate-900">צא ולמד</h2>
       <div className="space-y-4 p-4">
         <p>יתרת הנקודות שלי: <b className="text-xl">{area.balance}</b></p>
-        {!!area.series.length && <p className="text-sm text-slate-700">הסדרות שלי: {area.series.map((s) => `${s.name} (${s.year})`).join(', ')}</p>}
-        {!!area.catalog.length && (
+        {!!area.series.length && (
+          <div>
+            <h3 className="mb-1 font-semibold text-slate-900">הסדרות שלי</h3>
+            <ul className="divide-y divide-slate-100 text-sm text-slate-700">{area.series.map((s) => <li key={s.id} className="py-1.5">{s.name} ({s.year})</li>)}</ul>
+          </div>
+        )}
+        <div role="tablist" aria-label="שוברים" className="flex gap-2">
+          {([['mine', 'השוברים שלי'], ['catalog', 'קטלוג השוברים']] as const).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full border px-4 py-1.5 text-sm font-medium ${view === k ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
+          ))}
+        </div>
+        {view === 'catalog' && !!area.catalog.length && (
           <div>
             <h3 className="mb-2 font-semibold text-slate-900">קטלוג השוברים</h3>
             <ul className="space-y-2">
               {area.catalog.map((v) => (
                 <li key={v.id} className="rounded-md border border-slate-200 p-3 text-sm">
+                  {v.image && <img src={v.image} alt="" className="mb-2 max-h-32 rounded-md object-contain" />}
                   <span className="block font-medium text-slate-900">{v.name}</span>
                   <span className="block text-slate-600">{v.vendorName ? `${v.vendorName} · ` : ''}{v.points} נקודות</span>
                   {v.details && <span className="block whitespace-pre-line text-slate-600">{v.details}</span>}
@@ -75,11 +87,11 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
             </ul>
           </div>
         )}
-        <div>
+        {view === 'mine' && <div>
           <h3 className="mb-1 font-semibold text-slate-900">השוברים שלי</h3>
           {active.length ? list(active) : <p className="text-sm text-slate-500">אין שוברים למימוש.</p>}
           {!!past.length && <><h4 className="mt-3 text-sm font-semibold text-slate-600">היסטוריה</h4>{list(past)}</>}
-        </div>
+        </div>}
       </div>
 
       <Dialog open={!!choosing} onOpenChange={(o) => !o && !busy && close()} title="המרת נקודות" description={choosing ? `להמיר ${choosing.points} נקודות עבור "${choosing.name}"?` : ''}
@@ -90,9 +102,11 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
       <Dialog open={!!open} onOpenChange={(o) => !o && !busy && close()} title={open?.name ?? ''} footer={<Button onClick={close} disabled={busy}>סגירה</Button>}>
         {open && (
           <div className="space-y-3 text-sm">
+            {open.image && <img src={open.image} alt="" className="max-h-40 rounded-md object-contain" />}
             {open.vendorName && <p className="font-semibold">{open.vendorName}</p>}
             {open.details && <p className="whitespace-pre-line">{open.details}</p>}
             {open.validUntil && <p>בתוקף עד {fmtDate(open.validUntil)}</p>}
+            {open.maxPerMember !== null && <p>כמות מקסימלית לחבר: {open.maxPerMember}</p>}
             {open.status === 'REDEEMED' && open.type === 'LOCAL' ? (
               <div className="rounded-lg bg-green-600 p-6 text-center text-white">
                 <p className="text-2xl font-bold">השובר מומש בהצלחה!</p>

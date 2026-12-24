@@ -76,10 +76,10 @@ export async function broadcastToClub(input: z.infer<typeof broadcastSchema>) {
     const n = counts.get(m.memberId) ?? 0;
     const lines = [
       'שלום {{שם}},',
+      ...(input.url ? [`לסדרות החדשות: ${input.url}`] : []),
       input.text,
-      ...(input.url ? [`לדף הסדרות באתר: ${input.url}`] : []),
+      `צא ולמד שלי: ${crmUrl('/my-events')}`,
       `ב-${year} השתתפת ב-${n} סדרות.${n < MIN_SERIES_PER_YEAR ? ` כדי להישאר במועדון צריך להשתתף בשתי סדרות בשנה.` : ''}`,
-      `לדף האישי שלך: ${crmUrl('/my-events')}`,
       'החצר של יודה',
     ];
     const r = await sendManual({ memberIds: [m.memberId], subject: input.subject, body: lines.join('\n'), vars: {} });
@@ -92,12 +92,14 @@ export async function broadcastToClub(input: z.infer<typeof broadcastSchema>) {
 
 /** לשונית "מיילים לחברי המועדון": מה נשלח בעבר, ונוסח הסיכום החודשי האוטומטי */
 export async function clubMails() {
-  const [mails, template] = await Promise.all([
+  const [mails, template, resetTpl] = await Promise.all([
     prisma.studyClubMail.findMany({ orderBy: { id: 'desc' }, take: 100 }),
     prisma.messageTemplate.findFirst({ where: { key: 'study.points.summary' } }),
+    prisma.messageTemplate.findFirst({ where: { key: 'study.points.reset' } }),
   ]);
   return {
     mails: mails.map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, text: m.text, sentCount: m.sentCount, totalCount: m.totalCount, createdAt: m.createdAt.toISOString() })),
     monthlyTemplate: template ? { subject: template.subject ?? null, body: template.body } : null,
+    resetTemplate: resetTpl ? { subject: resetTpl.subject ?? null, body: resetTpl.body } : null,
   };
 }

@@ -14,6 +14,7 @@ import * as forms from '../forms/formsService';
 import * as intake from '../intake/intakeService';
 import { questionnaireSchema } from '../intake/questionnaire';
 import * as attendanceLinks from '../services/attendanceLinkService';
+import { readVoucherImage } from '../services/studyVoucherService';
 import { publicPhoneSchema, publicRegisterSchema } from '../validation';
 
 export const publicRouter = Router();
@@ -61,6 +62,11 @@ publicRouter.post('/workshops/:id/waitlist', asyncHandler(async (req, res) => {
 }));
 publicRouter.get('/rsvp/:token', asyncHandler(async (req, res) => res.json(await rsvp.rsvpInfo(String(req.params.token)))));
 publicRouter.post('/rsvp/:token/confirm', asyncHandler(async (req, res) => res.json(await rsvp.rsvpConfirm(String(req.params.token)))));
+// תמונת שובר באזור האישי (תמונת שיווק של ההטבה, בלי מידע אישי)
+publicRouter.get('/study/voucher-image/:id', asyncHandler(async (req, res) => {
+  const f = await readVoucherImage(Number(req.params.id));
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=300' }).send(f.content);
+}));
 publicRouter.get('/attendance/:token', asyncHandler(async (req, res) => res.json(await attendanceLinks.attendanceLinkInfo(String(req.params.token)))));
 publicRouter.put('/attendance/:token', asyncHandler(async (req, res) => res.json(await attendanceLinks.markViaLink(String(req.params.token), attendanceLinks.markSchema.parse(req.body)))));
 publicRouter.post('/attendance/:token/mark-absent', asyncHandler(async (req, res) => res.json(await attendanceLinks.markRemainingViaLink(String(req.params.token)))));

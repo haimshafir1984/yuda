@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney, weekdayMismatch } from '../../lib/format';
 import PointsControls from './PointsControls';
 import VouchersTab from './VouchersTab';
 
@@ -104,8 +104,15 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
     <div className="space-y-4">
       {canEdit && <div className="flex flex-wrap gap-2"><Button onClick={() => setAdding(true)}>הוספת מועמדות ידנית</Button><Button onClick={() => setReasons(true)}>סיבות דחייה</Button></div>}
       {pending.length > 0 && <InlineAlert>{pending.length} מועמדויות ממתינות להחלטה.</InlineAlert>}
-      <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">מועמדויות</h3><DataTable caption="מועמדויות למועדון" columns={cand} rows={club.candidates} rowKey={(c) => c.id} empty={<EmptyState title="אין מועמדויות" text="מועמדויות מהאתר יופיעו כאן." />} /></Card>
+      <Tabs defaultValue="members">
+        <TabsList tabs={[{ value: 'members', label: 'חברי המועדון' }, { value: 'candidates', label: pending.length ? `מועמדים (${pending.length} ממתינים)` : 'מועמדים' }]} />
+        <TabsContent value="members">
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">חברי המועדון</h3><DataTable caption="חברי המועדון" columns={mem} rows={club.members} rowKey={(m) => m.id} empty={<EmptyState title="עוד אין חברי מועדון" text="חבר נכנס למועדון אחרי אישור מועמדות." />} /></Card>
+        </TabsContent>
+        <TabsContent value="candidates">
+      <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">מועמדויות</h3><DataTable caption="מועמדויות למועדון" columns={cand} rows={club.candidates} rowKey={(c) => c.id} empty={<EmptyState title="אין מועמדויות" text="מועמדויות מהאתר יופיעו כאן." />} /></Card>
+        </TabsContent>
+      </Tabs>
       {open && <CandidateDialog c={open} club={club} onClose={() => setOpen(null)} />}
       {reasons && <ReasonsDialog club={club} onClose={() => setReasons(false)} />}
       {adding && <Dialog open onOpenChange={(o) => !o && setAdding(false)} title="הוספת מועמדות" footer={<><Button onClick={() => setAdding(false)}>ביטול</Button><Button variant="primary" disabled={!picked} loading={addCandidate.isPending} onClick={() => addCandidate.mutate(undefined)}>שמירה</Button></>}><MemberPicker value={picked} onChange={setPicked} selectable /></Dialog>}
@@ -118,7 +125,7 @@ function ClubTab({ canEdit }: { canEdit: boolean }) {
 const mailKind: Record<string, string> = { BROADCAST: 'מייל ידני', REMINDER: 'תזכורת', MONTHLY: 'סיכום חודשי אוטומטי' };
 
 function MailsTab({ canEdit }: { canEdit: boolean }) {
-  const q = useQuery({ queryKey: ['study', 'mails'], queryFn: () => api.get<{ mails: { id: number; kind: string; subject: string | null; text: string | null; sentCount: number; totalCount: number; createdAt: string }[]; monthlyTemplate: { subject: string | null; body: string } | null }>('/study/club/mails') });
+  const q = useQuery({ queryKey: ['study', 'mails'], queryFn: () => api.get<{ mails: { id: number; kind: string; subject: string | null; text: string | null; sentCount: number; totalCount: number; createdAt: string }[]; monthlyTemplate: { subject: string | null; body: string } | null; resetTemplate: { subject: string | null; body: string } | null }>('/study/club/mails') });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   return (
@@ -128,6 +135,11 @@ function MailsTab({ canEdit }: { canEdit: boolean }) {
         <h3 className="mb-2 text-sm font-semibold">נוסח הסיכום החודשי</h3>
         <p className="mb-2 text-xs text-slate-500">נשלח אוטומטית ב-1 לחודש לחבר מועדון שהשתתף בסדרה בחודש הקודם. עורכים אותו בהגדרות, בתבניות ההודעות (study.points.summary).</p>
         {q.data.monthlyTemplate ? <pre className="whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm">{q.data.monthlyTemplate.subject ? `${q.data.monthlyTemplate.subject}\n\n` : ''}{q.data.monthlyTemplate.body}</pre> : <p className="text-sm text-slate-500">התבנית טרם נוצרה.</p>}
+      </Card>
+      <Card className="p-4">
+        <h3 className="mb-2 text-sm font-semibold">נוסח התזכורת לפני איפוס הנקודות</h3>
+        <p className="mb-2 text-xs text-slate-500">חודש לפני תאריך האיפוס נשלחת אוטומטית תזכורת לחברים שיש להם נקודות שעוד לא נוצלו, עם הודעה שהן יתאפסו בעוד חודש. עורכים בהגדרות, בתבניות ההודעות (study.points.reset).</p>
+        {q.data.resetTemplate ? <pre className="whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm">{q.data.resetTemplate.subject ? `${q.data.resetTemplate.subject}\n\n` : ''}{q.data.resetTemplate.body}</pre> : <p className="text-sm text-slate-500">התבנית כבויה או חסרה.</p>}
       </Card>
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">מיילים שנשלחו</h3>
         <DataTable caption="מיילים לחברי המועדון" rows={q.data.mails} rowKey={(m) => m.id} empty={<EmptyState title="עוד לא נשלחו מיילים" text="" />} columns={[
@@ -140,19 +152,38 @@ function MailsTab({ canEdit }: { canEdit: boolean }) {
   );
 }
 
+interface KeyRow { name: string; label: string; points: number; applied?: boolean }
+interface PointsKey { perAction: KeyRow[]; completion: KeyRow[]; engagement: KeyRow[]; misc: KeyRow[] }
+
+function KeyLine({ row, canEdit }: { row: KeyRow; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [v, setV] = useState(String(row.points));
+  const save = useAction(() => api.put('/study/points/key', { name: row.name, value: Number(v) }), { success: 'נשמר. השינוי חל מהיום והלאה', onSuccess: () => qc.invalidateQueries({ queryKey: ['study'] }) });
+  return (
+    <li className="flex flex-wrap items-center gap-2 py-1">
+      <span className="min-w-72">{row.label}</span>
+      <Input type="number" min={0} aria-label={row.label} className="w-24" value={v} disabled={!canEdit} onChange={(e) => setV(e.target.value)} />
+      {canEdit && v !== String(row.points) && v !== '' && <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>}
+      {row.applied === false && <span className="text-xs text-slate-500">הערך נשמר, אבל הצבירה האוטומטית של הבונוס הזה עוד לא מחוברת</span>}
+    </li>
+  );
+}
+
 function PointsTab({ canEdit }: { canEdit: boolean }) {
-  const q = useQuery({ queryKey: ['study', 'points-key'], queryFn: () => api.get<{ perAction: { label: string; points: number }[]; bonus: { min: number; max: number }; completion: { sessions: string; points: number }[] }>('/study/points/key') });
+  const q = useQuery({ queryKey: ['study', 'points-key'], queryFn: () => api.get<PointsKey>('/study/points/key') });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   const k = q.data;
+  const group = (title: string, rows: KeyRow[]) => (<><h4 className="mb-1 mt-4 text-sm font-semibold first:mt-0">{title}</h4><ul className="text-sm">{rows.map((r) => <KeyLine key={r.name + r.points} row={r} canEdit={canEdit} />)}</ul></>);
   return (
     <div className="space-y-4">
       {canEdit && <div className="flex flex-wrap gap-2"><PointsControls part="settings" /></div>}
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">מפתח צבירת הנקודות</h3>
-        <ul className="space-y-1 text-sm">{k.perAction.map((a) => <li key={a.label}>{a.label}: <b>{a.points}</b></li>)}<li>בונוס מעורבות (ידני, לכל משתתף בסדרה): <b>{k.bonus.min}–{k.bonus.max}</b></li></ul>
-        <h4 className="mb-1 mt-3 text-sm font-semibold">בונוס סיום סדרה</h4>
-        <ul className="space-y-1 text-sm">{k.completion.map((c) => <li key={c.sessions}>{c.sessions}: <b>{c.points}</b></li>)}</ul>
-        <p className="mt-3 text-xs text-slate-500">המפתח לקריאה בלבד כרגע. עריכת מספר הנקודות לכל פעולה (רק קדימה, לא אחורה) מחכה לאישור נטע.</p>
+        {group('צבירה במפגשים', k.perAction)}
+        {group('בונוס סיום סדרה', k.completion)}
+        {group('בונוס מעורבות', k.engagement)}
+        {group('שונות', k.misc)}
+        <p className="mt-3 text-xs text-slate-500">שינוי במספר הנקודות חל מהיום והלאה בלבד. נקודות שכבר נצברו נשארות כפי שנצברו.</p>
       </Card>
     </div>
   );
@@ -199,6 +230,7 @@ const seriesPayload = (v: SeriesForm) => ({
 /** כל נתוני הסדרה, כולל מה שמוצג בכרטיס באתר */
 function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean }) {
   const lecturers = useQuery({ queryKey: ['study', 'lecturers'], queryFn: () => api.get<{ id: number; name: string }[]>('/study/lecturers') });
+  const grants = useQuery({ queryKey: ['study', 'grants'], queryFn: () => api.get<{ sessions: number; rows: { attended: number; grant: number }[] }[]>('/study/grants') });
   const set = (k: keyof SeriesForm) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   return (
     <div className="space-y-3">
@@ -208,11 +240,15 @@ function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesF
         <Field label="שנה" required><Input type="number" value={v.year} onChange={set('year')} /></Field>
         <Field label="עונה" required><Select value={v.season} onChange={set('season')}><option value="WINTER">חורף</option><option value="SUMMER">קיץ-אלול</option></Select></Field>
         <Field label="יום בשבוע"><Select value={v.weekday} onChange={set('weekday')}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
-        <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={set('startDate')} /></Field>
+        <Field label="תאריך התחלה" error={weekdayMismatch(v.weekday, v.startDate) || undefined}><Input type="date" value={v.startDate} onChange={set('startDate')} /></Field>
         <Field label="שעת התחלה"><Input type="time" value={v.startTime} onChange={set('startTime')} /></Field>
         <Field label="שעת סיום"><Input type="time" value={v.endTime} onChange={set('endTime')} /></Field>
         <Field label="מספר מפגשים"><Input type="number" value={v.sessionsCount} onChange={set('sessionsCount')} /></Field>
-        {showGrant && <Field label="מלגה מרבית (₪)" hint={grant === null ? 'אין בטבלת החישוב שורה למספר המפגשים הזה' : 'מתמלאת לבד לפי טבלת החישוב. כך היא מוצגת באתר'}><Input disabled value={grant === null ? '—' : String(grant)} /></Field>}
+        {(() => {
+          const auto = grants.data?.find((c) => c.sessions === Number(v.sessionsCount))?.rows.reduce<number | null>((m, r) => (m === null || r.grant > m ? r.grant : m), null) ?? null;
+          const shown = auto ?? (showGrant ? grant : null);
+          return <Field label="מלגה מרבית (₪)" hint={shown === null ? 'אין בטבלת החישוב שורה למספר המפגשים הזה' : 'מתמלאת לבד לפי מספר המפגשים וטבלת החישוב (טאב "מלגות"). כך היא מוצגת באתר'}><Input disabled value={shown === null ? '—' : String(shown)} /></Field>;
+        })()}
         <Field label="גיל מינימלי"><Input type="number" value={v.minAge} onChange={set('minAge')} /></Field>
         <Field label="גיל מקסימלי"><Input type="number" value={v.maxAge} onChange={set('maxAge')} /></Field>
       </div>
@@ -226,7 +262,7 @@ function NewSeriesDialog({ onClose, onCreated }: { onClose: () => void; onCreate
   const [v, setV] = useState<SeriesForm>(emptySeriesForm);
   const save = useAction(() => api.post<{ id: number }>('/study/series', seriesPayload(v)), { onSuccess: (s) => onCreated(s.id) });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} wide title="סדרה חדשה" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>יצירה</Button></>}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} wide title="סדרה חדשה" footer={<><Button onClick={onClose}>ביטול</Button><Button variant="primary" disabled={!v.name.trim() || !!weekdayMismatch(v.weekday, v.startDate)} loading={save.isPending} onClick={() => save.mutate(undefined)}>יצירה</Button></>}>
       <SeriesFields v={v} setV={setV} />
       <p className="mt-2 text-xs text-slate-500">עם יום, תאריך ומספר מפגשים נוצרת לבד רשימת מפגשים שבועית, בשעות שהוגדרו.</p>
     </Dialog>
@@ -240,7 +276,7 @@ function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void })
   return (
     <div className="rounded-md border border-slate-200 p-3">
       <div className="space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant />
-        <Button variant="primary" disabled={!v.name.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
+        <Button variant="primary" disabled={!v.name.trim() || !!weekdayMismatch(v.weekday, v.startDate)} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
     </div>
   );
 }
@@ -278,13 +314,14 @@ export function SeriesCardPage() {
             <TabsContent value="details">{canEdit ? <SeriesDetails key={s.id + (s.description ?? '') + s.name} s={s} onSaved={refresh} /> : <p className="text-slate-500">אין הרשאת עריכה.</p>}</TabsContent>
             <TabsContent value="registrants">
           <section><h4 className="mb-1 font-semibold">נרשמים</h4>
-            <table className="w-full"><tbody>{s.registrations.map((r) => (
-              <tr key={r.id} className="border-b border-slate-100"><td className="py-1">{r.name}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
+            <table className="w-full"><tbody>{[...s.registrations].sort((a, b) => (['PENDING', 'APPROVED'].includes(a.status) ? ['PENDING', 'APPROVED'].indexOf(a.status) : 2) - (['PENDING', 'APPROVED'].includes(b.status) ? ['PENDING', 'APPROVED'].indexOf(b.status) : 2)).map((r, i, all) => (<Fragment key={r.id}>
+              {(i === 0 || group(all[i - 1].status) !== group(r.status)) && <tr><th colSpan={6} className="pb-1 pt-3 text-start text-xs font-semibold text-slate-600">{group(r.status) === 0 ? 'ממתינים לאישור' : group(r.status) === 1 ? 'נרשמים מאושרים' : 'נרשמים שלא אושרו'}</th></tr>}
+              <tr className="border-b border-slate-100"><td className="py-1">{r.name}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
                 <td>{r.status === 'APPROVED' ? `נוכחות: ${r.attended}` : ''}</td>
                 <td>{r.status === 'APPROVED' ? `נקודות: ${r.points}` : ''}</td>
                 <td>{r.status === 'APPROVED' ? (r.scholarship === null ? (s.status === 'FINISHED' ? 'מלגה: אין שורה בטבלה' : 'מלגה: תחושב בסיום הסדרה') : `מלגה: ${fmtMoney(r.scholarship)}`) : ''}</td>
                 <td className="text-end">{canEdit && r.status === 'PENDING' && <><Button variant="primary" onClick={() => decide.mutate({ rid: r.id, decision: 'APPROVE' })}>אישור</Button> <Button onClick={() => decide.mutate({ rid: r.id, decision: 'REJECT' })}>דחייה</Button></>}</td></tr>
-            ))}</tbody></table>
+            </Fragment>))}</tbody></table>
             {!s.registrations.length && <p className="text-slate-500">עוד אין נרשמים.</p>}
             {canEdit && <div className="mt-2 flex items-end gap-2"><div className="flex-1"><MemberPicker value={adding} onChange={setAdding} selectable /></div><Button disabled={!adding} loading={addReg.isPending} onClick={() => addReg.mutate(undefined)}>רישום ידני</Button></div>}
           </section>
@@ -314,6 +351,8 @@ export function SeriesCardPage() {
     </div>
   );
 }
+
+const group = (status: string) => (status === 'PENDING' ? 0 : status === 'APPROVED' ? 1 : 2);
 
 interface AttendanceBody { held: boolean; presentRegistrationIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }
 
@@ -357,6 +396,7 @@ function SeriesTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['study', 'series'], queryFn: () => api.get<SeriesRow[]>('/study/series') });
   const [creating, setCreating] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('');
   const [params] = useSearchParams();
   const nav = useNavigate();
   // קישור ישיר מהאתר: /study?tab=series&series=7 פותח את כרטיס הסדרה
@@ -375,8 +415,11 @@ function SeriesTab({ canEdit }: { canEdit: boolean }) {
   ];
   return (
     <div className="space-y-3">
-      {canEdit && <Button variant="primary" onClick={() => setCreating(true)}>סדרה חדשה</Button>}
-      <DataTable caption="סדרות צא ולמד" columns={cols} rows={q.data} rowKey={(s) => s.id} empty={<EmptyState title="עוד אין סדרות" text="סדרה נפתחת להרשמה לחברי המועדון אחרי פרסום." />} />
+      <div className="flex flex-wrap items-end gap-3">
+        {canEdit && <Button variant="primary" onClick={() => setCreating(true)}>סדרה חדשה</Button>}
+        <Field label="סינון לפי סטטוס"><Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">כל הסטטוסים</option>{Object.entries(seriesStatus).map(([k, st]) => <option key={k} value={k}>{st.text}</option>)}</Select></Field>
+      </div>
+      <DataTable caption="סדרות צא ולמד" columns={cols} rows={statusFilter ? q.data.filter((s) => s.status === statusFilter) : q.data} rowKey={(s) => s.id} empty={<EmptyState title="עוד אין סדרות" text="סדרה נפתחת להרשמה לחברי המועדון אחרי פרסום." />} />
       {creating && <NewSeriesDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); qc.invalidateQueries({ queryKey: ['study'] }); setOpen(id); }} />}
     </div>
   );
@@ -390,13 +433,15 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
   const q = useQuery({ queryKey: ['study', 'votes', sort], queryFn: () => api.get<Votes>(`/study/votes?sort=${sort}`) });
   const [add, setAdd] = useState({ kind: 'TOPIC', name: '' });
   const refresh = () => qc.invalidateQueries({ queryKey: ['study'] });
-  const create = useAction(() => api.post('/study/votes/items', add), { success: 'נוסף', onSuccess: () => { setAdd({ ...add, name: '' }); refresh(); } });
+  const [picking, setPicking] = useState(false);
+  const [addingTopic, setAddingTopic] = useState(false);
+  const create = useAction(() => api.post('/study/votes/items', add), { success: 'נוסף', onSuccess: () => { setAdd({ ...add, name: '' }); setAddingTopic(false); refresh(); } });
   const open = useAction((a: { id: number; on: boolean }) => api.put(`/study/votes/items/${a.id}`, { openNow: a.on }), { success: 'נשמר', onSuccess: refresh });
   const del = useAction((id: number) => api.del(`/study/votes/items/${id}`), { success: 'נמחק', onSuccess: refresh });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
-  const table = (title: string, rows: VoteItem[]) => (
-    <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">{title}</h3>
+  const table = (title: string, rows: VoteItem[], extra?: React.ReactNode) => (
+    <Card className="p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>{extra}</div>
       <DataTable caption={title} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title="אין פריטים" text="" />} columns={[
         { key: 'n', header: 'שם', cell: (r) => r.name },
         { key: 'v', header: 'הצבעות', cell: (r) => r.votes },
@@ -404,26 +449,56 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
         ...(canEdit ? [{ key: 'a', header: '', cell: (r: VoteItem) => <span className="flex gap-2"><Button onClick={() => open.mutate({ id: r.id, on: !r.openNow })}>{r.openNow ? 'סגירה' : 'פתיחה'}</Button>{r.canDelete && <Button onClick={() => del.mutate(r.id)}>מחיקה</Button>}</span> }] : []),
       ] as Column<VoteItem>[]} /></Card>
   );
+  // ברשימה הגלויה רק סדרות שסומנו כמועמדות להצבעה, או כאלה שכבר קיבלו הצבעות
+  const visibleOptions = q.data.options.filter((o) => o.openNow || o.votes > 0);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="מיון"><Select value={sort} onChange={(e) => setSort(e.target.value)}><option value="votes">לפי מספר הצבעות</option><option value="open">פתוחים קודם</option><option value="last">הצבעה אחרונה</option></Select></Field>
-        {canEdit && <><Field label="סוג"><Select value={add.kind} onChange={(e) => setAdd({ ...add, kind: e.target.value })}><option value="TOPIC">נושא</option></Select></Field>
-          <Field label="שם"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
-          <Button variant="primary" disabled={!add.name.trim()} loading={create.isPending} onClick={() => create.mutate(undefined)}>הוספה</Button></>}
-      </div>
-      {table('אפשרויות', q.data.options)}
-      {table('נושאים', q.data.topics)}
-      <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">יחידות הצבעה</h3>
-        <DataTable caption="יחידות הצבעה" rows={q.data.units} rowKey={(u) => u.id} empty={<EmptyState title="עוד לא הצביעו" text="הצבעות מהאתר יופיעו כאן" />} columns={[
-          { key: 'd', header: 'תאריך', cell: (u: VoteUnit) => fmtDate(u.date.slice(0, 10)) },
-          { key: 'm', header: 'מצביע/ה', cell: (u: VoteUnit) => u.memberName },
-          { key: 'o', header: 'אפשרויות', cell: (u: VoteUnit) => u.options.join(', ') || '—' },
-          { key: 't', header: 'נושאים', cell: (u: VoteUnit) => u.topics.join(', ') || '—' },
-          { key: 'f', header: 'הצעה חופשית', cell: (u: VoteUnit) => u.freeText ? <span><strong>{u.freeTitle ?? ''}</strong> {u.freeText}</span> : '—' },
-        ] as Column<VoteUnit>[]} /></Card>
-      <Card className="p-4"><h3 className="mb-2 text-sm font-semibold">הצעות חופשיות</h3>
-        {q.data.freeTexts.length ? <ul className="space-y-2 text-sm">{q.data.freeTexts.map((f) => <li key={f.unitId}><strong>{f.title ?? ''}</strong> {f.text} <span className="text-slate-400">{fmtDate(f.date.slice(0, 10))}</span></li>)}</ul> : <p className="text-sm text-slate-500">אין הצעות.</p>}</Card>
+      <Tabs defaultValue="options">
+        <TabsList tabs={[{ value: 'options', label: 'אפשרויות הצבעה' }, { value: 'free', label: 'הצעות חופשיות' }, { value: 'units', label: 'חברים שהצביעו' }]} />
+        <TabsContent value="options">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="מיון"><Select value={sort} onChange={(e) => setSort(e.target.value)}><option value="votes">לפי מספר הצבעות</option><option value="open">פתוחים קודם</option><option value="last">הצבעה אחרונה</option></Select></Field>
+            </div>
+            {table('סדרות שהסתיימו - מועמדות להצבעה', visibleOptions, canEdit && <Button onClick={() => setPicking(true)}>בחר סדרות שיוצגו להצבעה</Button>)}
+            {table('נושאים', q.data.topics, canEdit && <Button variant="primary" onClick={() => setAddingTopic(true)}>הוסף נושא להצבעה</Button>)}
+          </div>
+        </TabsContent>
+        <TabsContent value="free">
+          <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">הצעות חופשיות</h3>
+            {q.data.freeTexts.length ? <ul className="space-y-5">{q.data.freeTexts.map((f) => (
+              <li key={f.unitId} className="text-sm"><p className="font-semibold text-slate-900">{q.data.units.find((u) => u.id === f.unitId)?.memberName ?? ''}</p>
+                <p className="text-xs text-slate-500">{fmtDate(f.date.slice(0, 10))}</p>
+                <p className="mt-1 whitespace-pre-wrap">{f.title ? <strong>{f.title} </strong> : null}{f.text}</p></li>
+            ))}</ul> : <p className="text-sm text-slate-500">עוד לא נשלחו הצעות חופשיות.</p>}
+          </Card>
+        </TabsContent>
+        <TabsContent value="units">
+          <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">חברים שהצביעו</h3>
+            {q.data.units.length ? <ul className="space-y-4">{q.data.units.map((u) => (
+              <li key={u.id} className="rounded-md border border-slate-200 p-4 text-sm leading-relaxed">
+                <p className="flex flex-wrap items-baseline gap-x-3"><strong className="text-slate-900">{u.memberName}</strong><span className="text-xs text-slate-500">{fmtDate(u.date.slice(0, 10))}</span></p>
+                <p className="mt-2"><span className="text-slate-500">סדרות: </span>{u.options.join(', ') || '—'}</p>
+                <p><span className="text-slate-500">נושאים: </span>{u.topics.join(', ') || '—'}</p>
+                {u.freeText && <p><span className="text-slate-500">הצעה חופשית: </span>{u.freeTitle ? <strong>{u.freeTitle} </strong> : null}{u.freeText}</p>}
+              </li>
+            ))}</ul> : <p className="text-sm text-slate-500">עוד לא הצביעו. הצבעות מהאתר יופיעו כאן.</p>}
+          </Card>
+        </TabsContent>
+      </Tabs>
+      {picking && (
+        <Dialog open onOpenChange={(o) => !o && setPicking(false)} title="בחירת סדרות שיוצגו להצבעה" footer={<Button onClick={() => setPicking(false)}>סגירה</Button>}>
+          <p className="mb-2 text-xs text-slate-500">כל הסדרות שהסתיימו. מי שמסומנת תוצג ברשימה ותהיה פתוחה להצבעה. סדרה שכבר קיבלה הצבעות נשארת ברשימה, ואפשר רק לסגור אותה להצבעה.</p>
+          <ul className="space-y-1">{q.data.options.map((o) => (
+            <li key={o.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o.openNow} disabled={open.isPending} onChange={(e) => open.mutate({ id: o.id, on: e.target.checked })} />{o.name}{o.votes > 0 && <span className="text-xs text-slate-500">({o.votes} הצבעות)</span>}</label></li>
+          ))}</ul>
+        </Dialog>
+      )}
+      {addingTopic && (
+        <Dialog open onOpenChange={(o) => !o && setAddingTopic(false)} title="הוספת נושא להצבעה" footer={<><Button onClick={() => setAddingTopic(false)}>ביטול</Button><Button variant="primary" disabled={!add.name.trim()} loading={create.isPending} onClick={() => create.mutate(undefined)}>הוספה</Button></>}>
+          <Field label="שם הנושא"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -10,16 +10,46 @@ import { sendToMember } from '../messaging/messageService';
 import { registerTickHook } from '../messaging/scheduler';
 
 export const POINTS = { attendance: 10, onTime: 5, backOnTime: 5, launch: 50, bonusMin: 15, bonusMax: 25 };
+
+/** מפתח הצבירה כפי שהמנהל יכול לשנות. כל שינוי נכנס לתוקף מיום השמירה והלאה, כך שנקודות שכבר נצברו לא משתנות */
+export const KEY_NAMES = ['attendance', 'onTime', 'backOnTime', 'completion4', 'completion5', 'completion6', 'bonusMin', 'bonusMax', 'launch', 'feedback'] as const;
+export type KeyName = (typeof KEY_NAMES)[number];
+const KEY_DEFAULTS: Record<KeyName, number> = { ...POINTS, completion4: 20, completion5: 25, completion6: 30, feedback: 15 };
+type KeyHistory = Partial<Record<KeyName, { from: string; value: number }[]>>;
+const KEY_SETTING = 'study.points.key';
+export async function loadKey(): Promise<KeyHistory> {
+  const row = await prisma.appSetting.findUnique({ where: { key: KEY_SETTING } });
+  return row ? JSON.parse(row.value) : {};
+}
+/** הערך שחל בתאריך נתון */
+export function valueOn(h: KeyHistory, name: KeyName, date: string): number {
+  const hit = (h[name] ?? []).filter((x) => x.from <= date).sort((a, b) => a.from.localeCompare(b.from)).at(-1);
+  return hit ? hit.value : KEY_DEFAULTS[name];
+}
+export const keyUpdateSchema = z.object({ name: z.enum(KEY_NAMES), value: z.number().int().min(0, 'מספר הנקודות לא יכול להיות שלילי').max(1000, 'מספר גדול מדי') });
+export async function updateKey(input: z.infer<typeof keyUpdateSchema>) {
+  const h = await loadKey();
+  const today = todayDateOnly();
+  const list = (h[input.name] ?? []).filter((x) => x.from !== today);
+  list.push({ from: today, value: input.value });
+  h[input.name] = list;
+  const value = JSON.stringify(h);
+  await prisma.appSetting.upsert({ where: { key: KEY_SETTING }, create: { key: KEY_SETTING, value }, update: { value } });
+  return pointsKey();
+}
 /** מפתח צבירת הנקודות, לתצוגה בלשונית "נקודות" */
-export const pointsKey = () => ({
-  perAction: [
-    { label: 'נוכחות במפגש', points: POINTS.attendance }, { label: 'הגעה בזמן', points: POINTS.onTime }, { label: 'חזרה בזמן מההפסקה', points: POINTS.backOnTime },
-    { label: 'הצטרפות למועדון בתקופת ההשקה (פעם אחת)', points: POINTS.launch },
-  ],
-  bonus: { min: POINTS.bonusMin, max: POINTS.bonusMax },
-  completion: [{ sessions: 'עד 4 מפגשים', points: 20 }, { sessions: '5 מפגשים', points: 25 }, { sessions: '6 מפגשים ומעלה', points: 30 }],
-});
-export const completionPoints = (sessions: number) => (sessions <= 4 ? 20 : sessions === 5 ? 25 : 30);
+export async function pointsKey() {
+  const h = await loadKey();
+  const now = todayDateOnly();
+  const v = (n: KeyName) => valueOn(h, n, now);
+  return {
+    perAction: [{ name: 'attendance', label: 'נוכחות במפגש', points: v('attendance') }, { name: 'onTime', label: 'הגעה בזמן', points: v('onTime') }, { name: 'backOnTime', label: 'חזרה בזמן מההפסקה', points: v('backOnTime') }],
+    completion: [{ name: 'completion4', label: 'בונוס סיום סדרה: עד 4 מפגשים', points: v('completion4') }, { name: 'completion5', label: 'בונוס סיום סדרה: 5 מפגשים', points: v('completion5') }, { name: 'completion6', label: 'בונוס סיום סדרה: 6 מפגשים ומעלה', points: v('completion6') }],
+    engagement: [{ name: 'bonusMin', label: 'בונוס מעורבות (ידני, לכל משתתף בסדרה): מינימום', points: v('bonusMin') }, { name: 'bonusMax', label: 'בונוס מעורבות: מקסימום', points: v('bonusMax') }],
+    misc: [{ name: 'launch', label: 'הצטרפות למועדון בתקופת ההשקה (פעם אחת)', points: v('launch') }, { name: 'feedback', label: 'בונוס מילוי משוב', points: v('feedback'), applied: false }],
+  };
+}
+const completionName = (sessions: number): KeyName => (sessions <= 4 ? 'completion4' : sessions === 5 ? 'completion5' : 'completion6');
 
 export type PointKind = 'ATTENDANCE' | 'ON_TIME' | 'BACK_ON_TIME' | 'COMPLETION' | 'BONUS' | 'LAUNCH';
 export const pointLabel: Record<PointKind, string> = {
@@ -35,12 +65,12 @@ export const settingsSchema = z.object({
   /** בדיקת סוף שנה במועדון (באפיון 10.09). בלי תאריך הבדיקה כבויה */
   yearEndDay: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'יום וחודש בצורה MM-DD').nullish().transform((v) => v ?? null),
 });
-export type PointSettings = z.infer<typeof settingsSchema>;
+export type PointSettings = z.infer<typeof settingsSchema> & { launchHistory?: { start: string; end: string }[] };
 const KEY = 'study.points';
 
 export async function getSettings(): Promise<PointSettings> {
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-  const empty = { launchStart: null, launchEnd: null, resetDay: null, yearEndDay: null };
+  const empty = { launchStart: null, launchEnd: null, resetDay: null, yearEndDay: null, launchHistory: [] };
   return row ? { ...empty, ...JSON.parse(row.value) } : empty;
 }
 
@@ -48,7 +78,11 @@ export async function saveSettings(input: PointSettings) {
   if ((input.launchStart === null) !== (input.launchEnd === null) || (input.launchStart && input.launchStart > input.launchEnd!)) {
     throw new AppError(400, 'VALIDATION', 'תקופת ההשקה צריכה תאריך התחלה ותאריך סיום, בסדר הנכון', { fields: { launchEnd: 'תאריך לא תקין' } });
   }
-  const value = JSON.stringify(input);
+  // תקופת השקה חדשה מחליפה את הקודמת, והקודמת נשמרת בהיסטוריה
+  const old = await getSettings();
+  const history = [...(old.launchHistory ?? [])];
+  if (old.launchStart && old.launchEnd && input.launchStart && (input.launchStart !== old.launchStart || input.launchEnd !== old.launchEnd)) history.push({ start: old.launchStart, end: old.launchEnd });
+  const value = JSON.stringify({ ...input, launchHistory: history });
   await prisma.appSetting.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
   return getSettings();
 }
@@ -63,6 +97,7 @@ export function lastReset(resetDay: string | null, today = todayDateOnly()): str
 /** כל הצבירה של החברים, בלי סינון איפוס */
 export async function earned(memberIds?: number[]): Promise<Map<number, PointItem[]>> {
   const memberId = memberIds ? { in: memberIds } : undefined;
+  const key = await loadKey();
   const [regs, launches] = await Promise.all([
     prisma.studySeriesRegistration.findMany({
       where: { status: { in: ['APPROVED', 'LEFT'] }, memberId },
@@ -72,22 +107,22 @@ export async function earned(memberIds?: number[]): Promise<Map<number, PointIte
   ]);
   const out = new Map<number, PointItem[]>();
   const add = (id: number, item: PointItem) => (out.get(id) ?? out.set(id, []).get(id)!).push(item);
-  for (const l of launches) add(l.memberId, { date: l.launchBonusDate!, kind: 'LAUNCH', points: POINTS.launch, seriesId: null, series: null });
+  for (const l of launches) add(l.memberId, { date: l.launchBonusDate!, kind: 'LAUNCH', points: valueOn(key, 'launch', l.launchBonusDate!), seriesId: null, series: null });
   for (const r of regs) {
     const base = { seriesId: r.seriesId, series: r.series.name };
     const attended = r.attendance.filter((a) => a.session.held);
     for (const a of attended) {
       const date = a.session.date;
-      add(r.memberId, { ...base, date, kind: 'ATTENDANCE', points: POINTS.attendance });
-      if (a.onTime) add(r.memberId, { ...base, date, kind: 'ON_TIME', points: POINTS.onTime });
-      if (a.backOnTime) add(r.memberId, { ...base, date, kind: 'BACK_ON_TIME', points: POINTS.backOnTime });
+      add(r.memberId, { ...base, date, kind: 'ATTENDANCE', points: valueOn(key, 'attendance', date) });
+      if (a.onTime) add(r.memberId, { ...base, date, kind: 'ON_TIME', points: valueOn(key, 'onTime', date) });
+      if (a.backOnTime) add(r.memberId, { ...base, date, kind: 'BACK_ON_TIME', points: valueOn(key, 'backOnTime', date) });
     }
     if (r.bonusPoints) add(r.memberId, { ...base, date: r.bonusDate!, kind: 'BONUS', points: r.bonusPoints });
     const s = r.series;
     const held = s.sessions.filter((x) => x.held);
     const perfect = r.status === 'APPROVED' && s.pointsClosedAt && held.length > 0 && s.sessions.every((x) => x.held !== null)
       && held.every((x) => attended.some((a) => a.sessionId === x.id && a.onTime && a.backOnTime));
-    if (perfect) add(r.memberId, { ...base, date: held.at(-1)!.date, kind: 'COMPLETION', points: completionPoints(held.length) });
+    if (perfect) add(r.memberId, { ...base, date: held.at(-1)!.date, kind: 'COMPLETION', points: valueOn(key, completionName(held.length), held.at(-1)!.date) });
   }
   return out;
 }
@@ -127,7 +162,7 @@ export async function grantLaunchBonus(memberId: number, submittedAt: Date) {
   const day = localDay(submittedAt);
   if (!s.launchStart || !s.launchEnd || day < s.launchStart || day > s.launchEnd) return;
   const done = await prisma.studyClubMember.updateMany({ where: { memberId, launchBonusDate: null }, data: { launchBonusDate: todayDateOnly() } });
-  if (done.count) await sendToMember({ memberId, templateKey: 'study.points.launch', vars: { נקודות: String(POINTS.launch) } });
+  if (done.count) await sendToMember({ memberId, templateKey: 'study.points.launch', vars: { נקודות: String(valueOn(await loadKey(), 'launch', todayDateOnly())) } });
 }
 
 /** התאריך לפי שעון מקומי */

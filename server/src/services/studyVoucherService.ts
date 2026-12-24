@@ -69,15 +69,18 @@ function issueStatus(i: StudyVoucherIssue, v: { type: string; validUntil: string
 
 export async function catalog() {
   const [rows, vendors, issues] = await Promise.all([
-    prisma.studyVoucher.findMany({ include: { ...withCounts, codes: { select: { id: true, code: true, issueId: true }, orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } }),
+    prisma.studyVoucher.findMany({ include: { ...withCounts, codes: { select: { id: true, code: true, issueId: true, issue: { select: { memberId: true, date: true } } }, orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } }),
     vendorNames(),
     prisma.studyVoucherIssue.findMany({ include: { voucher: true, code: true }, orderBy: { id: 'desc' }, take: 300 }),
   ]);
-  const members = await memberNames(issues.map((i) => i.memberId));
+  const members = await memberNames([...issues.map((i) => i.memberId), ...rows.flatMap((r) => r.codes.flatMap((c) => (c.issue ? [c.issue.memberId] : [])))]);
   return {
     vouchers: rows.map(({ codes, issues: used, imageFileId, ...v }) => ({
       ...v, image: imageFileId ? `/study/vouchers/${v.id}/image?v=${imageFileId}` : null,
-      codesList: codes.map((c) => ({ id: c.id, code: c.code, used: c.issueId !== null })),
+      codesList: codes.map((c) => {
+        const m = c.issue ? members.get(c.issue.memberId) : null;
+        return { id: c.id, code: c.code, used: c.issueId !== null, boughtBy: m ? `${m.firstName} ${m.lastName}` : null, boughtAt: c.issue?.date ?? null };
+      }),
       vendorName: v.vendorId ? vendors.get(v.vendorId) ?? null : null,
       stock: stockOf({ ...v, imageFileId, codes, issues: used }), status: statusOf({ ...v, imageFileId, codes, issues: used }),
       issued: used.filter((i) => i.status !== 'CANCELLED').length, codesTotal: codes.length,
@@ -170,14 +173,14 @@ export async function memberArea(memberId: number) {
     balance,
     series: series.map((r) => ({ id: r.id, name: r.series.name, year: r.series.year })),
     catalog: club.status !== 'ACTIVE' ? [] : rows.filter((v) => statusOf(v) === 'ACTIVE').map((v) => ({
-      id: v.id, name: v.name, type: v.type, points: v.points, vendorName: v.vendorId ? vendors.get(v.vendorId) ?? null : null,
+      id: v.id, name: v.name, type: v.type, points: v.points, image: v.imageFileId ? `/api/public/study/voucher-image/${v.id}?v=${v.imageFileId}` : null, vendorName: v.vendorId ? vendors.get(v.vendorId) ?? null : null,
       details: v.type === 'PURCHASED' ? null : v.details, infoUrl: v.infoUrl,
       blocked: balance < v.points ? 'אין מספיק נקודות' : v.maxPerMember !== null && mine(v.id) >= v.maxPerMember ? 'הגעת לכמות המקסימלית לשובר הזה'
         : v.type === 'PURCHASED' && !member.email ? 'השובר נשלח במייל. יש לעדכן כתובת מייל למטה' : null,
     })),
     vouchers: issues.map((i) => ({
-      id: i.id, name: i.voucher.name, type: i.voucher.type, vendorName: i.voucher.vendorId ? vendors.get(i.voucher.vendorId) ?? null : null,
-      details: i.voucher.type === 'PURCHASED' ? null : i.voucher.details, date: i.date, validUntil: i.voucher.validUntil,
+      id: i.id, name: i.voucher.name, type: i.voucher.type, image: i.voucher.imageFileId ? `/api/public/study/voucher-image/${i.voucherId}?v=${i.voucher.imageFileId}` : null, vendorName: i.voucher.vendorId ? vendors.get(i.voucher.vendorId) ?? null : null,
+      details: i.voucher.type === 'PURCHASED' ? null : i.voucher.details, date: i.date, validUntil: i.voucher.validUntil, maxPerMember: i.voucher.maxPerMember,
       status: issueStatus(i, i.voucher), redeemedAt: i.redeemedAt?.toISOString() ?? null,
       sentTo: i.voucher.type === 'PURCHASED' && member.email ? maskEmail(member.email) : null,
     })),

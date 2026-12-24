@@ -9,7 +9,7 @@ import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
-import { balances, earned, grantLaunchBonus, localDay, memberPoints, POINTS } from './studyPointsService';
+import { balances, earned, grantLaunchBonus, loadKey, localDay, memberPoints, valueOn } from './studyPointsService';
 import { courseTotal, maxGrant, studyGrant } from './studyGrant';
 
 export const MIN_SERIES_PER_YEAR = 2;
@@ -176,7 +176,7 @@ const regIds = z.array(z.number().int().positive());
 // onTime ו-backOnTime לא חובה: כשלא נשלחו, הסימון הקיים נשמר
 export const attendanceSchema = z.object({ held: z.boolean(), presentRegistrationIds: regIds, onTimeIds: regIds.optional(), backOnTimeIds: regIds.optional() });
 export const bonusSchema = z.object({
-  points: z.number().int().min(POINTS.bonusMin, `הבונוס הוא בין ${POINTS.bonusMin} ל-${POINTS.bonusMax} נקודות`).max(POINTS.bonusMax, `הבונוס הוא בין ${POINTS.bonusMin} ל-${POINTS.bonusMax} נקודות`).nullable(),
+  points: z.number().int().min(0).max(1000).nullable(),
 });
 export const registerSchema = z.object({ memberId: z.number().int().positive() });
 export const registrationDecisionSchema = z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: text(300) });
@@ -329,6 +329,9 @@ export async function setBonus(registrationId: number, points: number | null) {
   const r = await prisma.studySeriesRegistration.findUnique({ where: { id: registrationId } });
   if (!r) throw notFound('ההרשמה');
   if (r.status !== 'APPROVED') throw new AppError(409, 'NOT_PARTICIPANT', 'בונוס ניתן רק למשתתף בסדרה');
+  const k = await loadKey();
+  const [lo, hi] = [valueOn(k, 'bonusMin', todayDateOnly()), valueOn(k, 'bonusMax', todayDateOnly())];
+  if (points !== null && (points < lo || points > hi)) throw new AppError(400, 'VALIDATION', `הבונוס הוא בין ${lo} ל-${hi} נקודות`, { fields: { points: `הבונוס הוא בין ${lo} ל-${hi} נקודות` } });
   await prisma.studySeriesRegistration.update({ where: { id: registrationId }, data: { bonusPoints: points, bonusDate: points === null ? null : r.bonusDate ?? todayDateOnly() } });
   return seriesDetail(r.seriesId);
 }

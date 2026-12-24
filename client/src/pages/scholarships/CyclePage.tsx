@@ -6,7 +6,7 @@ import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
-import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
+import { weekdayMismatch, fmtDate, fmtMoney, todayStr } from '../../lib/format';
 import ContentTab from './ContentTab';
 import { ReminderNotice } from './Reminders';
 import QuestionsTab from './QuestionsTab';
@@ -122,7 +122,7 @@ function DetailsTab({ c, canEdit }: Props) {
           <Field label="שם המחזור" required><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
           <Field label="שנה" required><Input type="number" value={v.year} onChange={(e) => setV({ ...v, year: e.target.value })} /></Field>
           <Field label="יום בשבוע"><Select value={v.weekday} onChange={(e) => setV({ ...v, weekday: e.target.value })}><option value="">טרם נקבע</option>{weekdayLabel.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
-          <Field label="תאריך התחלה"><Input type="date" value={v.startDate} onChange={(e) => setV({ ...v, startDate: e.target.value })} /></Field>
+          <Field label="תאריך התחלה" error={weekdayMismatch(v.weekday, v.startDate) || undefined}><Input type="date" value={v.startDate} onChange={(e) => setV({ ...v, startDate: e.target.value })} /></Field>
           <Field label="תאריך סיום" hint="מתמלא כשהמחזור מסומן כהסתיים"><Input readOnly disabled value={c.endDate ? fmtDate(c.endDate) : ''} placeholder="—" /></Field>
           <Field label="לינק לדף השיווק באתר"><Input ltr value={v.marketingUrl} onChange={(e) => setV({ ...v, marketingUrl: e.target.value })} /></Field>
           <div className="flex items-end"><Checkbox label="המחזור משויך לביטוח לאומי" checked={v.nationalInsurance} onChange={(x) => setV({ ...v, nationalInsurance: x })} /></div>
@@ -134,7 +134,7 @@ function DetailsTab({ c, canEdit }: Props) {
             </div>
           </div>
         </fieldset>
-        {canEdit && <Button variant="primary" className="mt-3" loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>}
+        {canEdit && <Button variant="primary" className="mt-3" disabled={!!weekdayMismatch(v.weekday, v.startDate)} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button>}
       </Card>
     </div>
   );
