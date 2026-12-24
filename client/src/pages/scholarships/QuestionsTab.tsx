@@ -11,10 +11,10 @@ const typeLabel: Record<Q['type'], string> = { TEXT: 'טקסט חופשי', SING
 const empty = (): Form => ({ text: '', type: 'TEXT', required: false, options: [{ label: '' }, { label: '' }] });
 
 /** שאלות טופס הגשת המועמדות של המחזור. האתר שואב אותן מכאן, והתשובות מגיעות לכרטיס המועמד */
-export default function QuestionsTab({ cycleId, canEdit }: { cycleId: number; canEdit: boolean }) {
+export default function QuestionsTab({ cycleId, canEdit, base = '/scholarships/cycles', itemBase = '/scholarships/questions', title = 'שאלות בטופס הגשת המועמדות' }: { cycleId: number; canEdit: boolean; base?: string; itemBase?: string; title?: string }) {
   const qc = useQueryClient();
-  const key = ['scholarship-questions', cycleId];
-  const q = useQuery({ queryKey: key, queryFn: () => api.get<Q[]>(`/scholarships/cycles/${cycleId}/questions`) });
+  const key = ['questions', base, cycleId];
+  const q = useQuery({ queryKey: key, queryFn: () => api.get<Q[]>(`${base}/${cycleId}/questions`) });
   const [form, setForm] = useState<Form | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState<Q | null>(null);
@@ -22,12 +22,12 @@ export default function QuestionsTab({ cycleId, canEdit }: { cycleId: number; ca
   const save = useAction(
     (f: Form) => {
       const body = { text: f.text, type: f.type, required: f.required, options: f.type === 'TEXT' ? [] : f.options.filter((o) => o.label.trim()) };
-      return f.id ? api.put<Q[]>(`/scholarships/questions/${f.id}`, body) : api.post<Q[]>(`/scholarships/cycles/${cycleId}/questions`, body);
+      return f.id ? api.put<Q[]>(`${itemBase}/${f.id}`, body) : api.post<Q[]>(`${base}/${cycleId}/questions`, body);
     },
     { success: 'השאלה נשמרה', silentCodes: ['VALIDATION'], onSuccess: (d) => { done(d); setForm(null); }, onError: (e: ApiError) => e.code === 'VALIDATION' && setErrors(e.fields) },
   );
-  const del = useAction((x: Q) => api.del<Q[]>(`/scholarships/questions/${x.id}`), { success: 'השאלה נמחקה', onSuccess: (d) => { done(d); setDeleting(null); }, onError: () => setDeleting(null) });
-  const move = useAction((ids: number[]) => api.put<Q[]>(`/scholarships/cycles/${cycleId}/questions-order`, { ids }), { onSuccess: done });
+  const del = useAction((x: Q) => api.del<Q[]>(`${itemBase}/${x.id}`), { success: 'השאלה נמחקה', onSuccess: (d) => { done(d); setDeleting(null); }, onError: () => setDeleting(null) });
+  const move = useAction((ids: number[]) => api.put<Q[]>(`${base}/${cycleId}/questions-order`, { ids }), { onSuccess: done });
 
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
@@ -45,7 +45,7 @@ export default function QuestionsTab({ cycleId, canEdit }: { cycleId: number; ca
   return (
     <Card>
       <div className="flex items-center justify-between border-b border-slate-200 p-3">
-        <h2 className="font-semibold text-slate-900">שאלות בטופס הגשת המועמדות</h2>
+        <h2 className="font-semibold text-slate-900">{title}</h2>
         {canEdit && <Button variant="primary" size="sm" onClick={() => { setErrors({}); setForm(empty()); }}><Plus className="size-4" aria-hidden /> הוסף שאלה</Button>}
       </div>
       <div className="space-y-3 p-3">

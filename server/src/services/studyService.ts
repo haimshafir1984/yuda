@@ -11,6 +11,8 @@ import { addDays, parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates'
 import { sendToMember } from '../messaging/messageService';
 import { balances, earned, grantLaunchBonus, loadKey, localDay, memberPoints, valueOn } from './studyPointsService';
 import { courseTotal, maxGrant, studyGrant } from './studyGrant';
+import { expensesWhere } from './expenseService';
+import { formatAnswers, questionDto, questionInclude } from './studySeriesQuestions';
 
 export const MIN_SERIES_PER_YEAR = 2;
 /** אחרי הודעת "לא עמדת בתנאי" יש שבוע לדבר עם מנהל, ואז החבר מוסר אוטומטית */
@@ -165,6 +167,9 @@ const seriesFields = {
   endTime: timeField,
   description: text(3000),
   participationGrant: z.number().min(0).max(100_000).nullish(),
+  registrationOpen: z.boolean().optional(),
+  excludeSeriesId: z.number().int().positive().nullish(),
+  lecturerFee: z.number().min(0).max(100_000).nullish(),
 };
 const timesOrder = (v: { startTime?: string | null; endTime?: string | null }, ctx: z.RefinementCtx) => {
   if (v.startTime && v.endTime && v.endTime <= v.startTime) ctx.addIssue({ code: 'custom', path: ['endTime'], message: 'שעת הסיום חייבת להיות אחרי שעת ההתחלה' });
@@ -217,6 +222,8 @@ async function seriesDto(s: SeriesRow) {
     id: s.id, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, sessionsCount: s.sessionsCount,
     vendorId: s.vendorId, lecturerName: await vendorName(s.vendorId), startDate: s.startDate, endDate: s.endDate, pageUrl: s.pageUrl,
     minAge: s.minAge, maxAge: s.maxAge, status,
+    published: s.status !== 'DRAFT', registrationFlag: s.registrationOpen, registrationOpen: status === 'OPEN' && s.registrationOpen,
+    excludeSeriesId: s.excludeSeriesId, excludeSeriesName: s.excludeSeriesId ? (await prisma.studySeries.findUnique({ where: { id: s.excludeSeriesId }, select: { name: true, year: true } }).then((x) => (x ? `${x.name} ${x.year}` : null))) : null, lecturerFee: s.lecturerFee,
     startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: maxGrant(total),
     registrantsPending: s.registrations.filter((r) => r.status === 'PENDING').length,
     participantsCount: participants.length,
@@ -224,12 +231,29 @@ async function seriesDto(s: SeriesRow) {
     pointsClosedAt: s.pointsClosedAt?.toISOString() ?? null,
     sessions: s.sessions.map((x) => ({ id: x.id, n: s.sessions.indexOf(x) + 1, date: x.date, startTime: x.startTime, endTime: x.endTime, held: x.held, lecturerFee: x.lecturerFee, presentIds: x.attendance.map((a) => a.registrationId), onTimeIds: x.attendance.filter((a) => a.onTime).map((a) => a.registrationId), backOnTimeIds: x.attendance.filter((a) => a.backOnTime).map((a) => a.registrationId) })),
     registrations: s.registrations.map((r) => ({
-      id: r.id, memberId: r.memberId, name: fullName(r.member), phone: r.member.phone, status: r.status, createdAt: r.createdAt.toISOString(),
+      answers: r.answers, id: r.id, memberId: r.memberId, name: fullName(r.member), phone: r.member.phone, status: r.status, createdAt: r.createdAt.toISOString(),
       decidedByName: r.decidedByName, rejectionReason: r.rejectionReason, attended: r.attendance.length, bonusPoints: r.bonusPoints,
       scholarship: status === 'FINISHED' && r.status === 'APPROVED' ? studyGrant(total, r.attendance.length) : null,
       points: (pts.get(r.memberId) ?? []).filter((i) => i.seriesId === s.id).reduce((n, i) => n + i.points, 0),
     })),
   };
+}
+
+/** משובים ששויכו לסדרה (בלשונית "שאלונים ומשובים") */
+export async function seriesFeedback(id: number) {
+  await loadSeries(id);
+  const forms = await prisma.form.findMany({ where: { programType: 'STUDY_SERIES', programId: id }, orderBy: { id: 'asc' } });
+  return forms.map((f) => ({ id: f.id, name: f.name, kind: f.kind }));
+}
+
+/** הוצאות שנרשמו באזור הכספים ושויכו לסדרה */
+export async function seriesFinance(id: number) {
+  const s = await loadSeries(id);
+  const items = (await expensesWhere({ seriesId: id })).filter((i) => i.status !== 'CANCELLED');
+  const total = Math.round(items.reduce((n, i) => n + (i.amount ?? 0), 0) * 100) / 100;
+  // עלות מפגשי הלימוד מחושבת לפי שכר המרצה שהוגדר למפגש
+  const lecturers = Math.round(s.sessions.reduce((n, x) => n + (x.lecturerFee ?? 0), 0) * 100) / 100;
+  return { items, expensesTotal: total, lecturersTotal: lecturers, total: Math.round((total + lecturers) * 100) / 100 };
 }
 
 export async function listSeries() {
@@ -250,7 +274,7 @@ async function createWeeklySessions(seriesId: number) {
   if (s.sessions.length || s.weekday === null || !s.startDate || !s.sessionsCount) return;
   let d = s.startDate;
   while (parseDateOnly(d).getUTCDay() !== s.weekday) d = addDays(d, 1);
-  await prisma.studySeriesSession.createMany({ data: Array.from({ length: s.sessionsCount }, (_, i) => ({ seriesId, date: addDays(d, 7 * i), startTime: s.startTime, endTime: s.endTime })) });
+  await prisma.studySeriesSession.createMany({ data: Array.from({ length: s.sessionsCount }, (_, i) => ({ seriesId, date: addDays(d, 7 * i), startTime: s.startTime, endTime: s.endTime, lecturerFee: s.lecturerFee })) });
 }
 
 export async function createSeries(input: z.infer<typeof seriesCreateSchema>) {
@@ -265,8 +289,9 @@ export async function updateSeries(id: number, input: z.infer<typeof seriesUpdat
   const data: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) if (v !== undefined) data[k] = v;
   if (status === 'OPEN') {
-    const missing = [!(input.name ?? s.name) && 'שם', !(input.startDate ?? s.startDate) && 'תאריך התחלה'].filter(Boolean);
-    if (missing.length) throw new AppError(400, 'VALIDATION', `לפני פתיחה לרישום יש להשלים: ${missing.join(', ')}`);
+    const pick = <K extends keyof typeof s>(k: K) => ((input as Record<string, unknown>)[k as string] !== undefined ? (input as Record<string, unknown>)[k as string] : s[k]);
+    const missing = [!pick('name') && 'שם', pick('weekday') === null && 'יום בשבוע', !pick('startDate') && 'תאריך התחלה', !pick('sessionsCount') && 'מספר מפגשים', !pick('vendorId') && 'מרצה', !pick('startTime') && 'שעת התחלה', !pick('endTime') && 'שעת סיום', !pick('description') && 'תיאור לאתר (תוכן לאתר)'].filter(Boolean);
+    if (missing.length) throw new AppError(400, 'VALIDATION', `לפני פרסום באתר יש להשלים: ${missing.join(', ')}`, { fields: { publish: missing.join(', ') } });
     data.status = 'OPEN';
   } else if (status === 'DRAFT') {
     if (s.registrations.some((r) => r.status === 'APPROVED')) throw new AppError(409, 'HAS_PARTICIPANTS', 'יש משתתפים מאושרים, אי אפשר להחזיר לטיוטה');
@@ -276,6 +301,10 @@ export async function updateSeries(id: number, input: z.infer<typeof seriesUpdat
     data.endDate = s.sessions.at(-1)?.date ?? todayDateOnly();
   }
   await prisma.studySeries.update({ where: { id }, data });
+  // שכר המרצה למפגש: מתעדכן במפגשים שעוד לא קיבלו סכום אחר
+  if (input.lecturerFee !== undefined && input.lecturerFee !== s.lecturerFee) {
+    await prisma.studySeriesSession.updateMany({ where: { seriesId: id, OR: [{ lecturerFee: null }, { lecturerFee: s.lecturerFee }] }, data: { lecturerFee: input.lecturerFee ?? null } });
+  }
   // שינוי בלוח הזמנים (תאריך, יום, מספר מפגשים) מייצר את המפגשים מחדש, כל עוד לא סומנה נוכחות ולא הוזנו מפגשים ידנית אחרת
   const scheduleChanged = (['startDate', 'weekday', 'sessionsCount'] as const).some((k) => input[k] !== undefined && input[k] !== s[k]);
   const untouched = s.sessions.every((x) => x.held === null && x.attendance.length === 0);
@@ -287,7 +316,8 @@ export async function updateSeries(id: number, input: z.infer<typeof seriesUpdat
 
 export async function addSession(seriesId: number, input: z.infer<typeof sessionSchema>) {
   await loadSeries(seriesId);
-  await prisma.studySeriesSession.create({ data: { seriesId, date: input.date, startTime: input.startTime ?? null, endTime: input.endTime ?? null, lecturerFee: input.lecturerFee ?? null } });
+  const base = await prisma.studySeries.findUniqueOrThrow({ where: { id: seriesId }, select: { lecturerFee: true } });
+  await prisma.studySeriesSession.create({ data: { seriesId, date: input.date, startTime: input.startTime ?? null, endTime: input.endTime ?? null, lecturerFee: input.lecturerFee ?? base.lecturerFee } });
   return seriesDetail(seriesId);
 }
 
@@ -367,9 +397,10 @@ const overlaps = (a: { start: string | null; end: string | null }, b: { start: s
   !!a.start && !!b.start && a.start <= (b.end ?? '9999-12-31') && b.start <= (a.end ?? '9999-12-31');
 
 /** כל בדיקות הדחייה האוטומטית. מחזיר את ההודעה לנרשם, או null אם אפשר להמשיך */
-export async function registrationBlock(seriesId: number, memberId: number): Promise<string | null> {
+/** admin: רישום ידני של הצוות. אפשר גם בסדרה מפורסמת שכבר מתקיימת או שהרישום בה סגור, אך לא בטיוטה ולא בסדרה שהסתיימה */
+export async function registrationBlock(seriesId: number, memberId: number, admin = false): Promise<string | null> {
   const s = await loadSeries(seriesId);
-  if (statusOf(s) !== 'OPEN') return 'ההרשמה לסדרה הזאת לא פתוחה.';
+  if (admin ? s.status === 'DRAFT' || s.status === 'FINISHED' : statusOf(s) !== 'OPEN' || !s.registrationOpen) return 'ההרשמה לסדרה הזאת לא פתוחה.';
   const club = await prisma.studyClubMember.findUnique({ where: { memberId } });
   if (!club || club.status !== 'ACTIVE') return NOT_CLUB_MEMBER;
   const existing = s.registrations.find((r) => r.memberId === memberId);
@@ -378,6 +409,7 @@ export async function registrationBlock(seriesId: number, memberId: number): Pro
   const mine = await prisma.studySeriesRegistration.findMany({ where: { memberId, status: { in: ['PENDING', 'APPROVED'] }, seriesId: { not: seriesId } }, include: { series: { include: { sessions: { orderBy: { date: 'asc' } } } } } });
   const span = (x: { startDate: string | null; endDate: string | null; sessions: { date: string }[] }) => ({ start: x.sessions[0]?.date ?? x.startDate, end: x.endDate ?? x.sessions.at(-1)?.date ?? null });
   if (mine.some((r) => r.series.status !== 'FINISHED' && overlaps(span(r.series), span(s)))) return 'את/ה כבר רשום/ה לסדרה אחרת באותו זמן. אפשר להשתתף בסדרה אחת בכל פעם.';
+  if (s.excludeSeriesId && (await prisma.studySeriesRegistration.findFirst({ where: { seriesId: s.excludeSeriesId, memberId, status: 'APPROVED' } }))) return 'הסדרה הזאת מיועדת למי שלא השתתף/ה בסדרה קודמת מסוימת.';
   if (s.minAge !== null || s.maxAge !== null) {
     const m = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { birthYear: true } });
     const age = ageOf(m.birthYear);
@@ -386,14 +418,14 @@ export async function registrationBlock(seriesId: number, memberId: number): Pro
   return null;
 }
 
-export async function register(seriesId: number, memberId: number) {
-  const block = await registrationBlock(seriesId, memberId);
+export async function register(seriesId: number, memberId: number, opts: { admin?: boolean; answers?: string | null } = {}) {
+  const block = await registrationBlock(seriesId, memberId, opts.admin);
   if (block) throw new AppError(409, block === NOT_CLUB_MEMBER ? 'NOT_CLUB_MEMBER' : 'REGISTRATION_BLOCKED', block);
   const s = await prisma.studySeries.findUniqueOrThrow({ where: { id: seriesId } });
   const r = await prisma.studySeriesRegistration.upsert({
     where: { seriesId_memberId: { seriesId, memberId } },
-    create: { seriesId, memberId },
-    update: { status: 'PENDING', decidedAt: null, decidedByName: null, rejectionReason: null, createdAt: now() },
+    create: { seriesId, memberId, answers: opts.answers ?? null },
+    update: { status: 'PENDING', decidedAt: null, decidedByName: null, rejectionReason: null, createdAt: now(), answers: opts.answers ?? null },
   });
   await notify(memberId, 'study.series.pending', { סדרה: s.name }, seriesId);
   return r;
@@ -418,17 +450,19 @@ export async function decideRegistration(id: number, input: z.infer<typeof regis
 }
 
 export async function addRegistration(seriesId: number, input: z.infer<typeof registerSchema>) {
-  await register(seriesId, input.memberId);
+  await register(seriesId, input.memberId, { admin: true });
   return seriesDetail(seriesId);
 }
 
 /** סדרות לאתר: פתוחות להרשמה, מתקיימות כעת ונסגרו (הסתיימו). טיוטה לא נשלחת. `status` אומר איזו מהן, ורק OPEN ניתנת להרשמה */
 export async function openSeries() {
-  const rows = await prisma.studySeries.findMany({ where: { status: { not: 'DRAFT' } }, include: { sessions: { orderBy: { date: 'asc' } } }, orderBy: { id: 'asc' } });
+  const rows = await prisma.studySeries.findMany({ where: { status: { not: 'DRAFT' } }, include: { sessions: { orderBy: { date: 'asc' } }, questions: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: questionInclude } }, orderBy: { id: 'asc' } });
+  const qBySeries = new Map(rows.map((r) => [r.id, r.questions]));
   return Promise.all(rows.map(async (s) => ({
-    id: s.id, status: statusOf(s) as 'OPEN' | 'RUNNING' | 'FINISHED', registrationOpen: statusOf(s) === 'OPEN', endDate: s.endDate, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
+    id: s.id, status: statusOf(s) as 'OPEN' | 'RUNNING' | 'FINISHED', registrationOpen: statusOf(s) === 'OPEN' && s.registrationOpen, endDate: s.endDate, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
     sessionsCount: s.sessions.length || s.sessionsCount, lecturerName: await vendorName(s.vendorId), pageUrl: s.pageUrl,
     startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: maxGrant(courseTotal({ status: statusOf(s), sessionsCount: s.sessionsCount, sessions: s.sessions })), minAge: s.minAge, maxAge: s.maxAge,
+    questions: (qBySeries.get(s.id) ?? []).map(questionDto),
   })));
 }
 

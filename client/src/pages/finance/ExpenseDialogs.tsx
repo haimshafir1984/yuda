@@ -53,7 +53,7 @@ export function SubcategoryOptions({ items, categories, only }: { items: Finance
 }
 
 /** הוצאה חדשה או עריכה. בשורת שכר מטפל משנים רק את פרטי התשלום */
-export function ExpenseEditor({ meta, current, onClose, presetCycleId }: { meta: FinanceMeta; current: ExpenseLine | null; onClose: () => void; presetCycleId?: number }) {
+export function ExpenseEditor({ meta, current, onClose, presetCycleId, presetSeriesId }: { meta: FinanceMeta; current: ExpenseLine | null; onClose: () => void; presetCycleId?: number; presetSeriesId?: number }) {
   const s = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v));
   const [f, setF] = useState(() => ({
     subcategoryId: s(current?.subcategoryId), amount: s(current?.amount), month: current?.month ?? todayStr().slice(0, 7), dueDate: current?.dueDate ?? todayStr(),
@@ -74,7 +74,8 @@ export function ExpenseEditor({ meta, current, onClose, presetCycleId }: { meta:
         ? { dueDate: f.dueDate, bodyId: id(f.bodyId), method: f.method, notes: f.notes }
         : {
             ...f, subcategoryId: id(f.subcategoryId) ?? undefined, amount: f.amount, vendorId: f.payeeType === 'VENDOR' ? id(f.vendorId) : null, bodyId: id(f.bodyId),
-            workshopId: category === 'GENERAL' || f.cycleId ? null : id(f.workshopId), sessionId: category === 'GENERAL' || f.cycleId ? null : id(f.sessionId),
+            seriesId: presetSeriesId ?? current?.seriesId ?? null,
+            workshopId: category === 'GENERAL' || f.cycleId || presetSeriesId || current?.seriesId ? null : id(f.workshopId), sessionId: category === 'GENERAL' || f.cycleId || presetSeriesId || current?.seriesId ? null : id(f.sessionId),
             cycleId: category === 'ACTIVITY' || category === 'GENERAL' ? id(f.cycleId) : null, cycleKind: f.cycleId ? f.cycleKind : '', cycleSessionId: f.cycleId && f.cycleKind === 'COHESION' ? id(f.cycleSessionId) : null,
             memberId: id(f.memberId), volunteerAreaId: category === 'ASSISTANCE' ? id(f.volunteerAreaId) : null,
           };
@@ -106,7 +107,7 @@ export function ExpenseEditor({ meta, current, onClose, presetCycleId }: { meta:
           </>
         )}
         <Field label="מועד תשלום" error={errors.dueDate}><Input type="date" value={f.dueDate} onChange={(e) => set('dueDate', e.target.value)} /></Field>
-        {!therapist && (category === 'ACTIVITY' || category === 'GENERAL') && (
+        {!therapist && !presetSeriesId && !current?.seriesId && (category === 'ACTIVITY' || category === 'GENERAL') && (
           <>
             <Field label="מחזור בתכנית מלגות (רשות)" error={errors.cycleId} hint="הוצאה של מחזור משויכת אליו ולא לפעילות">
               <Select value={f.cycleId} onChange={(e) => setF((p) => ({ ...p, cycleId: e.target.value, cycleKind: '', cycleSessionId: '', workshopId: e.target.value ? '' : p.workshopId }))}>
@@ -131,7 +132,7 @@ export function ExpenseEditor({ meta, current, onClose, presetCycleId }: { meta:
             )}
           </>
         )}
-        {!therapist && category && category !== 'GENERAL' && !f.cycleId && (
+        {!therapist && category && category !== 'GENERAL' && !f.cycleId && !presetSeriesId && !current?.seriesId && (
           <>
             <Field label={category === 'ACTIVITY' ? 'פעילות (חובה)' : 'פעילות (רשות)'} error={errors.workshopId}>
               <Select value={f.workshopId} onChange={(e) => setF((p) => ({ ...p, workshopId: e.target.value, sessionId: '' }))}>

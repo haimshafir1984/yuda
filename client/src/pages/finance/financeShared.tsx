@@ -9,6 +9,7 @@ export interface ExpenseLine {
   id: number; month: string; dueDate: string; paidDate: string | null; amount: number | null;
   status: string; statusLabel: string; category: string; categoryLabel: string; subcategoryId: number; subcategoryName: string;
   volunteerAreaId: number | null; volunteerAreaName: string | null; description: string | null;
+  seriesId?: number | null; seriesName?: string | null;
   workshopId: number | null; workshopName: string | null; sessionId: number | null;
   cycleId: number | null; cycleName: string | null; cycleSessionId: number | null; cycleKind: string | null;
   memberId: number | null; memberName: string | null; treatmentId: number | null;

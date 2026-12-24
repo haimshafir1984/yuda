@@ -27,7 +27,7 @@ const outbox = (memberId: number) => prisma.outboxMessage.findMany({ where: { me
 const club = async () => (await api().get('/api/study/club').expect(200)).body;
 async function series(body: object = {}, open = true) {
   const s = (await api().post('/api/study/series').send({ name: 'פרשת השבוע', year: 2027, season: 'WINTER', weekday: 2, sessionsCount: 4, startDate: addDays(todayDateOnly(), 10), ...body }).expect(201)).body;
-  if (open) await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN' }).expect(200);
+  if (open) await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN', vendorId: 1, startTime: '18:00', endTime: '20:00', description: 'תיאור לאתר', ...body }).expect(200);
   return s.id as number;
 }
 const detail = async (id: number) => (await api().get(`/api/study/series/${id}`).expect(200)).body;
@@ -260,9 +260,10 @@ describe('נתוני הסדרה לכרטיס באתר', () => {
     // המלגה המרבית מחושבת לבד לפי מספר המפגשים. אין בטבלה שורה ל-8 מפגשים
     const id8 = await series({ sessionsCount: 8 });
     await api().put(`/api/study/series/${id}`).send({ description: '' }).expect(200);
+    expect(((await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id)).description).toBeNull();
     const after = (await api().get(`${SITE}/series`).expect(200)).body.items.find((x: { id: number }) => x.id === id8);
     expect(after.participationGrant).toBeNull();
-    expect(after.description).toBeNull();
+    expect(after.description).toBe('תיאור לאתר');
   });
 
   it('שעת סיום לפני שעת ההתחלה נדחית', async () => {

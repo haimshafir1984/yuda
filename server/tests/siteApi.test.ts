@@ -255,7 +255,7 @@ describe('קישור ישיר לעריכה ב-CRM (editUrl)', () => {
     expect(cycles.find((c: { id: number }) => c.id === cycle.id).editUrl).toBe(`https://crm.example.test/scholarships/${cycle.id}`);
 
     const s = (await api().post('/api/study/series').send({ name: 'סדרה בדויה', year: 2027, season: 'WINTER', startDate: addDays(todayDateOnly(), 30) }).expect(201)).body;
-    await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN' }).expect(200);
+    await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN', weekday: 3, sessionsCount: 4, vendorId: 1, startTime: '18:00', endTime: '20:00', description: 'תיאור לאתר' }).expect(200);
     const series = (await api().get(`${SITE}/study/series`).expect(200)).body.items;
     expect(series.find((x: { id: number }) => x.id === s.id).editUrl).toBe(`https://crm.example.test/study?tab=series&series=${s.id}`);
 

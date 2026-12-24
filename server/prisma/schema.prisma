@@ -1720,6 +1720,7 @@ model Expense {
   description       String?
   workshopId        Int?
   sessionId         Int?
+  seriesId          Int? // שיוך לסדרת צא ולמד (במקום פעילות)
   cycleId           Int? // שיוך למחזור בתכנית מלגות (במקום פעילות)
   cycleSessionId    Int? // יום גיבוש במחזור
   cycleKind         String? // COHESION | REFRESHMENTS | MISC
@@ -2210,10 +2211,39 @@ model StudySeries {
   description   String? // תיאור לאתר, פסקאות מופרדות בשורה ריקה
   participationGrant Float? // "מלגת השתתפות" בש"ח, כפי שמוצגת באתר
   pointsClosedAt DateTime? // "סיימתי לסמן את הסעיפים הידניים": רק אז מחושב בונוס סיום סדרה
+  registrationOpen Boolean @default(true) // רישום פתוח / סגור. נבחן רק כשהסדרה מפורסמת (status אינו DRAFT)
+  excludeSeriesId Int? // הגבלה: רק מי שלא השתתף בסדרה זו
+  lecturerFee   Float? // שכר המרצה למפגש (בסדרה מרצה אחד)
   createdAt     DateTime @default(now())
 
   sessions      StudySeriesSession[]
   registrations StudySeriesRegistration[]
+  questions     StudySeriesQuestion[]
+}
+
+model StudySeriesQuestion {
+  id        Int     @id @default(autoincrement())
+  seriesId  Int
+  text      String
+  type      String // TEXT | SINGLE_CHOICE | MULTI_CHOICE
+  required  Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  series  StudySeries                 @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  options StudySeriesQuestionOption[]
+
+  @@index([seriesId])
+}
+
+model StudySeriesQuestionOption {
+  id         Int    @id @default(autoincrement())
+  questionId Int
+  label      String
+  sortOrder  Int    @default(0)
+
+  question StudySeriesQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
 }
 
 model StudySeriesSession {
@@ -2240,6 +2270,7 @@ model StudySeriesRegistration {
   rejectionReason String?
   bonusPoints     Int? // בונוס מעורבות, אחד לכל חבר בסדרה
   bonusDate       String?
+  answers         String? // תשובות לשאלות ההרשמה, טקסט מעוצב
 
   series     StudySeries             @relation(fields: [seriesId], references: [id], onDelete: Cascade)
   member     Member                  @relation(fields: [memberId], references: [id])

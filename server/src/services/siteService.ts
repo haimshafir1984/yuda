@@ -12,6 +12,7 @@ import { answerLines, listRequestQuestions } from './requestQuestionService';
 import { addIdea } from './voteService';
 import { crmUrl } from '../lib/crmLinks';
 import { waitlistOpen } from './waitlistService';
+import * as seriesQuestions from './studySeriesQuestions';
 
 /** בפעילויות האלה ההשתתפות נקבעת על ידי הצוות */
 const STAFF_ONLY_FAMILY = ['PARENTS_ACTIVITY', 'SUMMARY'];
@@ -254,7 +255,7 @@ export async function applyForScholarship(cycleId: number, input: z.infer<typeof
 // ---------- צא ולמד ----------
 
 export const studyApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(4000).optional() });
-export const studyRegisterSchema = z.object({ phone: phoneField });
+export const studyRegisterSchema = z.object({ phone: phoneField, responses: seriesQuestions.answersSchema });
 export const studyVoteSchema = z.object({
   phone: phoneField,
   itemIds: z.array(z.number().int().positive()).max(50).default([]),
@@ -270,7 +271,8 @@ export async function applyToStudyClub(input: z.infer<typeof studyApplySchema>) 
 
 export async function registerToStudySeries(seriesId: number, input: z.infer<typeof studyRegisterSchema>) {
   const memberId = await allowedMember(input.phone);
-  await study.register(seriesId, memberId);
+  const answers = await seriesQuestions.formatAnswers(seriesId, input.responses);
+  await study.register(seriesId, memberId, { answers });
   return { ok: true, message: 'ההרשמה התקבלה וממתינה לאישור ידני של המנהל. נעדכן אותך בהודעה.' };
 }
 

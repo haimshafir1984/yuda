@@ -43,7 +43,7 @@ describe('מלגה בכרטיס הסדרה ובכרטיס החבר', () => {
     await prisma.studyClubMember.create({ data: { memberId: m.id, joinedAt: '2026-01-01' } });
     const start = addDays(todayDateOnly(), 10);
     const s = (await api().post('/api/study/series').send({ name: 'סדרה בדויה', year: 2027, season: 'SUMMER', weekday: 2, sessionsCount: 4, startDate: start }).expect(201)).body;
-    await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN' }).expect(200);
+    await api().put(`/api/study/series/${s.id}`).send({ status: 'OPEN', vendorId: 1, startTime: '18:00', endTime: '20:00', description: 'תיאור לאתר' }).expect(200);
     expect((await api().get(`/api/study/series/${s.id}`)).body.participationGrant).toBe(400);
     expect((await api().get(`/api/study/series/${s.id}`)).body.seasonLabel).toBe('קיץ-אלול');
     const reg = (await api().post(`/api/study/series/${s.id}/registrations`).send({ memberId: m.id }).expect(201)).body;

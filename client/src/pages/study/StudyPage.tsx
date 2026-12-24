@@ -3,16 +3,19 @@ import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
-import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
+import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Checkbox, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, weekdayMismatch } from '../../lib/format';
+import { ExpenseEditor } from '../finance/ExpenseDialogs';
+import { ExpenseLine, FinanceMeta } from '../finance/financeShared';
+import QuestionsTab from '../scholarships/QuestionsTab';
 import PointsControls from './PointsControls';
 import VouchersTab from './VouchersTab';
 
 const weekdayLabel = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const seriesStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'blue' | 'amber' }> = {
-  DRAFT: { text: 'טיוטה', tone: 'gray' }, OPEN: { text: 'פתוחה להרשמה', tone: 'green' }, RUNNING: { text: 'מתקיימת כעת', tone: 'blue' }, FINISHED: { text: 'הסתיימה', tone: 'gray' },
+  DRAFT: { text: 'טיוטה', tone: 'gray' }, OPEN: { text: 'מפורסם באתר', tone: 'green' }, RUNNING: { text: 'מתקיים כעת', tone: 'blue' }, FINISHED: { text: 'הסתיים', tone: 'gray' },
 };
 const regStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'red' | 'amber' }> = {
   PENDING: { text: 'ממתין לאישור', tone: 'amber' }, APPROVED: { text: 'משתתף', tone: 'green' }, REJECTED: { text: 'לא אושר', tone: 'red' }, LEFT: { text: 'עזב', tone: 'gray' },
@@ -24,13 +27,15 @@ interface Club {
   members: { id: number; memberId: number; name: string; phone: string; status: string; joinedAt: string; leftAt: string | null; seriesThisYear: number; belowMinimum: boolean; points: number; removal: { noticeDate: string; removalDate: string } | null; keptThisYear: boolean }[];
   candidates: { id: number; memberId: number; name: string; phone: string; answers: string | null; status: string; submittedAt: string; decidedByName: string | null; rejectionReason: string | null; stale: boolean }[];
 }
-interface SeriesRow { id: number; name: string; year: number; seasonLabel: string; status: string; startDate: string | null; participantsCount: number; registrantsPending: number; sessionsHeld: number; sessionsCount: number | null; lecturerName: string | null }
+interface SeriesRow { published?: boolean; registrationOpen?: boolean; id: number; name: string; year: number; seasonLabel: string; status: string; startDate: string | null; participantsCount: number; registrantsPending: number; sessionsHeld: number; sessionsCount: number | null; lecturerName: string | null }
 interface SeriesDetail extends SeriesRow {
+  registrationFlag: boolean;
   season: string; weekday: number | null; minAge: number | null; maxAge: number | null; pageUrl: string | null; vendorId: number | null;
   startTime: string | null; endTime: string | null; description: string | null; participationGrant: number | null;
+  excludeSeriesId: number | null; excludeSeriesName: string | null; lecturerFee: number | null;
   pointsClosedAt: string | null;
-  sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }[];
-  registrations: { id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null; scholarship: number | null; points: number }[];
+  sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[]; lecturerFee: number | null }[];
+  registrations: { answers: string | null; id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null; scholarship: number | null; points: number }[];
 }
 interface VoteItem { id: number; kind: string; name: string; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
 interface VoteUnit { id: number; memberName: string; date: string; options: string[]; topics: string[]; freeTitle: string | null; freeText: string | null }
@@ -208,22 +213,22 @@ function GrantsTab() {
 
 type SeriesForm = {
   name: string; year: string; season: string; weekday: string; startDate: string; sessionsCount: string; vendorId: string; pageUrl: string;
-  minAge: string; maxAge: string; startTime: string; endTime: string; description: string; participationGrant: string;
+  startTime: string; endTime: string; description: string; participationGrant: string; lecturerFee: string; excludeSeriesId: string;
 };
 const emptySeriesForm = (): SeriesForm => ({
   name: '', year: String(new Date().getFullYear()), season: 'WINTER', weekday: '', startDate: '', sessionsCount: '', vendorId: '', pageUrl: '',
-  minAge: '', maxAge: '', startTime: '', endTime: '', description: '', participationGrant: '',
+  startTime: '', endTime: '', description: '', participationGrant: '', lecturerFee: '', excludeSeriesId: '',
 });
 const seriesFormOf = (s: SeriesDetail): SeriesForm => ({
   name: s.name, year: String(s.year), season: s.season === 'ELUL' ? 'SUMMER' : s.season, weekday: s.weekday === null ? '' : String(s.weekday), startDate: s.startDate ?? '',
   sessionsCount: s.sessionsCount ? String(s.sessionsCount) : '', vendorId: s.vendorId ? String(s.vendorId) : '', pageUrl: s.pageUrl ?? '',
-  minAge: s.minAge === null ? '' : String(s.minAge), maxAge: s.maxAge === null ? '' : String(s.maxAge), startTime: s.startTime ?? '', endTime: s.endTime ?? '',
+  startTime: s.startTime ?? '', endTime: s.endTime ?? '', lecturerFee: s.lecturerFee === null ? '' : String(s.lecturerFee), excludeSeriesId: s.excludeSeriesId ? String(s.excludeSeriesId) : '',
   description: s.description ?? '', participationGrant: s.participationGrant === null ? '' : String(s.participationGrant),
 });
 const numOrNull = (x: string) => (x.trim() === '' ? null : Number(x));
 const seriesPayload = (v: SeriesForm) => ({
   name: v.name.trim(), year: Number(v.year), season: v.season, weekday: numOrNull(v.weekday), startDate: v.startDate || null, sessionsCount: numOrNull(v.sessionsCount),
-  vendorId: numOrNull(v.vendorId), pageUrl: v.pageUrl.trim() || null, minAge: numOrNull(v.minAge), maxAge: numOrNull(v.maxAge),
+  vendorId: numOrNull(v.vendorId), pageUrl: v.pageUrl.trim() || null, lecturerFee: numOrNull(v.lecturerFee), excludeSeriesId: numOrNull(v.excludeSeriesId),
   startTime: v.startTime || null, endTime: v.endTime || null, description: v.description.trim() || null,
 });
 
@@ -231,6 +236,9 @@ const seriesPayload = (v: SeriesForm) => ({
 function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean }) {
   const lecturers = useQuery({ queryKey: ['study', 'lecturers'], queryFn: () => api.get<{ id: number; name: string }[]>('/study/lecturers') });
   const grants = useQuery({ queryKey: ['study', 'grants'], queryFn: () => api.get<{ sessions: number; rows: { attended: number; grant: number }[] }[]>('/study/grants') });
+  const [criterion, setCriterion] = useState(false);
+  const all = useQuery({ queryKey: ['study', 'series'], queryFn: () => api.get<SeriesRow[]>('/study/series') });
+  const previous = (all.data ?? []).filter((x) => x.status === 'FINISHED' || x.status === 'RUNNING');
   const set = (k: keyof SeriesForm) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   return (
     <div className="space-y-3">
@@ -249,8 +257,17 @@ function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesF
           const shown = auto ?? (showGrant ? grant : null);
           return <Field label="מלגה מרבית (₪)" hint={shown === null ? 'אין בטבלת החישוב שורה למספר המפגשים הזה' : 'מתמלאת לבד לפי מספר המפגשים וטבלת החישוב (טאב "מלגות"). כך היא מוצגת באתר'}><Input disabled value={shown === null ? '—' : String(shown)} /></Field>;
         })()}
-        <Field label="גיל מינימלי"><Input type="number" value={v.minAge} onChange={set('minAge')} /></Field>
-        <Field label="גיל מקסימלי"><Input type="number" value={v.maxAge} onChange={set('maxAge')} /></Field>
+        <Field label="שכר המרצה למפגש (₪)" hint="נרשם בכל מפגש בסדרה ומוצג בתיעוד המפגש. בסדרה מרצה אחד"><Input type="number" min={0} value={v.lecturerFee} onChange={set('lecturerFee')} /></Field>
+      </div>
+      <div>
+        <button type="button" className="text-sm text-teal-700 underline hover:text-teal-900" onClick={() => setCriterion(true)}>הגבלת משתתפים לפי קריטריון{v.excludeSeriesId ? ' (מוגדרת)' : ''}</button>
+        {criterion && (
+          <Dialog open onOpenChange={(o) => !o && setCriterion(false)} title="הגבלת משתתפים לפי קריטריון" footer={<Button variant="primary" onClick={() => setCriterion(false)}>סגירה</Button>}>
+            <Checkbox label="רק מי שלא השתתף בסדרה" checked={!!v.excludeSeriesId} onChange={(c) => setV({ ...v, excludeSeriesId: c ? (previous[0] ? String(previous[0].id) : '') : '' })} />
+            {!!v.excludeSeriesId && <Field label="הסדרה" hint="סדרות שהסתיימו או שמתקיימות כעת"><Select value={v.excludeSeriesId} onChange={set('excludeSeriesId')}>{previous.map((p) => <option key={p.id} value={p.id}>{p.name} {p.year}</option>)}</Select></Field>}
+            {!previous.length && <p className="text-sm text-slate-500">עוד אין סדרות שהסתיימו או שמתקיימות כעת.</p>}
+          </Dialog>
+        )}
       </div>
       <Field label="קישור לעמוד הסדרה" hint="הכפתור &quot;לעמוד הסדרה&quot; באתר"><Input value={v.pageUrl} onChange={set('pageUrl')} placeholder="https://" /></Field>
       <Field label="תיאור לאתר" hint="פסקאות נפרדות בשורה ריקה ביניהן"><Textarea rows={6} value={v.description} onChange={set('description')} /></Field>
@@ -281,6 +298,49 @@ function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void })
   );
 }
 
+function SeriesFeedback({ seriesId }: { seriesId: number }) {
+  const q = useQuery({ queryKey: ['study', 'series', seriesId, 'feedback'], queryFn: () => api.get<{ id: number; name: string }[]>(`/study/series/${seriesId}/feedback`) });
+  if (q.isLoading) return <Spinner />;
+  if (q.error) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  if (!q.data?.length) return <p className="text-slate-600">טרם שויך משוב לסדרה זו. יש ליצור משוב בלשונית &quot;שאלונים ומשובים&quot;.</p>;
+  return <ul className="list-disc space-y-1 ps-5">{q.data.map((f) => <li key={f.id}><Link className="text-teal-700 hover:underline" to={`/forms/${f.id}`}>{f.name}</Link></li>)}</ul>;
+}
+
+function SeriesFinance({ seriesId }: { seriesId: number }) {
+  const qc = useQueryClient();
+  const canFinance = useCan('finance');
+  const [adding, setAdding] = useState(false);
+  const meta = useQuery({ queryKey: ['finance-meta'], queryFn: () => api.get<FinanceMeta>('/finance/meta'), enabled: canFinance });
+  const q = useQuery({ queryKey: ['study', 'series', seriesId, 'finance'], queryFn: () => api.get<{ items: ExpenseLine[]; expensesTotal: number; lecturersTotal: number; total: number }>(`/study/series/${seriesId}/finance`) });
+  if (q.isLoading) return <Spinner />;
+  if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
+  const d = q.data;
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <dl className="grid gap-4 sm:grid-cols-3">
+          <div><dt className="text-xs text-slate-500">שכר מרצה (לפי המפגשים)</dt><dd>{fmtMoney(d.lecturersTotal)}</dd></div>
+          <div><dt className="text-xs text-slate-500">הוצאות שנרשמו לסדרה</dt><dd>{fmtMoney(d.expensesTotal)}</dd></div>
+          <div><dt className="text-xs text-slate-500">סה״כ עד עכשיו</dt><dd><strong>{fmtMoney(d.total)}</strong></dd></div>
+        </dl>
+      </Card>
+      {canFinance && (
+        <Card className="p-4">
+          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">הוצאות שנרשמו לסדרה</h3><Button variant="primary" disabled={!meta.data} onClick={() => setAdding(true)}>הוספת הוצאה לסדרה</Button></div>
+          <DataTable caption="הוצאות הסדרה" rows={d.items} rowKey={(e) => e.id} empty={<EmptyState title="עוד לא נרשמו הוצאות" />} columns={[
+            { key: 'd', header: 'מועד', cell: (e) => fmtDate(e.dueDate) },
+            { key: 'c', header: 'קטגוריה', cell: (e) => e.subcategoryName },
+            { key: 'p', header: 'למי', cell: (e) => e.payeeName },
+            { key: 'a', header: 'סכום', cell: (e) => (e.amount === null ? 'טרם נקבע' : fmtMoney(e.amount)) },
+            { key: 's', header: 'מצב', cell: (e) => e.statusLabel },
+          ] as Column<ExpenseLine>[]} />
+        </Card>
+      )}
+      {adding && meta.data && <ExpenseEditor meta={meta.data} current={null} presetSeriesId={seriesId} onClose={() => { setAdding(false); qc.invalidateQueries(); }} />}
+    </div>
+  );
+}
+
 /** כרטיס סדרה: עמוד עם לשוניות, כמו כרטיס סדנה וכרטיס מחזור */
 export function SeriesCardPage() {
   const id = Number(useParams().id);
@@ -289,7 +349,7 @@ export function SeriesCardPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['study', 'series', id], queryFn: () => api.get<SeriesDetail>(`/study/series/${id}`) });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['home'] }); };
-  const status = useAction((s: string) => api.put(`/study/series/${id}`, { status: s }), { success: 'נשמר', onSuccess: refresh });
+  const status = useAction((body: { status?: string; registrationOpen?: boolean }) => api.put(`/study/series/${id}`, body), { success: 'נשמר', onSuccess: refresh });
   const decide = useAction((a: { rid: number; decision: 'APPROVE' | 'REJECT' }) => api.post(`/study/registrations/${a.rid}/decide`, { decision: a.decision }), { success: 'נשמר', onSuccess: refresh });
   const [adding, setAdding] = useState<PickedMember | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -308,16 +368,23 @@ export function SeriesCardPage() {
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center gap-2"><Badge tone={seriesStatus[s.status].tone}>{seriesStatus[s.status].text}</Badge>
             {s.weekday !== null && <span>יום {weekdayLabel[s.weekday]}</span>}{s.startDate && <span>מ-{fmtDate(s.startDate)}</span>}
-            {canEdit && s.status === 'DRAFT' && <Button variant="primary" onClick={() => status.mutate('OPEN')}>פתיחה להרשמה</Button>}
-            {canEdit && (s.status === 'OPEN' || s.status === 'RUNNING') && <Button onClick={() => status.mutate('FINISHED')}>סימון כהסתיימה</Button>}</div>
+            {s.published && s.status !== 'FINISHED' && <Badge tone={s.registrationOpen ? 'green' : 'amber'}>{s.registrationOpen ? 'רישום פתוח' : 'רישום סגור'}</Badge>}
+            {canEdit && s.status === 'DRAFT' && <Button variant="primary" loading={status.isPending} onClick={() => status.mutate({ status: 'OPEN' })}>פרסם באתר</Button>}
+            {canEdit && (s.status === 'OPEN' || s.status === 'RUNNING') && <Button onClick={() => status.mutate({ registrationOpen: !s.registrationFlag })}>{s.registrationFlag ? 'סגירת רישום' : 'פתיחת רישום'}</Button>}
+            {canEdit && s.status === 'OPEN' && !approved.length && <Button onClick={() => status.mutate({ status: 'DRAFT' })}>הסרה מהאתר (חזרה לטיוטה)</Button>}
+            {canEdit && (s.status === 'OPEN' || s.status === 'RUNNING') && <Button onClick={() => status.mutate({ status: 'FINISHED' })}>סימון כהסתיים</Button>}</div>
+          {canEdit && s.status === 'DRAFT' && <p className="text-xs text-slate-500">הפרסום באתר דורש למלא את פרטי הבסיס (שם, יום, תאריך התחלה, מספר מפגשים, מרצה, שעות) ואת התיאור לאתר.</p>}
           <Tabs defaultValue="details">
-            <TabsList tabs={[{ value: 'details', label: 'פרטי הסדרה והנתונים לאתר' }, { value: 'registrants', label: `נרשמים (${s.registrations.length})` }, { value: 'sessions', label: 'מפגשים ונוכחות' }, ...(approved.length ? [{ value: 'points', label: 'נקודות' }] : [])]} />
+            <TabsList tabs={[{ value: 'details', label: 'פרטי הסדרה והנתונים לאתר' }, { value: 'questions', label: 'שאלות הרשמה' }, { value: 'registrants', label: `נרשמים (${s.registrations.length})` }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }, { value: 'feedback', label: 'משובים' }, ...(approved.length ? [{ value: 'points', label: 'נקודות' }] : [])]} />
             <TabsContent value="details">{canEdit ? <SeriesDetails key={s.id + (s.description ?? '') + s.name} s={s} onSaved={refresh} /> : <p className="text-slate-500">אין הרשאת עריכה.</p>}</TabsContent>
+            <TabsContent value="questions"><QuestionsTab key={s.id} cycleId={s.id} canEdit={canEdit} base="/study/series" itemBase="/study/series-questions" title="שאלות בטופס ההרשמה לסדרה" /></TabsContent>
+            <TabsContent value="finance"><SeriesFinance seriesId={s.id} /></TabsContent>
+            <TabsContent value="feedback"><SeriesFeedback seriesId={s.id} /></TabsContent>
             <TabsContent value="registrants">
           <section><h4 className="mb-1 font-semibold">נרשמים</h4>
             <table className="w-full"><tbody>{[...s.registrations].sort((a, b) => (['PENDING', 'APPROVED'].includes(a.status) ? ['PENDING', 'APPROVED'].indexOf(a.status) : 2) - (['PENDING', 'APPROVED'].includes(b.status) ? ['PENDING', 'APPROVED'].indexOf(b.status) : 2)).map((r, i, all) => (<Fragment key={r.id}>
               {(i === 0 || group(all[i - 1].status) !== group(r.status)) && <tr><th colSpan={6} className="pb-1 pt-3 text-start text-xs font-semibold text-slate-600">{group(r.status) === 0 ? 'ממתינים לאישור' : group(r.status) === 1 ? 'נרשמים מאושרים' : 'נרשמים שלא אושרו'}</th></tr>}
-              <tr className="border-b border-slate-100"><td className="py-1">{r.name}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
+              <tr className="border-b border-slate-100"><td className="py-1">{r.name}{r.answers && <details className="text-xs text-slate-600"><summary className="cursor-pointer">תשובות לשאלות ההרשמה</summary><p className="whitespace-pre-wrap">{r.answers}</p></details>}</td><td><Badge tone={regStatus[r.status].tone}>{regStatus[r.status].text}</Badge></td>
                 <td>{r.status === 'APPROVED' ? `נוכחות: ${r.attended}` : ''}</td>
                 <td>{r.status === 'APPROVED' ? `נקודות: ${r.points}` : ''}</td>
                 <td>{r.status === 'APPROVED' ? (r.scholarship === null ? (s.status === 'FINISHED' ? 'מלגה: אין שורה בטבלה' : 'מלגה: תחושב בסיום הסדרה') : `מלגה: ${fmtMoney(r.scholarship)}`) : ''}</td>
@@ -331,7 +398,7 @@ export function SeriesCardPage() {
             <TabsContent value="sessions">
           <section><h4 className="mb-1 font-semibold">מפגשים ונוכחות</h4>
             {s.sessions.map((x) => (
-              <details key={x.id} className="border-b border-slate-100 py-1"><summary className="cursor-pointer">מפגש {x.n}, {fmtDate(x.date)} {x.held ? '· התקיים' : ''}</summary>
+              <details key={x.id} className="border-b border-slate-100 py-1"><summary className="cursor-pointer">מפגש {x.n}, {fmtDate(x.date)} {x.held ? '· התקיים' : ''}{x.lecturerFee != null ? ` · שכר המרצה: ${fmtMoney(x.lecturerFee)}` : ''}</summary>
                 {x.date <= today && canEdit ? <SessionAttendance session={x} participants={approved} onSave={(body) => attend.mutate({ sid: x.id, body })} /> : <p className="py-1 text-slate-500">{x.date > today ? 'טרם התקיים' : ''}</p>}</details>
             ))}{!s.sessions.length && <p className="text-slate-500">אין מפגשים. הגדירו יום, תאריך ומספר מפגשים.</p>}
           </section>
