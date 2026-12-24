@@ -292,7 +292,8 @@ export function SeriesCardPage() {
   const status = useAction((s: string) => api.put(`/study/series/${id}`, { status: s }), { success: 'נשמר', onSuccess: refresh });
   const decide = useAction((a: { rid: number; decision: 'APPROVE' | 'REJECT' }) => api.post(`/study/registrations/${a.rid}/decide`, { decision: a.decision }), { success: 'נשמר', onSuccess: refresh });
   const [adding, setAdding] = useState<PickedMember | null>(null);
-  const addReg = useAction(() => api.post(`/study/series/${id}/registrations`, { memberId: adding!.id }), { success: 'ההרשמה נוספה', onSuccess: () => { setAdding(null); refresh(); } });
+  const [addOpen, setAddOpen] = useState(false);
+  const addReg = useAction(() => api.post(`/study/series/${id}/registrations`, { memberId: adding!.id }), { success: 'ההרשמה נוספה', onSuccess: () => { setAdding(null); setAddOpen(false); refresh(); } });
   const attend = useAction((a: { sid: number; body: AttendanceBody }) => api.put(`/study/sessions/${a.sid}/attendance`, a.body), { success: 'נוכחות נשמרה', onSuccess: refresh });
   const bonus = useAction((a: { rid: number; points: number | null }) => api.put(`/study/registrations/${a.rid}/bonus`, { points: a.points }), { success: 'הבונוס נשמר', onSuccess: refresh });
   const close = useAction((closed: boolean) => api.post(`/study/series/${id}/points-${closed ? 'close' : 'reopen'}`, {}), { success: 'נשמר', onSuccess: refresh });
@@ -323,7 +324,8 @@ export function SeriesCardPage() {
                 <td className="text-end">{canEdit && r.status === 'PENDING' && <><Button variant="primary" onClick={() => decide.mutate({ rid: r.id, decision: 'APPROVE' })}>אישור</Button> <Button onClick={() => decide.mutate({ rid: r.id, decision: 'REJECT' })}>דחייה</Button></>}</td></tr>
             </Fragment>))}</tbody></table>
             {!s.registrations.length && <p className="text-slate-500">עוד אין נרשמים.</p>}
-            {canEdit && <div className="mt-2 flex items-end gap-2"><div className="flex-1"><MemberPicker value={adding} onChange={setAdding} selectable /></div><Button disabled={!adding} loading={addReg.isPending} onClick={() => addReg.mutate(undefined)}>רישום ידני</Button></div>}
+            {canEdit && s.status !== 'FINISHED' && <div className="mt-3"><Button onClick={() => setAddOpen(true)}>הוסף נרשם</Button></div>}
+            {addOpen && <Dialog open onOpenChange={(o) => { if (!o) { setAddOpen(false); setAdding(null); } }} title="הוספת נרשם" footer={<><Button onClick={() => { setAddOpen(false); setAdding(null); }}>ביטול</Button><Button variant="primary" disabled={!adding} loading={addReg.isPending} onClick={() => addReg.mutate(undefined)}>הוספה</Button></>}><MemberPicker value={adding} onChange={setAdding} selectable /></Dialog>}
           </section>
             </TabsContent>
             <TabsContent value="sessions">
