@@ -41,6 +41,7 @@ export default function MembersList() {
     queryFn: () => api.get<Paged<MemberRow>>('/members', params),
     placeholderData: keepPreviousData,
   });
+  const totals = (data as (Paged<MemberRow> & { totals?: { active: number; all: number } }) | undefined)?.totals;
 
   const onSort = (key: string) => {
     if (key === sort) setOrder(order === 'asc' ? 'desc' : 'asc');
@@ -101,6 +102,7 @@ export default function MembersList() {
     <>
       <PageHeader
         title="חברים"
+        subtitle={totals ? `חברים פעילים: ${totals.active} · כלל החברים: ${totals.all}` : undefined}
         breadcrumbs={[{ label: 'חברים' }]}
         actions={
           <>

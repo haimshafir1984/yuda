@@ -125,6 +125,8 @@ export async function listMembers(query: MemberListQuery) {
     total,
     page,
     pageSize,
+    // מספרי הכותרת: ללא תלות בסינון הרשימה
+    totals: { active: await prisma.member.count({ where: { status: 'ACTIVE' } }), all: await prisma.member.count() },
   };
 }
 
