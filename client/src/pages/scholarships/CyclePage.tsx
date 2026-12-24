@@ -350,7 +350,6 @@ function SessionsTab({ c, canEdit, focusId, onFocused }: Props & { focusId?: num
     onFocused?.();
   }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [planning, setPlanning] = useState(false);
-  const started = c.status !== 'UPCOMING';
   const remove = useAction((id: number) => api.del(`/scholarships/sessions/${id}`), { success: 'המפגש נמחק' });
   const columns: Column<Session>[] = [
     { key: 'd', header: 'תאריך', cell: (s) => <span className={notYet(s) ? 'text-slate-400' : undefined}>{fmtDate(s.date)}{s.startTime ? ` ${s.startTime}${s.endTime ? `-${s.endTime}` : ''}` : ''}</span> },
@@ -371,16 +370,9 @@ function SessionsTab({ c, canEdit, focusId, onFocused }: Props & { focusId?: num
       <InlineAlert tone="blue">הנוכחות מסומנת ידנית. החיבור לשעון טביעת האצבע עוד לא קיים. לפי האפיון, איחור של 10 דקות ומעלה נחשב חיסור.</InlineAlert>
       <Card>
         {(c.weekday === null || !c.startDate) && <div className="border-b border-slate-200 p-3"><InlineAlert>רשימת המפגשים נוצרת אוטומטית כשמגדירים בפרטים הבסיסיים יום בשבוע ותאריך התחלה.</InlineAlert></div>}
-        {canEdit && !started && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מפגש'}</Button></div>}
-        {planning && !started && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
+        {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setPlanning(!planning)}>{planning ? 'סגירה' : 'הוספת מפגש'}</Button></div>}
+        {planning && <div className="border-b border-slate-200 p-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
         <DataTable caption="מפגשים וימי גיבוש" columns={columns} rows={c.sessions} rowKey={(s) => s.id} empty={<EmptyState title="עוד לא הוגדרו מפגשים" />} />
-        {/* אחרי שהמחזור התחיל, עריכת התכנית נשארת אפשרית אבל קטנה ובתחתית, כדי שלא ילחצו עליה בטעות */}
-        {canEdit && started && (
-          <div className="border-t border-slate-200 p-3">
-            <button type="button" className="text-xs text-slate-500 underline hover:text-slate-700" aria-expanded={planning} onClick={() => (planning || window.confirm('המחזור כבר התחיל. להוסיף מפגש לתכנית?')) && setPlanning(!planning)}>{planning ? 'סגירת הוספת מפגש' : 'הוספת מפגש לתכנית שכבר התחילה'}</button>
-            {planning && <div className="mt-3"><SessionPlanner cycleId={c.id} lecturers={c.lecturers} onSaved={() => setPlanning(false)} /></div>}
-          </div>
-        )}
       </Card>
       {marking && <AttendanceDialog session={marking} participants={c.participants} onClose={() => setMarking(null)} />}
       {editing && <SessionDialog session={editing} c={c} onClose={() => setEditing(null)} />}
