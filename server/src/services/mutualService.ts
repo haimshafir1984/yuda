@@ -10,6 +10,7 @@ import { currentActorName } from '../auth/context';
 import { prisma } from '../db';
 import { AppError, notFound } from '../errors';
 import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
+import { sendToMember } from '../messaging/messageService';
 import { assertNotOnProbation } from './probationService';
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').refine((s) => !Number.isNaN(parseDateOnly(s).getTime()) && toDateOnly(parseDateOnly(s)) === s, 'תאריך לא תקין');
@@ -165,6 +166,11 @@ export async function markAttendance(sessionId: number, input: z.infer<typeof at
 
 /* ---------- מועמדים ומשתתפים ---------- */
 
+/** הודעה לחבר דרך תיבת היוצאות. כישלון בשליחה לא מפיל את הפעולה */
+async function notify(memberId: number, templateKey: 'mutual.received' | 'mutual.accepted' | 'mutual.rejected', cycle: { id: number; name: string; year: number }, vars: Record<string, string>) {
+  try { await sendToMember({ memberId, templateKey, vars: { מחזור: `מחזור "${cycle.name}" ${cycle.year}`, ...vars }, related: { type: 'MUTUAL', id: cycle.id } }); } catch { /* ההודעה נשמרת בתיבת היוצאות, והפעולה עצמה כבר הצליחה */ }
+}
+
 export async function addCandidate(cycleId: number, input: z.infer<typeof candidateSchema>) {
   const c = await need(cycleId);
   if (c.status === 'FINISHED') throw new AppError(409, 'CYCLE_FINISHED', 'המחזור הסתיים');
@@ -174,6 +180,7 @@ export async function addCandidate(cycleId: number, input: z.infer<typeof candid
   if (c.participants.some((p) => p.memberId === m.id)) throw new AppError(409, 'ALREADY_PARTICIPANT', 'החבר כבר משתתף במחזור');
   if (c.candidates.some((x) => x.memberId === m.id)) throw new AppError(409, 'ALREADY_CANDIDATE', 'החבר כבר הגיש מועמדות למחזור');
   await prisma.mutualCandidate.create({ data: { cycleId, memberId: m.id, answers: input.answers ?? null } });
+  await notify(m.id, 'mutual.received', c, {});
   return cycleDetail(cycleId);
 }
 
@@ -193,12 +200,14 @@ export async function acceptCandidate(id: number) {
     prisma.mutualCandidate.update({ where: { id }, data: { status: 'ACCEPTED', decidedAt: new Date(), decidedByName: currentActorName() } }),
     prisma.mutualParticipant.create({ data: { cycleId: x.cycleId, memberId: x.memberId } }),
   ]);
+  await notify(x.memberId, 'mutual.accepted', c, {});
   return cycleDetail(x.cycleId);
 }
 
 export async function rejectCandidate(id: number, input: z.infer<typeof rejectSchema>) {
   const x = await openCandidate(id);
   await prisma.mutualCandidate.update({ where: { id }, data: { status: 'REJECTED', rejectionReason: input.reason, decidedAt: new Date(), decidedByName: currentActorName() } });
+  await notify(x.memberId, 'mutual.rejected', await need(x.cycleId), { סיבה: input.reason });
   return cycleDetail(x.cycleId);
 }
 

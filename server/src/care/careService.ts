@@ -205,6 +205,13 @@ async function realization(p: Awaited<ReturnType<typeof loadPlan>>) {
       if (last && last.date < from) continue; // הסתיימה לפני תחילת התכנית
       push(codeOf(r.workshop), r.workshop.sessions[0]?.date ?? r.registeredAt, `${r.workshop.name} (נרשם)`);
     }
+    // קבלה למחזור של תכנית מלגות או אלו לאלו מסומנת מול המענה המתאים בתכנית
+    const [scholarships, mutuals] = await Promise.all([
+      prisma.scholarshipParticipant.findMany({ where: { memberId: p.memberId, acceptedAt: { lte: to } }, include: { cycle: true } }),
+      prisma.mutualParticipant.findMany({ where: { memberId: p.memberId, acceptedAt: { lte: to } }, include: { cycle: true } }),
+    ]);
+    for (const x of scholarships) push('SCHOLARSHIPS', x.acceptedAt, `${x.cycle.name} ${x.cycle.year} (התקבל/ה למחזור)`);
+    for (const x of mutuals) push('ELU_LAELU', x.acceptedAt, `${x.cycle.name} ${x.cycle.year} (התקבל/ה למחזור)`);
     const reports = await prisma.treatmentMonthlyReport.findMany({ where: { treatment: { memberId: p.memberId }, sessionsHeld: { gt: 0 } } });
     for (const r of reports) {
       const month = new Date(Date.UTC(r.year, r.month - 1, 1));

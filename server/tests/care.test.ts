@@ -201,6 +201,16 @@ describe('בניית תכנית ומחזור חיים', () => {
     expect((await act({})).status).toBe(201); // ארוחת ערב: בלי פירוט
   });
 
+  it('קבלה למחזור אלו לאלו או מלגות מסומנת במימוש התכנית', async () => {
+    const m = await mkMember();
+    const p = await startedPlan(m);
+    const cycle = await prisma.mutualCycle.create({ data: { name: 'מחזור בדיקה', year: 2027 } });
+    await prisma.mutualParticipant.create({ data: { cycleId: cycle.id, memberId: m } });
+    const real = (await api().get(`/api/plans/${p.id}`)).body.realization;
+    expect(real.byResponse.ELU_LAELU).toHaveLength(1);
+    expect(real.byResponse.ELU_LAELU[0].text).toContain('מחזור בדיקה');
+  });
+
   it('קישור לגורם חיצוני יוצר הפניה, והסטטוס מתעדכן בפגישה הבאה עד לסגירה', async () => {
     const p = await startedPlan(await mkMember());
     const first = await meeting(p.id, { interventions: ['EXTERNAL_PARTNER'], partnerName: 'מרכז הזדמנות', responseCode: 'REF:MENTORING' });

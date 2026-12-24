@@ -200,7 +200,7 @@ function ParticipantsTab({ c, canEdit }: { c: Cycle; canEdit: boolean }) {
 export function MutualCyclePage() {
   const id = Number(useParams().id);
   const canEdit = useCan('workshops');
-  const [tab, setTab] = useState('participants');
+  const [tab, setTab] = useState('details');
   const q = useQuery({ queryKey: ['mutual-cycle', id], queryFn: () => api.get<Cycle>(`/mutual/cycles/${id}`) });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
@@ -213,10 +213,11 @@ export function MutualCyclePage() {
         subtitle={<span className="flex flex-wrap items-center gap-x-3"><Badge tone={statusLabel[c.status].tone}>{statusLabel[c.status].text}</Badge><span>מלגה {fmtMoney(c.scholarshipAmount)}, ניכוי {fmtMoney(c.deductionPerAbsence)} להיעדרות</span><span>{c.activeParticipants} מתוך {c.capacity} משתתפים</span>{c.registrationOpen && <Badge tone="green">ההרשמה פתוחה</Badge>}</span>}
       />
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList tabs={[{ value: 'participants', label: 'משתתפים' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'details', label: 'פרטי המחזור' }]} />
+        <TabsList tabs={[{ value: 'details', label: 'פרטי התכנית' }, { value: 'participants', label: 'משתתפים' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }]} />
         <TabsContent value="participants"><ParticipantsTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="candidates"><CandidatesTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="finance"><Card className="p-4"><EmptyState title="כספים" text="שיוך הוצאות למחזור אלו לאלו יתווסף עם אזור הכספים. המחזור כבר מוכן לשיוך." /></Card></TabsContent>
         <TabsContent value="details"><DetailsTab key={`${c.id}-${c.status}-${c.capacity}`} c={c} canEdit={canEdit} /></TabsContent>
       </Tabs>
     </>
