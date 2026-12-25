@@ -354,7 +354,6 @@ export function SeriesCardPage() {
   const [adding, setAdding] = useState<PickedMember | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const addReg = useAction(() => api.post(`/study/series/${id}/registrations`, { memberId: adding!.id }), { success: 'ההרשמה נוספה', onSuccess: () => { setAdding(null); setAddOpen(false); refresh(); } });
-  const attend = useAction((a: { sid: number; body: AttendanceBody }) => api.put(`/study/sessions/${a.sid}/attendance`, a.body), { success: 'נוכחות נשמרה', onSuccess: refresh });
   const bonus = useAction((a: { rid: number; points: number | null }) => api.put(`/study/registrations/${a.rid}/bonus`, { points: a.points }), { success: 'הבונוס נשמר', onSuccess: refresh });
   const close = useAction((closed: boolean) => api.post(`/study/series/${id}/points-${closed ? 'close' : 'reopen'}`, {}), { success: 'נשמר', onSuccess: refresh });
   const s = q.data;
@@ -397,10 +396,7 @@ export function SeriesCardPage() {
             </TabsContent>
             <TabsContent value="sessions">
           <section><h4 className="mb-1 font-semibold">מפגשים ונוכחות</h4>
-            {s.sessions.map((x) => (
-              <details key={x.id} className="border-b border-slate-100 py-1"><summary className="cursor-pointer">מפגש {x.n}, {fmtDate(x.date)} {x.held ? '· התקיים' : ''}{x.lecturerFee != null ? ` · שכר המרצה: ${fmtMoney(x.lecturerFee)}` : ''}</summary>
-                {x.date <= today && canEdit ? <SessionAttendance session={x} participants={approved} onSave={(body) => attend.mutate({ sid: x.id, body })} /> : <p className="py-1 text-slate-500">{x.date > today ? 'טרם התקיים' : ''}</p>}</details>
-            ))}{!s.sessions.length && <p className="text-slate-500">אין מפגשים. הגדירו יום, תאריך ומספר מפגשים.</p>}
+            {!s.sessions.length ? <p className="text-slate-500">אין מפגשים. הגדירו יום, תאריך ומספר מפגשים.</p> : <SeriesAttendance s={s} approved={approved} canEdit={canEdit} today={today} onChanged={refresh} />}
           </section>
             </TabsContent>
             <TabsContent value="points">
@@ -423,32 +419,69 @@ export function SeriesCardPage() {
 
 const group = (status: string) => (status === 'PENDING' ? 0 : status === 'APPROVED' ? 1 : 2);
 
-interface AttendanceBody { held: boolean; presentRegistrationIds: number[]; onTimeIds: number[]; backOnTimeIds: number[] }
-
-function SessionAttendance({ session, participants, onSave }: { session: SeriesDetail['sessions'][number]; participants: SeriesDetail['registrations']; onSave: (body: AttendanceBody) => void }) {
-  const [ids, setIds] = useState<number[]>(session.presentIds);
-  const [onTime, setOnTime] = useState<number[]>(session.onTimeIds);
-  const [back, setBack] = useState<number[]>(session.backOnTimeIds);
-  const [held, setHeld] = useState(!!session.held);
-  const box = (label: string, list: number[], set: (v: number[]) => void, id: number, disabled = false) => (
-    <label className="flex items-center gap-1"><input type="checkbox" disabled={disabled} checked={list.includes(id)} onChange={(e) => set(e.target.checked ? [...list, id] : list.filter((i) => i !== id))} />{label}</label>
-  );
-  const kept = (list: number[]) => (held ? list.filter((i) => ids.includes(i)) : []);
+/** מסך נוכחות אחד לכל המפגשים: שורה לכל משתתף ועמודה לכל מפגש שהגיע. נכח, הגיע בזמן וחזר מההפסקה בזמן. אפשר לשלוח קישור לנייד */
+function SeriesAttendance({ s, approved, canEdit, today, onChanged }: { s: SeriesDetail; approved: SeriesDetail['registrations']; canEdit: boolean; today: string; onChanged: () => void }) {
+  const started = s.sessions.filter((x) => x.date <= today);
+  const upcoming = s.sessions.filter((x) => x.date > today);
+  const [linkFor, setLinkFor] = useState<number | null>(null);
+  const [email, setEmail] = useState('');
+  const mark = useAction((v: { sid: number; registrationId: number; present: boolean; onTime?: boolean; backOnTime?: boolean }) => api.put(`/study/sessions/${v.sid}/attendance-mark`, { registrationId: v.registrationId, present: v.present, onTime: v.onTime, backOnTime: v.backOnTime }), { success: 'הנוכחות נשמרה', onSuccess: onChanged });
+  const sendLink = useAction(() => api.post(`/study/sessions/${linkFor}/attendance-link`, email.trim() ? { email: email.trim() } : {}), { success: 'הקישור נשלח למייל', onSuccess: () => { setLinkFor(null); setEmail(''); } });
+  if (!started.length) return <p className="text-slate-500">עוד לא התקיים מפגש. סימון נוכחות נפתח מיום המפגש הראשון ({fmtDate(upcoming[0].date)}).</p>;
+  if (!approved.length) return <p className="text-slate-500">אין משתתפים מאושרים. יש לאשר נרשמים בטאב "נרשמים".</p>;
+  const tag = (on: boolean) => (on ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-300 bg-white text-slate-500');
   return (
-    <div className="space-y-1 py-2">
-      <label className="flex items-center gap-2"><input type="checkbox" checked={held} onChange={(e) => setHeld(e.target.checked)} />המפגש התקיים</label>
-      {held && participants.map((p) => (
-        <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="min-w-32">{p.name}</span>
-          {box('נכח', ids, setIds, p.id)}
-          {box('הגיע בזמן', onTime, setOnTime, p.id, !ids.includes(p.id))}
-          {box('חזר מההפסקה בזמן', back, setBack, p.id, !ids.includes(p.id))}
-        </div>
-      ))}
-      <Button variant="primary" onClick={() => onSave({ held, presentRegistrationIds: held ? ids : [], onTimeIds: kept(onTime), backOnTimeIds: kept(back) })}>שמירה</Button>
+    <div>
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table aria-label="נוכחות בכל המפגשים" className="w-full min-w-max text-sm">
+          <thead><tr className="border-b border-slate-200 bg-slate-50 align-bottom">
+            <th scope="col" className="px-3 py-2 text-start font-semibold text-slate-700">משתתף/ת</th>
+            {started.map((x) => (
+              <th key={x.id} scope="col" className="px-3 py-2 text-start font-normal">
+                <div className="font-semibold text-slate-900">מפגש {x.n}</div>
+                <div className="text-xs text-slate-500">{fmtDate(x.date)}</div>
+                {x.lecturerFee != null && <div className="text-xs text-slate-500">שכר המרצה: {fmtMoney(x.lecturerFee)}</div>}
+                <div className="mt-1 flex flex-wrap gap-1"><Badge tone="green">נוכחים {x.presentIds.length}/{approved.length}</Badge></div>
+                {canEdit && <div className="mt-1"><Button size="sm" onClick={() => setLinkFor(x.id)}>קישור לנייד</Button></div>}
+              </th>
+            ))}
+          </tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {approved.map((p) => (
+              <tr key={p.id}>
+                <th scope="row" className="px-3 py-2 text-start font-medium text-slate-900">{p.name}</th>
+                {started.map((x) => {
+                  const present = x.presentIds.includes(p.id);
+                  return (
+                    <td key={x.id} className="px-3 py-2 align-top">
+                      <button type="button" disabled={!canEdit || mark.isPending} aria-label={`נוכחות של ${p.name} במפגש ${x.n}: ${present ? 'הגיע' : 'טרם סומן'}. לחיצה משנה`}
+                        onClick={() => mark.mutate({ sid: x.id, registrationId: p.id, present: !present })}
+                        className={`flex size-10 items-center justify-center rounded-lg border text-lg disabled:opacity-60 ${present ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-300 bg-white text-slate-300'}`}>{present ? '✓' : '·'}</button>
+                      {present && (
+                        <div className="mt-1 flex flex-col gap-1">
+                          <button type="button" disabled={!canEdit || mark.isPending} aria-pressed={x.onTimeIds.includes(p.id)} onClick={() => mark.mutate({ sid: x.id, registrationId: p.id, present: true, onTime: !x.onTimeIds.includes(p.id) })} className={`rounded border px-1.5 py-0.5 text-xs ${tag(x.onTimeIds.includes(p.id))}`}>בזמן</button>
+                          <button type="button" disabled={!canEdit || mark.isPending} aria-pressed={x.backOnTimeIds.includes(p.id)} onClick={() => mark.mutate({ sid: x.id, registrationId: p.id, present: true, backOnTime: !x.backOnTimeIds.includes(p.id) })} className={`rounded border px-1.5 py-0.5 text-xs ${tag(x.backOnTimeIds.includes(p.id))}`}>חזר בזמן</button>
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">לחיצה על הריבוע מסמנת "הגיע". אחרי הסימון אפשר להוסיף "בזמן" ו"חזר בזמן" מההפסקה.{upcoming.length > 0 && ` מפגשים שעוד לא התקיימו: ${upcoming.map((x) => `מפגש ${x.n}, ${fmtDate(x.date)}`).join(' · ')}`}</p>
+      {linkFor !== null && (
+        <Dialog open onOpenChange={(o) => !o && !sendLink.isPending && setLinkFor(null)} title="קישור לסימון נוכחות מהנייד" description="נשלח קישור לדף פשוט שנפתח יפה בנייד: שם הסדרה, המפגש, התאריך והשעות, ורשימת המשתתפים לסימון. הקישור פג יומיים אחרי המפגש."
+          footer={<><Button variant="primary" loading={sendLink.isPending} onClick={() => sendLink.mutate(undefined)}>שליחה</Button><Button onClick={() => setLinkFor(null)} disabled={sendLink.isPending}>ביטול</Button></>}>
+          <Field label="למייל אחר (לא חובה)" hint="ריק: נשלח למייל שמוגדר למשתמש שלך"><Input ltr type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        </Dialog>
+      )}
     </div>
   );
 }
+
 
 function BonusRow({ name, value, disabled, onSave }: { name: string; value: number | null; disabled: boolean; onSave: (points: number | null) => void }) {
   const [v, setV] = useState(value === null ? '' : String(value));

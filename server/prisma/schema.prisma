@@ -2258,6 +2258,21 @@ model StudySeriesSession {
 
   series     StudySeries             @relation(fields: [seriesId], references: [id], onDelete: Cascade)
   attendance StudySeriesAttendance[]
+  links      StudyAttendanceLink[]
+}
+
+/// קישור אישי לסימון נוכחות במפגש בסדרה, מהנייד (כמו בסדנאות)
+model StudyAttendanceLink {
+  id        Int      @id @default(autoincrement())
+  sessionId Int
+  token     String   @unique
+  sentTo    String
+  createdBy String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  session StudySeriesSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@index([sessionId])
 }
 
 model StudySeriesRegistration {

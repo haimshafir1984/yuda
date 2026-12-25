@@ -5,6 +5,7 @@ import * as sch from '../services/scholarshipService';
 import * as series from '../services/seriesService';
 import * as staff from '../services/staffService';
 import * as study from '../services/studyService';
+import * as studyLinks from '../services/studyAttendanceLinks';
 import * as seriesQ from '../services/studySeriesQuestions';
 import * as points from '../services/studyPointsService';
 import * as clubAdmin from '../services/studyClubAdmin';
@@ -116,6 +117,8 @@ r.post('/study/series/:id/sessions', asyncHandler(async (rq, res) => res.json(aw
 r.put('/study/sessions/:id', asyncHandler(async (rq, res) => res.json(await study.updateSession(idParam(rq), study.sessionSchema.parse(rq.body)))));
 r.delete('/study/sessions/:id', asyncHandler(async (rq, res) => res.json(await study.deleteSession(idParam(rq)))));
 r.put('/study/sessions/:id/attendance', asyncHandler(async (rq, res) => res.json(await study.markAttendance(idParam(rq), study.attendanceSchema.parse(rq.body)))));
+r.put('/study/sessions/:id/attendance-mark', asyncHandler(async (rq, res) => res.json(await studyLinks.markOne(idParam(rq), studyLinks.markOneSchema.parse(rq.body)))));
+r.post('/study/sessions/:id/attendance-link', asyncHandler(async (rq, res) => res.json(await studyLinks.sendAttendanceLink(idParam(rq), studyLinks.sendLinkSchema.parse(rq.body ?? {})))));
 r.post('/study/series/:id/registrations', asyncHandler(async (rq, res) => res.status(201).json(await study.addRegistration(idParam(rq), study.registerSchema.parse(rq.body)))));
 r.post('/study/registrations/:id/decide', asyncHandler(async (rq, res) => res.json(await study.decideRegistration(idParam(rq), study.registrationDecisionSchema.parse(rq.body)))));
 r.get('/study/votes', asyncHandler(async (rq, res) => res.json(await study.voteOverview(['open', 'last'].includes(String(rq.query.sort)) ? (String(rq.query.sort) as 'open' | 'last') : 'votes'))));

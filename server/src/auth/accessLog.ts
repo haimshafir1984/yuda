@@ -29,7 +29,7 @@ export async function logEvent(event: string, user: AuthUser | null, detail?: st
 /** קישורים אישיים הם סוד: מוסתרים ביומן */
 export const redactPath = (path: string) =>
   path.split('?')[0]
-    .replace(/(\/public\/(?:invitations|questionnaires|forms|rsvp|therapist-report|treatment-feedback|treatment-copay)\/)[^/]+/, '$1:token')
+    .replace(/(\/public\/(?:invitations|questionnaires|forms|rsvp|therapist-report|treatment-feedback|treatment-copay|study-attendance|attendance)\/)[^/]+/, '$1:token')
     .replace(/(\/webhooks\/nedarim\/)[^/]+/, '$1:ref')
     .replace(/(\/auth\/activate\/)[^/]+/, '$1:token');
 

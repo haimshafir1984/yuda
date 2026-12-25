@@ -14,6 +14,7 @@ import * as forms from '../forms/formsService';
 import * as intake from '../intake/intakeService';
 import { questionnaireSchema } from '../intake/questionnaire';
 import * as attendanceLinks from '../services/attendanceLinkService';
+import * as studyAttendance from '../services/studyAttendanceLinks';
 import { readVoucherImage } from '../services/studyVoucherService';
 import { publicPhoneSchema, publicRegisterSchema } from '../validation';
 
@@ -70,6 +71,8 @@ publicRouter.get('/study/voucher-image/:id', asyncHandler(async (req, res) => {
 publicRouter.get('/attendance/:token', asyncHandler(async (req, res) => res.json(await attendanceLinks.attendanceLinkInfo(String(req.params.token)))));
 publicRouter.put('/attendance/:token', asyncHandler(async (req, res) => res.json(await attendanceLinks.markViaLink(String(req.params.token), attendanceLinks.markSchema.parse(req.body)))));
 publicRouter.post('/attendance/:token/mark-absent', asyncHandler(async (req, res) => res.json(await attendanceLinks.markRemainingViaLink(String(req.params.token)))));
+publicRouter.get('/study-attendance/:token', asyncHandler(async (req, res) => res.json(await studyAttendance.linkInfo(String(req.params.token)))));
+publicRouter.put('/study-attendance/:token', asyncHandler(async (req, res) => res.json(await studyAttendance.markViaLink(String(req.params.token), studyAttendance.markOneSchema.parse(req.body)))));
 publicRouter.get('/shabbat/:token', asyncHandler(async (req, res) => res.json(await shabbat.shabbatInfo(String(req.params.token)))));
 publicRouter.post('/shabbat/:token/confirm', asyncHandler(async (req, res) => res.json(await shabbat.shabbatConfirm(String(req.params.token)))));
 publicRouter.post('/shabbat/:token/decline', asyncHandler(async (req, res) => res.json(await shabbat.shabbatDecline(String(req.params.token)))));
