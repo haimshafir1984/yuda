@@ -12,6 +12,7 @@ import { AppError, notFound } from '../errors';
 import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { sendToMember } from '../messaging/messageService';
 import { assertNotOnProbation } from './probationService';
+import { questionDto, questionInclude } from './mutualQuestions';
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'תאריך לא תקין').refine((s) => !Number.isNaN(parseDateOnly(s).getTime()) && toDateOnly(parseDateOnly(s)) === s, 'תאריך לא תקין');
 const money = z.number({ invalid_type_error: 'יש להזין סכום' }).min(0, 'סכום לא תקין').max(100_000, 'סכום לא תקין');
@@ -39,6 +40,17 @@ export const cycleUpdateSchema = z.object({
   startDate: dateField.nullish(),
   status: z.enum(['UPCOMING', 'RUNNING', 'FINISHED']),
   registrationOpen: z.boolean(),
+  sitePublished: z.boolean(),
+  registrationOpensAt: dateField.nullish(),
+  applyUntil: dateField.nullish(),
+  closedNote: text(300),
+  applyNote: text(4000),
+  subtitle: text(150),
+  shortDescription: text(400),
+  richDescription: text(8000),
+  audienceNote: text(150),
+  uniqueTrait1: text(150),
+  uniqueTrait2: text(150),
 }).partial();
 export const sessionsSchema = z.object({ dates: z.array(dateField).min(1, 'יש להוסיף לפחות מועד אחד').max(100), topic: text(300) });
 export const sessionUpdateSchema = z.object({ date: dateField, topic: text(300), held: z.boolean().nullable() }).partial();
@@ -85,7 +97,11 @@ function detail(c: Cycle) {
   const today = todayDateOnly();
   return {
     id: c.id, name: c.name, year: c.year, status: c.status, scholarshipAmount: c.scholarshipAmount, deductionPerAbsence: c.deductionPerAbsence,
-    plannedSessions: c.plannedSessions, capacity: c.capacity, registrationOpen: c.registrationOpen, startDate: c.startDate, endDate: c.endDate,
+    plannedSessions: c.plannedSessions, capacity: c.capacity, registrationOpen: c.registrationOpen, sitePublished: c.sitePublished, startDate: c.startDate, endDate: c.endDate,
+    content: {
+      subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2,
+      registrationOpensAt: c.registrationOpensAt, applyUntil: c.applyUntil, closedNote: c.closedNote, applyNote: c.applyNote,
+    },
     activeParticipants: active, freePlaces: Math.max(0, c.capacity - active), rejectionReasons: REJECTION_REASONS,
     sessions: c.sessions.map((s) => ({ id: s.id, date: s.date, topic: s.topic, held: s.held, unmarked: s.held === null && s.date <= today, attendedIds: s.attendance.map((a) => a.participantId) })),
     candidates: c.candidates.map((x) => ({ id: x.id, memberId: x.memberId, fullName: fullName(x.member), status: x.status, submittedAt: toDateOnly(x.submittedAt)!, answers: x.answers, rejectionReason: x.rejectionReason, decidedByName: x.decidedByName })),
@@ -119,9 +135,19 @@ export async function updateCycle(id: number, input: z.infer<typeof cycleUpdateS
   if (input.capacity !== undefined && input.capacity < c.participants.filter((p) => p.status === 'ACTIVE').length)
     throw new AppError(422, 'VALIDATION', 'מספר המקומות קטן ממספר המשתתפים הפעילים', { fields: { capacity: 'מספר המקומות קטן ממספר המשתתפים הפעילים' } });
   const finishing = input.status === 'FINISHED' && c.status !== 'FINISHED';
+  // לא מפרסמים מחזור בלי תוכן לאתר
+  if ((input.registrationOpen === true && !c.registrationOpen) || (input.sitePublished === true && !c.sitePublished)) {
+    const short = input.shortDescription !== undefined ? input.shortDescription : c.shortDescription;
+    const rich = input.richDescription !== undefined ? input.richDescription : c.richDescription;
+    if (!short || !rich) throw new AppError(409, 'CONTENT_MISSING', 'לפני הפרסום יש להשלים בלשונית "תוכן לאתר" את התיאור הקצר ואת התיאור המעוצב');
+  }
   await prisma.mutualCycle.update({
     where: { id },
-    data: { ...input, startDate: input.startDate === undefined ? undefined : input.startDate, ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(input.status && input.status !== 'FINISHED' ? { endDate: null } : {}) },
+    data: {
+      ...input, startDate: input.startDate === undefined ? undefined : input.startDate,
+      ...(input.registrationOpen === true ? { sitePublished: true } : {}), ...(input.sitePublished === false ? { registrationOpen: false } : {}),
+      ...(finishing ? { endDate: todayDateOnly(), registrationOpen: false } : {}), ...(input.status && input.status !== 'FINISHED' ? { endDate: null } : {}),
+    },
   });
   return cycleDetail(id);
 }
@@ -239,4 +265,33 @@ export async function memberMutual(memberId: number) {
     const p = participantRows(c).find((x) => x.memberId === memberId)!;
     return { cycleId: c.id, cycleName: c.name, year: c.year, cycleStatus: c.status, status: p.status, held: p.held, attended: p.attended, absences: p.absences, scholarship: p.scholarship };
   });
+}
+
+/* ---------- האתר: מחזורים והגשת מועמדות ---------- */
+
+const takesApplications = (c: { registrationOpen: boolean; status: string }) => c.registrationOpen && c.status !== 'FINISHED';
+
+/** מה שמותר להציג לציבור: מחזור שפורסם באתר או שההרשמה אליו פתוחה. status: SOON | OPEN | RUNNING | FINISHED */
+export async function publicCycles() {
+  const cycles = await prisma.mutualCycle.findMany({
+    where: { OR: [{ sitePublished: true }, { registrationOpen: true }] },
+    include: { questions: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], include: questionInclude } },
+    orderBy: [{ year: 'asc' }, { id: 'asc' }],
+  });
+  return cycles.map((c) => ({
+    id: c.id, name: c.name, year: c.year, startDate: c.startDate,
+    status: takesApplications(c) ? 'OPEN' : c.status === 'FINISHED' ? 'FINISHED' : c.status === 'RUNNING' ? 'RUNNING' : 'SOON',
+    registrationOpensAt: c.registrationOpensAt, closedNote: c.closedNote, applyUntil: c.applyUntil, seats: c.capacity, applyNote: c.applyNote,
+    plannedSessions: c.plannedSessions, scholarshipAmount: c.scholarshipAmount,
+    questions: c.questions.map(questionDto),
+    subtitle: c.subtitle, shortDescription: c.shortDescription, richDescription: c.richDescription, audienceNote: c.audienceNote, uniqueTrait1: c.uniqueTrait1, uniqueTrait2: c.uniqueTrait2,
+  }));
+}
+
+/** האם המחזור מקבל כרגע מועמדויות. זורק אם לא */
+export async function assertTakesApplications(cycleId: number) {
+  const c = await prisma.mutualCycle.findUnique({ where: { id: cycleId } });
+  if (!c) throw notFound('המחזור');
+  if (!takesApplications(c)) throw new AppError(409, 'REGISTRATION_CLOSED', 'ההרשמה למחזור זה סגורה');
+  return c;
 }

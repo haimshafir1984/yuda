@@ -299,6 +299,38 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 
 `{ "phone": "050-0000000" }`. תשובה `201 {"ok":true,"message":"…"}`, גם אם החבר כבר ביקש. שגיאות: `NOT_A_MEMBER`, `BLOCKED`.
 
+## תכנית אלו לאלו (נוסף ב-25.12, תוספת בלבד)
+
+כמו תכנית המלגות: דף תכנית עם כפתור "הגשת מועמדות". שניהם לחברים בלבד, בזיהוי לפי טלפון.
+
+### `GET /mutual/cycles`
+
+כל המחזורים שפורסמו באתר (ב-CRM: "פרסם באתר"), בכל ארבעת המצבים. טיוטות לא מוחזרות.
+
+```json
+{ "items": [ {
+  "id": 2, "name": "אלו לאלו", "year": 2027, "startDate": "2027-01-10",
+  "status": "OPEN", "registrationOpensAt": null, "closedNote": null, "applyUntil": "2026-12-31",
+  "seats": 40, "applyNote": null, "plannedSessions": 8, "scholarshipAmount": 1200,
+  "questions": [ { "id": 7, "text": "…", "type": "TEXT", "required": true, "options": [] } ],
+  "subtitle": null, "shortDescription": "…", "richDescription": "## …", "audienceNote": null, "uniqueTrait1": null, "uniqueTrait2": null,
+  "editUrl": "/mutual/2"
+} ] }
+```
+
+- `status`: `SOON` בקרוב, `OPEN` הרשמה פתוחה (הגשה מתקבלת רק בו), `RUNNING` פעיל, `FINISHED` הסתיים.
+- `seats` הוא מספר המקומות במחזור. `shortDescription` ו-`richDescription` תמיד מלאים (Markdown מצומצם, כמו במלגות; לא להעביר HTML). שאר השדות `null` כשלא מולאו.
+- אין `weekday`. אין טופס "תזכירו לי" (בניגוד למלגות).
+
+### `POST /mutual/cycles/{id}/apply`
+
+`{ "phone": "050-0000000", "responses": [...], "answers": "הערות, לא חובה" }`
+
+- `responses`: אותו מבנה כמו במלגות (`textValue` / `optionId` / `optionIds`). שאלת חובה בלי תשובה: `422 ANSWERS_INVALID` עם `error.details.errors`.
+- `answers`: טקסט חופשי עד 3000 תווים, נשמר כ"הערות נוספות".
+- תשובה `201 {"ok":true,"message":"…"}`. ה-CRM שולח לחבר גם הודעה.
+- שגיאות: `NOT_A_MEMBER` 404, `ANSWERS_INVALID` 422, `ALREADY_APPLIED` 409 (כבר הגיש או כבר משתתף), `REGISTRATION_CLOSED` 409, `NOT_FOUND` 404, `BLOCKED` 409.
+
 ## צא ולמד: מועדון, סדרות והצבעות
 
 כולם מזהים חבר לפי טלפון (`NOT_A_MEMBER`, `BLOCKED` כמו בשאר הנתיבים). תוספת בלבד, בגרסה v1.

@@ -8,6 +8,8 @@ import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, E
 import { api, ApiError } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney } from '../../lib/format';
+import QuestionsTab from '../scholarships/QuestionsTab';
+import MutualContentTab from './MutualContentTab';
 
 /** תכנית "אלו לאלו": תכנית גג ומחזורים שנתיים, דומה לתכנית המלגות וקצרה ממנה */
 
@@ -18,7 +20,7 @@ interface Session { id: number; date: string; topic: string | null; held: boolea
 interface Candidate { id: number; memberId: number; fullName: string; status: 'NEW' | 'ACCEPTED' | 'REJECTED'; submittedAt: string; answers: string | null; rejectionReason: string | null; decidedByName: string | null }
 interface Participant { id: number; memberId: number; fullName: string; status: 'ACTIVE' | 'LEFT'; leftAt: string | null; held: number; attended: number; absences: number; scholarship: number }
 interface Cycle {
-  id: number; name: string; year: number; status: Status; scholarshipAmount: number; deductionPerAbsence: number; plannedSessions: number; capacity: number; registrationOpen: boolean;
+  id: number; name: string; year: number; status: Status; scholarshipAmount: number; deductionPerAbsence: number; plannedSessions: number; capacity: number; registrationOpen: boolean; sitePublished: boolean; content: { subtitle: string | null; shortDescription: string | null; richDescription: string | null; audienceNote: string | null; uniqueTrait1: string | null; uniqueTrait2: string | null; registrationOpensAt: string | null; applyUntil: string | null; closedNote: string | null; applyNote: string | null };
   startDate: string | null; endDate: string | null; activeParticipants: number; freePlaces: number; rejectionReasons: string[]; sessions: Session[]; candidates: Candidate[]; participants: Participant[]; totalScholarships: number;
 }
 const statusLabel: Record<Status, { text: string; tone: 'blue' | 'green' | 'gray' }> = { UPCOMING: { text: 'עתידי', tone: 'blue' }, RUNNING: { text: 'מתקיים', tone: 'green' }, FINISHED: { text: 'הסתיים', tone: 'gray' } };
@@ -202,6 +204,7 @@ export function MutualCyclePage() {
   const canEdit = useCan('workshops');
   const [tab, setTab] = useState('details');
   const q = useQuery({ queryKey: ['mutual-cycle', id], queryFn: () => api.get<Cycle>(`/mutual/cycles/${id}`) });
+  const publish = useAction((on: boolean) => api.put(`/mutual/cycles/${id}`, { sitePublished: on }), { success: 'נשמר', onSuccess: () => q.refetch() });
   if (q.isLoading) return <Spinner />;
   if (q.error || !q.data) return <ErrorBlock error={q.error} onRetry={() => q.refetch()} />;
   const c = q.data;
@@ -210,14 +213,17 @@ export function MutualCyclePage() {
     <>
       <PageHeader
         title={`${c.name} ${c.year}`} breadcrumbs={[{ label: 'אלו לאלו', to: '/mutual' }, { label: `${c.name} ${c.year}` }]}
-        subtitle={<span className="flex flex-wrap items-center gap-x-3"><Badge tone={statusLabel[c.status].tone}>{statusLabel[c.status].text}</Badge><span>מלגה {fmtMoney(c.scholarshipAmount)}, ניכוי {fmtMoney(c.deductionPerAbsence)} להיעדרות</span><span>{c.activeParticipants} מתוך {c.capacity} משתתפים</span>{c.registrationOpen && <Badge tone="green">ההרשמה פתוחה</Badge>}</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-x-3"><Badge tone={statusLabel[c.status].tone}>{statusLabel[c.status].text}</Badge><span>מלגה {fmtMoney(c.scholarshipAmount)}, ניכוי {fmtMoney(c.deductionPerAbsence)} להיעדרות</span><span>{c.activeParticipants} מתוך {c.capacity} משתתפים</span>{c.registrationOpen && <Badge tone="green">ההרשמה פתוחה</Badge>}<Badge tone={c.sitePublished ? 'green' : 'gray'}>{c.sitePublished ? 'מפורסם באתר' : 'לא מפורסם באתר'}</Badge></span>}
+        actions={canEdit && c.status !== 'FINISHED' ? (c.sitePublished ? <Button loading={publish.isPending} onClick={() => publish.mutate(false)}>הסר מהאתר</Button> : <Button variant="primary" loading={publish.isPending} onClick={() => publish.mutate(true)}>פרסם באתר</Button>) : undefined}
       />
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList tabs={[{ value: 'details', label: 'פרטי התכנית' }, { value: 'participants', label: 'משתתפים' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }]} />
+        <TabsList tabs={[{ value: 'details', label: 'פרטי התכנית' }, { value: 'participants', label: 'משתתפים' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }, { value: 'content', label: 'תוכן לאתר' }, { value: 'questions', label: 'שאלות מועמדות' }]} />
         <TabsContent value="participants"><ParticipantsTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="candidates"><CandidatesTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="finance"><Card className="p-4"><EmptyState title="כספים" text="שיוך הוצאות למחזור אלו לאלו יתווסף עם אזור הכספים. המחזור כבר מוכן לשיוך." /></Card></TabsContent>
+        <TabsContent value="content"><MutualContentTab key={c.id + (c.content.shortDescription ?? '')} c={c} canEdit={canEdit} /></TabsContent>
+        <TabsContent value="questions"><QuestionsTab key={c.id} cycleId={c.id} canEdit={canEdit} base="/mutual/cycles" itemBase="/mutual/questions" title="שאלות בטופס הגשת המועמדות" /></TabsContent>
         <TabsContent value="details"><DetailsTab key={`${c.id}-${c.status}-${c.capacity}`} c={c} canEdit={canEdit} /></TabsContent>
       </Tabs>
     </>

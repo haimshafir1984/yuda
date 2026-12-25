@@ -8,6 +8,7 @@ import * as intake from '../intake/intakeService';
 import * as contact from '../services/contactService';
 import * as pub from '../services/publicService';
 import * as scholarships from '../services/scholarshipService';
+import * as mutualSvc from '../services/mutualService';
 import * as study from '../services/studyService';
 import * as site from '../services/siteService';
 import * as soon from '../services/soonService';
@@ -60,6 +61,8 @@ r.post('/ideas', asyncHandler(async (req, res) => res.status(201).json(await sit
 // ---------- תכנית מלגות לסטודנטים ----------
 r.get('/scholarships/cycles', asyncHandler(async (_req, res) => res.json({ items: (await scholarships.publicCycles()).map((x) => ({ ...x, editUrl: crmUrl(`/scholarships/${x.id}`) })) })));
 r.post('/scholarships/cycles/:id/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyForScholarship(idParam(req), site.scholarshipApplySchema.parse(req.body)))));
+r.get('/mutual/cycles', asyncHandler(async (_req, res) => res.json({ items: (await mutualSvc.publicCycles()).map((x) => ({ ...x, editUrl: crmUrl(`/mutual/${x.id}`) })) })));
+r.post('/mutual/cycles/:id/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyForMutual(idParam(req), site.mutualApplySchema.parse(req.body)))));
 r.post('/scholarships/reminder', asyncHandler(async (req, res) => res.status(201).json(await site.requestScholarshipReminder(site.reminderSchema.parse(req.body)))));
 
 // ---------- צא ולמד: מועדון, סדרות והצבעות ----------

@@ -6,6 +6,8 @@ import { parseDateOnly, todayDateOnly, toDateOnly } from '../lib/dates';
 import { imageKind, readImage, siteImagePath } from './activityImages';
 import * as pub from './publicService';
 import * as scholarships from './scholarshipService';
+import * as mutual from './mutualService';
+import * as mutualQuestions from './mutualQuestions';
 import * as study from './studyService';
 import { createRequest } from './serviceRequestService';
 import { answerLines, listRequestQuestions } from './requestQuestionService';
@@ -232,6 +234,7 @@ const BLOCKED_MESSAGE = 'לא ניתן להשלים את הבקשה דרך הא�
 const phoneField = z.string({ required_error: 'יש להזין מספר טלפון' }).trim().min(1, 'יש להזין מספר טלפון');
 export const scholarshipApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(4000).optional(), responses: scholarships.applyAnswersSchema });
 export const reminderSchema = z.object({ phone: phoneField });
+export const mutualApplySchema = z.object({ phone: phoneField, answers: z.string().trim().max(3000).optional(), responses: mutualQuestions.answersSchema });
 
 /** חבר לפי טלפון. מורחק נדחה בהודעה כללית, בלי לגלות את הסיבה */
 async function allowedMember(phone: string) {
@@ -239,6 +242,21 @@ async function allowedMember(phone: string) {
   const m = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { status: true } });
   if (m.status !== 'ACTIVE') throw new AppError(409, 'BLOCKED', BLOCKED_MESSAGE);
   return memberId;
+}
+
+export async function applyForMutual(cycleId: number, input: z.infer<typeof mutualApplySchema>) {
+  await mutual.assertTakesApplications(cycleId);
+  const memberId = await allowedMember(input.phone);
+  const structured = await mutualQuestions.formatAnswers(cycleId, input.responses);
+  const extra = input.answers?.trim();
+  const answers = [structured, extra ? (structured ? `הערות נוספות\n${extra}` : extra) : null].filter(Boolean).join('\n\n') || null;
+  try {
+    await mutual.addCandidate(cycleId, { memberId, answers });
+  } catch (e) {
+    if (e instanceof AppError && (e.code === 'ALREADY_CANDIDATE' || e.code === 'ALREADY_PARTICIPANT')) throw new AppError(409, 'ALREADY_APPLIED', 'כבר הגשת מועמדות למחזור זה, ואין צורך להגיש שוב.');
+    throw e;
+  }
+  return { ok: true, message: CANDIDACY_MESSAGE };
 }
 
 export async function applyForScholarship(cycleId: number, input: z.infer<typeof scholarshipApplySchema>) {

@@ -2371,9 +2371,49 @@ model MutualCycle {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
+  // האתר: פרסום ותוכן (כמו במחזור מלגות)
+  sitePublished       Boolean  @default(false)
+  registrationOpensAt String?
+  applyUntil          String?
+  closedNote          String?
+  applyNote           String?
+  subtitle            String?
+  shortDescription    String?
+  richDescription     String?
+  audienceNote        String?
+  uniqueTrait1        String?
+  uniqueTrait2        String?
+
   sessions     MutualSession[]
   candidates   MutualCandidate[]
   participants MutualParticipant[]
+  questions    MutualQuestion[]
+}
+
+/// שאלות טופס ההגשה של מחזור אלו לאלו (כמו במלגות)
+model MutualQuestion {
+  id        Int     @id @default(autoincrement())
+  cycleId   Int
+  text      String
+  type      String // TEXT | SINGLE_CHOICE | MULTI_CHOICE
+  required  Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  cycle   MutualCycle            @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  options MutualQuestionOption[]
+
+  @@index([cycleId])
+}
+
+model MutualQuestionOption {
+  id         Int    @id @default(autoincrement())
+  questionId Int
+  label      String
+  sortOrder  Int    @default(0)
+
+  question MutualQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
 }
 
 model MutualSession {
