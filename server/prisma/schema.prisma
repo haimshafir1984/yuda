@@ -130,6 +130,7 @@ model Workshop {
   facilitatorIsMember    Boolean @default(false) // "המנחה משלנו"
   location               String? // כשהפעילות לא בחצר
   audienceNote           String?
+  videoUrl               String? // סרטון יוטיוב להטמעה בדף הפעילות (קישור תקני, נשמר מנורמל)
   uniqueTrait1           String? // "מאפיין ייחודי" (רשות), מוצג בדף הפעילות באתר
   uniqueTrait2           String?
   imageFileId            Int?

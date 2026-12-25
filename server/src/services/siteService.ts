@@ -13,6 +13,7 @@ import { addIdea } from './voteService';
 import { crmUrl } from '../lib/crmLinks';
 import { waitlistOpen } from './waitlistService';
 import * as seriesQuestions from './studySeriesQuestions';
+import { parseYoutube, youtubeEmbedUrl, youtubeWatchUrl } from '../lib/youtube';
 
 /** בפעילויות האלה ההשתתפות נקבעת על ידי הצוות */
 const STAFF_ONLY_FAMILY = ['PARENTS_ACTIVITY', 'SUMMARY'];
@@ -59,6 +60,7 @@ function siteActivity(w: Row) {
     audienceNote: w.audienceNote,
     uniqueTrait1: w.uniqueTrait1,
     uniqueTrait2: w.uniqueTrait2,
+    ...siteVideo(w.videoUrl),
     image: siteImagePath(w.id, 'main', w.imageFileId),
     facilitatorImage: siteImagePath(w.id, 'facilitator', w.facilitatorImageFileId),
     cardImage: siteImagePath(w.id, 'card', w.cardImageFileId),
@@ -305,4 +307,10 @@ export async function submitIdea(input: z.infer<typeof ideaSchema>) {
     input.wantsToLead === undefined ? null : `רוצה להוביל: ${input.wantsToLead ? 'כן' : 'לא'}`,
   ].filter(Boolean).join(' · ');
   return addIdea(await pub.findMemberByPhone(input.phone), head ? `${head}\n${input.text}` : input.text);
+}
+
+/** סרטון יוטיוב לדף הפעילות: קישור לצפייה, כתובת הטמעה, ואם זה סרטון אורך (shorts). תוספת בלבד */
+function siteVideo(url: string | null) {
+  const y = url ? parseYoutube(url) : null;
+  return { videoUrl: y ? youtubeWatchUrl(y.id) : null, videoEmbedUrl: y ? youtubeEmbedUrl(y.id) : null, videoVertical: y ? (url as string).includes('#shorts') : false };
 }

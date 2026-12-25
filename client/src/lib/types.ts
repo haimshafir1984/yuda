@@ -84,6 +84,7 @@ export interface Workshop {
   facilitatorIsMember: boolean;
   location: string | null;
   audienceNote: string | null;
+  videoUrl?: string | null;
   uniqueTrait1: string | null;
   uniqueTrait2: string | null;
   imageFileId: number | null;

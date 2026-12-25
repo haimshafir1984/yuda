@@ -8,6 +8,7 @@ import { addDays, parseDateOnly, toDateOnly } from '../lib/dates';
 import { z } from 'zod';
 import { isChoice, questionSchema, sessionSchema, workshopCreateSchema, workshopUpdateSchema } from '../validation';
 import { hasOriginals } from './activityImages';
+import { parseYoutube, youtubeWatchUrl } from '../lib/youtube';
 
 type WorkshopWithSessions = Workshop & { sessions: WorkshopSession[]; _count?: { registrations: number } };
 
@@ -108,6 +109,7 @@ export const workshopDto = (w: WorkshopWithSessions) => {
     facilitatorIsMember: w.facilitatorIsMember,
     location: w.location,
     audienceNote: w.audienceNote,
+    videoUrl: w.videoUrl,
     uniqueTrait1: w.uniqueTrait1,
     uniqueTrait2: w.uniqueTrait2,
     cardImageFileId: w.cardImageFileId,
@@ -305,6 +307,7 @@ export async function updateWorkshop(id: number, input: z.infer<typeof workshopU
         ...(input.facilitatorIsMember !== undefined && { facilitatorIsMember: input.facilitatorIsMember }),
         ...(input.location !== undefined && { location: input.location }),
         ...(input.audienceNote !== undefined && { audienceNote: input.audienceNote }),
+        ...(input.videoUrl !== undefined && { videoUrl: normalizeVideo(input.videoUrl) }),
         ...(input.uniqueTrait1 !== undefined && { uniqueTrait1: input.uniqueTrait1 }),
         ...(input.uniqueTrait2 !== undefined && { uniqueTrait2: input.uniqueTrait2 }),
         ...(input.shortDescription !== undefined && { shortDescription: input.shortDescription }),
@@ -497,4 +500,12 @@ export async function deleteQuestion(questionId: number) {
   if (!q) throw notFound('השאלה');
   if (q._count.answers > 0) throw new AppError(409, 'HAS_ANSWERS', 'לא ניתן למחוק שאלה שנמסרו עליה תשובות');
   await prisma.workshopQuestion.delete({ where: { id: questionId } });
+}
+
+/** קישור או קוד הטמעה של יוטיוב נשמרים כקישור תקני. כל דבר אחר נדחה */
+function normalizeVideo(raw: string | null): string | null {
+  if (!raw) return null;
+  const y = parseYoutube(raw);
+  if (!y) throw new AppError(400, 'VALIDATION', 'הסרטון חייב להיות מיוטיוב: קישור או קוד הטמעה', { fields: { videoUrl: 'קישור או קוד הטמעה של סרטון יוטיוב' } });
+  return youtubeWatchUrl(y.id) + (/\/shorts\//i.test(raw) ? '#shorts' : '');
 }

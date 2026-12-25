@@ -123,6 +123,7 @@ x-api-key: <המפתח>
 | `bringNote` | טקסט או `null`, עד 200 | מה להביא |
 | `facilitatorRole` | טקסט או `null`, עד 80 | תפקיד המנחה |
 | `facilitatorImage` | נתיב או `null` | תמונת המנחה |
+| `videoUrl`, `videoEmbedUrl`, `videoVertical` | טקסט או `null`, טקסט או `null`, כן/לא | סרטון יוטיוב לדף הפעילות (נוסף ב-25.12, תוספת בלבד). `videoEmbedUrl` הוא כתובת ל-`<iframe>`, `videoVertical` נכון בסרטון אורך (shorts), ואז מציגים ביחס 9:16. כשאין סרטון שניהם `null` |
 | `facilitatorBio` | טקסט או `null`, עד 600 | על המנחה. להציג כטקסט ולא כ-HTML |
 | `facilitatorLink` | כתובת `http(s)` או `null` | אתר המנחה |
 | `facilitatorIsMember` | כן/לא | להציג את התגית "המנחה משלנו!" |

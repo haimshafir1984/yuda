@@ -26,13 +26,13 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
   const init = () => ({
     subtitle: w.subtitle ?? '', description: w.description ?? '',
     facilitatorBio: w.facilitatorBio ?? '', facilitatorLink: w.facilitatorLink ?? '', facilitatorIsMember: w.facilitatorIsMember,
-    location: w.location ?? '', audienceNote: w.audienceNote ?? '', uniqueTrait1: w.uniqueTrait1 ?? '', uniqueTrait2: w.uniqueTrait2 ?? '',
+    location: w.location ?? '', audienceNote: w.audienceNote ?? '', uniqueTrait1: w.uniqueTrait1 ?? '', uniqueTrait2: w.uniqueTrait2 ?? '', videoUrl: w.videoUrl ?? '',
     shortDescription: w.shortDescription ?? '', richDescription: w.richDescription ?? '', priceNote: w.priceNote ?? '',
     bringNote: w.bringNote ?? '', facilitatorRole: w.facilitatorRole ?? '',
   });
   const [v, setV] = useState(init);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => setV(init()), [w.subtitle, w.description, w.facilitatorBio, w.facilitatorLink, w.facilitatorIsMember, w.location, w.audienceNote, w.uniqueTrait1, w.uniqueTrait2, w.shortDescription, w.richDescription, w.priceNote, w.bringNote, w.facilitatorRole]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setV(init()), [w.subtitle, w.description, w.facilitatorBio, w.facilitatorLink, w.facilitatorIsMember, w.location, w.audienceNote, w.uniqueTrait1, w.uniqueTrait2, w.videoUrl, w.shortDescription, w.richDescription, w.priceNote, w.bringNote, w.facilitatorRole]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setErrors((p) => ({ ...p, [k]: '' }));
@@ -89,6 +89,9 @@ export default function WorkshopContentTab({ w }: { w: Workshop }) {
             <Input maxLength={150} value={v.uniqueTrait2} onChange={(e) => set('uniqueTrait2', e.target.value)} />
           </Field>
         </div>
+        <Field label="סרטון מיוטיוב" hint="קישור או קוד הטמעה. מיועד בעיקר לסרטון אורך (shorts). לא חובה" error={errors.videoUrl}>
+          <Input value={v.videoUrl} onChange={(e) => set('videoUrl', e.target.value)} placeholder="https://www.youtube.com/shorts/..." />
+        </Field>
         <Checkbox label={`${host} משלנו (תגית "המנחה משלנו!" באתר)`} checked={v.facilitatorIsMember} onChange={(c) => set('facilitatorIsMember', c)} />
         <div><Button type="submit" variant="primary" loading={mut.isPending}>שמירה</Button></div>
       </form>

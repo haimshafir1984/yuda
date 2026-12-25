@@ -45,6 +45,17 @@ describe('שדות תוכן לאתר', () => {
     expect(await siteItem(id)).toMatchObject(CONTENT);
   });
 
+  it('סרטון יוטיוב: קישור או קוד הטמעה נשמרים מנורמלים, נשלחים לאתר, וקישור אחר נדחה', async () => {
+    const id = await activity();
+    await api().put(`/api/workshops/${id}`).send({ videoUrl: '<iframe src="https://www.youtube.com/embed/abcDEF12345" width="1"></iframe>' }).expect(200);
+    expect(await siteItem(id)).toMatchObject({ videoUrl: 'https://www.youtube.com/watch?v=abcDEF12345', videoEmbedUrl: 'https://www.youtube.com/embed/abcDEF12345', videoVertical: false });
+    await api().put(`/api/workshops/${id}`).send({ videoUrl: 'https://youtube.com/shorts/ZYXwvu98765' }).expect(200);
+    expect(await siteItem(id)).toMatchObject({ videoEmbedUrl: 'https://www.youtube.com/embed/ZYXwvu98765', videoVertical: true });
+    await api().put(`/api/workshops/${id}`).send({ videoUrl: 'https://example.com/v.mp4' }).expect(400);
+    await api().put(`/api/workshops/${id}`).send({ videoUrl: '' }).expect(200);
+    expect(await siteItem(id)).toMatchObject({ videoUrl: null, videoEmbedUrl: null });
+  });
+
   it('בפעילות בלי תוכן: ערכים ריקים ובלי תמונות', async () => {
     const id = await activity();
     expect(await siteItem(id)).toMatchObject({ facilitatorBio: null, facilitatorLink: null, facilitatorIsMember: false, location: null, audienceNote: null, uniqueTrait1: null, uniqueTrait2: null, image: null, facilitatorImage: null });
