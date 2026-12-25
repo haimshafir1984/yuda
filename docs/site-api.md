@@ -306,7 +306,7 @@ curl -H "Authorization: Bearer $SITE_API_KEY" https://crm.flowsbiz.com/api/site/
 - `POST /study/club/apply` `{phone, answers?}`: מועמדות למועדון. `201 {ok,message}`. `409 DUPLICATE` כשכבר ממתינה, `409 ALREADY_MEMBER` לחבר מועדון.
 - **תוספות (24.12.2026, תוספת בלבד):** בכל סדרה `registrationOpen` נקבע גם לפי "רישום פתוח / סגור" שהצוות מגדיר בכרטיס, ו-`questions` (שאלות הרשמה, אותו מבנה כמו שאלות מחזור מלגות). ב-`register` אפשר לשלוח גם `responses` (אותו מבנה כמו ב-`/scholarships/cycles/:id/apply`); שאלת חובה בלי תשובה מחזירה `422 ANSWERS_INVALID`. סדרה מופיעה באתר רק אחרי שפורסמה (נדרשים פרטי בסיס ותיאור לאתר).
 - `POST /study/series/:id/register` `{phone}`: הרשמה, שממתינה לאישור ידני. `409 NOT_CLUB_MEMBER` למי שאינו חבר מועדון (להציג את ההודעה, עם הפניה להגשת מועמדות), `409 REGISTRATION_BLOCKED` לסדרה סגורה, סדרה אחרת באותו זמן, או גיל שלא מתאים. להציג את `error.message`.
-- `GET /study/votes`: מה פתוח להצבעה: `{options:[{id,name}],topics:[{id,name}]}`.
+- `GET /study/votes`: מה פתוח להצבעה: `{options:[{id,name}],topics:[{id,name}],ideas:[{id,name,description}]}`. `ideas` (נוסף ב-25.12, תוספת בלבד) הם "רעיונות לסדרות חדשות": מצביעים עליהם כמו על שאר הפריטים, עם `itemIds` ב-`POST /study/votes`. `description` הוא הטקסט החופשי של הרעיון, או `null`.
 - `POST /study/votes` `{phone, itemIds:[…], freeTitle?, freeText?}`: הצבעה של חבר מועדון בלבד (`409 NOT_CLUB_MEMBER`).
 
 ## בקשת הצטרפות

@@ -37,9 +37,9 @@ interface SeriesDetail extends SeriesRow {
   sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[]; lecturerFee: number | null }[];
   registrations: { answers: string | null; id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null; scholarship: number | null; points: number }[];
 }
-interface VoteItem { id: number; kind: string; name: string; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
-interface VoteUnit { id: number; memberName: string; date: string; options: string[]; topics: string[]; freeTitle: string | null; freeText: string | null }
-interface Votes { options: VoteItem[]; topics: VoteItem[]; units: VoteUnit[]; freeTexts: { unitId: number; date: string; title: string | null; text: string }[] }
+interface VoteItem { id: number; kind: string; name: string; description?: string | null; raisedBy?: string | null; openNow: boolean; votes: number; canDelete: boolean; canRename: boolean }
+interface VoteUnit { id: number; memberName: string; date: string; options: string[]; topics: string[]; ideas: string[]; freeTitle: string | null; freeText: string | null }
+interface Votes { options: VoteItem[]; topics: VoteItem[]; ideas: VoteItem[]; units: VoteUnit[]; freeTexts: { unitId: number; date: string; title: string | null; text: string }[] }
 
 /* ---------- מועדון ---------- */
 
@@ -500,11 +500,12 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const [sort, setSort] = useState('votes');
   const q = useQuery({ queryKey: ['study', 'votes', sort], queryFn: () => api.get<Votes>(`/study/votes?sort=${sort}`) });
-  const [add, setAdd] = useState({ kind: 'TOPIC', name: '' });
+  const [add, setAdd] = useState({ kind: 'TOPIC', name: '', description: '', raisedBy: '' });
   const refresh = () => qc.invalidateQueries({ queryKey: ['study'] });
   const [picking, setPicking] = useState(false);
   const [addingTopic, setAddingTopic] = useState(false);
-  const create = useAction(() => api.post('/study/votes/items', add), { success: 'נוסף', onSuccess: () => { setAdd({ ...add, name: '' }); setAddingTopic(false); refresh(); } });
+  const [addingIdea, setAddingIdea] = useState(false);
+  const create = useAction(() => api.post('/study/votes/items', add), { success: 'נוסף', onSuccess: () => { setAdd({ ...add, name: '', description: '', raisedBy: '' }); setAddingTopic(false); setAddingIdea(false); refresh(); } });
   const open = useAction((a: { id: number; on: boolean }) => api.put(`/study/votes/items/${a.id}`, { openNow: a.on }), { success: 'נשמר', onSuccess: refresh });
   const del = useAction((id: number) => api.del(`/study/votes/items/${id}`), { success: 'נמחק', onSuccess: refresh });
   if (q.isLoading) return <Spinner />;
@@ -512,7 +513,8 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
   const table = (title: string, rows: VoteItem[], extra?: React.ReactNode) => (
     <Card className="p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>{extra}</div>
       <DataTable caption={title} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title="אין פריטים" text="" />} columns={[
-        { key: 'n', header: 'שם', cell: (r) => r.name },
+        { key: 'n', header: 'שם', cell: (r) => <>{r.name}{r.description ? <span className="block text-xs text-slate-500">{r.description}</span> : null}</> },
+        ...(rows.some((r) => r.kind === 'IDEA') ? [{ key: 'r', header: 'מעלה הרעיון', cell: (r: VoteItem) => r.raisedBy || '—' }] : []),
         { key: 'v', header: 'הצבעות', cell: (r) => r.votes },
         { key: 'o', header: 'פתוח להצבעה', cell: (r) => r.openNow ? <Badge tone="green">פתוח</Badge> : <Badge>סגור</Badge> },
         ...(canEdit ? [{ key: 'a', header: '', cell: (r: VoteItem) => <span className="flex gap-2"><Button onClick={() => open.mutate({ id: r.id, on: !r.openNow })}>{r.openNow ? 'סגירה' : 'פתיחה'}</Button>{r.canDelete && <Button onClick={() => del.mutate(r.id)}>מחיקה</Button>}</span> }] : []),
@@ -530,7 +532,8 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
               <Field label="מיון"><Select value={sort} onChange={(e) => setSort(e.target.value)}><option value="votes">לפי מספר הצבעות</option><option value="open">פתוחים קודם</option><option value="last">הצבעה אחרונה</option></Select></Field>
             </div>
             {table('סדרות שהסתיימו - מועמדות להצבעה', visibleOptions, canEdit && <Button onClick={() => setPicking(true)}>בחר סדרות שיוצגו להצבעה</Button>)}
-            {table('נושאים', q.data.topics, canEdit && <Button variant="primary" onClick={() => setAddingTopic(true)}>הוסף נושא להצבעה</Button>)}
+            {table('נושאים', q.data.topics, canEdit && <Button variant="primary" onClick={() => { setAdd({ kind: 'TOPIC', name: '', description: '', raisedBy: '' }); setAddingTopic(true); }}>הוסף נושא להצבעה</Button>)}
+            {table('רעיונות לסדרות חדשות', q.data.ideas, canEdit && <Button variant="primary" onClick={() => { setAdd({ kind: 'IDEA', name: '', description: '', raisedBy: '' }); setAddingIdea(true); }}>הוסף רעיון להצבעה</Button>)}
           </div>
         </TabsContent>
         <TabsContent value="free">
@@ -549,6 +552,7 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
                 <p className="flex flex-wrap items-baseline gap-x-3"><strong className="text-slate-900">{u.memberName}</strong><span className="text-xs text-slate-500">{fmtDate(u.date.slice(0, 10))}</span></p>
                 <p className="mt-2"><span className="text-slate-500">סדרות: </span>{u.options.join(', ') || '—'}</p>
                 <p><span className="text-slate-500">נושאים: </span>{u.topics.join(', ') || '—'}</p>
+                <p><span className="text-slate-500">רעיונות: </span>{u.ideas.join(', ') || '—'}</p>
                 {u.freeText && <p><span className="text-slate-500">הצעה חופשית: </span>{u.freeTitle ? <strong>{u.freeTitle} </strong> : null}{u.freeText}</p>}
               </li>
             ))}</ul> : <p className="text-sm text-slate-500">עוד לא הצביעו. הצבעות מהאתר יופיעו כאן.</p>}
@@ -561,6 +565,15 @@ function VotesTab({ canEdit }: { canEdit: boolean }) {
           <ul className="space-y-1">{q.data.options.map((o) => (
             <li key={o.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o.openNow} disabled={open.isPending} onChange={(e) => open.mutate({ id: o.id, on: e.target.checked })} />{o.name}{o.votes > 0 && <span className="text-xs text-slate-500">({o.votes} הצבעות)</span>}</label></li>
           ))}</ul>
+        </Dialog>
+      )}
+      {addingIdea && (
+        <Dialog open onOpenChange={(o) => !o && setAddingIdea(false)} title="הוספת רעיון לסדרה חדשה" footer={<><Button onClick={() => setAddingIdea(false)}>ביטול</Button><Button variant="primary" disabled={!add.name.trim()} loading={create.isPending} onClick={() => create.mutate(undefined)}>הוספה</Button></>}>
+          <div className="space-y-3">
+            <Field label="שם הרעיון"><Input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
+            <Field label="מעלה הרעיון"><Input value={add.raisedBy} onChange={(e) => setAdd({ ...add, raisedBy: e.target.value })} /></Field>
+            <Field label="טקסט חופשי"><Textarea value={add.description} onChange={(e) => setAdd({ ...add, description: e.target.value })} rows={4} /></Field>
+          </div>
         </Dialog>
       )}
       {addingTopic && (

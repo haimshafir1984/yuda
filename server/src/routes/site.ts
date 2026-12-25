@@ -69,7 +69,7 @@ r.post('/study/series/:id/register', asyncHandler(async (req, res) => res.status
 r.get('/study/votes', asyncHandler(async (_req, res) => {
   const v = await study.openVoteItems();
   const link = <T extends object>(x: T) => ({ ...x, editUrl: crmUrl('/study?tab=votes') });
-  res.json({ options: v.options.map(link), topics: v.topics.map(link) });
+  res.json({ options: v.options.map(link), topics: v.topics.map(link), ideas: v.ideas.map(link) });
 }));
 r.post('/study/votes', asyncHandler(async (req, res) => res.status(201).json(await site.castStudyVote(site.studyVoteSchema.parse(req.body)))));
 

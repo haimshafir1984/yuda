@@ -202,6 +202,20 @@ describe('הצבעות', () => {
     expect(v.freeTexts).toHaveLength(1);
   });
 
+  it('רעיון לסדרה חדשה: שם, מעלה הרעיון וטקסט חופשי, נפתח להצבעה ומוצג באתר ובתיעוד', async () => {
+    const idea = (await api().post('/api/study/votes/items').send({ kind: 'IDEA', name: 'סדרה על שבת', raisedBy: 'דנה בדויה', description: 'מפגשים על ערב שבת' }).expect(201)).body.ideas[0];
+    expect(idea).toMatchObject({ name: 'סדרה על שבת', raisedBy: 'דנה בדויה', description: 'מפגשים על ערב שבת', votes: 0, canDelete: true });
+    const voter = await clubMember();
+    await api().post(`${SITE}/votes`).send({ phone: voter.phone, itemIds: [idea.id] }).expect(400);
+    await api().put(`/api/study/votes/items/${idea.id}`).send({ openNow: true }).expect(200);
+    expect((await api().get(`${SITE}/votes`).expect(200)).body.ideas).toMatchObject([{ name: 'סדרה על שבת', description: 'מפגשים על ערב שבת' }]);
+    await api().post(`${SITE}/votes`).send({ phone: voter.phone, itemIds: [idea.id] }).expect(201);
+    const v = (await api().get('/api/study/votes').expect(200)).body;
+    expect(v.ideas[0]).toMatchObject({ votes: 1, canDelete: false });
+    expect(v.units[0].ideas).toEqual(['סדרה על שבת']);
+    await api().delete(`/api/study/votes/items/${idea.id}`).expect(409);
+  });
+
   it('אפשרות לא נערכת, נושא שצבר 5 הצבעות נעול, ופריט עם הצבעות לא נמחק', async () => {
     const sid = await series({ name: 'א' });
     await api().put(`/api/study/series/${sid}`).send({ status: 'FINISHED' }).expect(200);

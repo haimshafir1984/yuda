@@ -2295,8 +2295,10 @@ model StudySeriesAttendance {
 // אפשרות הצבעה (מרשימת הסדרות בארכיון) או נושא שמנוהל ידנית
 model StudyVoteItem {
   id        Int      @id @default(autoincrement())
-  kind      String // OPTION | TOPIC
+  kind      String // OPTION | TOPIC | IDEA
   name      String
+  description String? // טקסט חופשי (ברעיון)
+  raisedBy    String? // מעלה הרעיון (ברעיון)
   openNow   Boolean  @default(false)
   createdAt DateTime @default(now())
 

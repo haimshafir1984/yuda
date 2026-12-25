@@ -500,8 +500,9 @@ export async function memberStudy(memberId: number) {
 
 /* ============================== הצבעות ============================== */
 
-export const voteItemSchema = z.object({ kind: z.enum(['OPTION', 'TOPIC']), name: z.string().trim().min(1, 'יש להזין שם').max(150) });
-export const voteItemUpdateSchema = z.object({ name: z.string().trim().min(1).max(150).optional(), openNow: z.boolean().optional() });
+export const voteItemSchema = z.object({ kind: z.enum(['OPTION', 'TOPIC', 'IDEA']), name: z.string().trim().min(1, 'יש להזין שם').max(150), description: text(2000), raisedBy: text(150) });
+export const voteItemUpdateSchema = z.object({ name: z.string().trim().min(1).max(150).optional(), openNow: z.boolean().optional(), description: text(2000), raisedBy: text(150) });
+const MANUAL_KINDS = ['TOPIC', 'IDEA'];
 export const castVoteSchema = z.object({
   memberId: z.number().int().positive(),
   itemIds: z.array(z.number().int().positive()).max(50),
@@ -525,35 +526,40 @@ export async function voteOverview(sort: 'votes' | 'open' | 'last' = 'votes') {
   await syncArchiveOptions();
   const items = await prisma.studyVoteItem.findMany({ include: { windows: { orderBy: { id: 'asc' } }, choices: { include: { unit: true } } } });
   const rows = items.map((i) => ({
-    id: i.id, kind: i.kind, name: i.name, openNow: i.openNow, votes: i.choices.length,
+    id: i.id, kind: i.kind, name: i.name, description: i.description, raisedBy: i.raisedBy, openNow: i.openNow, votes: i.choices.length,
     lastVoteAt: i.choices.reduce<string | null>((m, c) => { const t = c.unit.createdAt.toISOString(); return !m || t > m ? t : m; }, null),
     windows: i.windows.map((w) => ({ openedAt: w.openedAt, closedAt: w.closedAt })),
-    canDelete: i.kind === 'TOPIC' && i.choices.length === 0, canRename: i.kind === 'TOPIC' && i.choices.length < RENAME_LIMIT,
+    canDelete: MANUAL_KINDS.includes(i.kind) && i.choices.length === 0, canRename: MANUAL_KINDS.includes(i.kind) && i.choices.length < RENAME_LIMIT,
   }));
   rows.sort((a, b) => sort === 'open' ? Number(b.openNow) - Number(a.openNow) || b.votes - a.votes : sort === 'last' ? (b.lastVoteAt ?? '').localeCompare(a.lastVoteAt ?? '') : b.votes - a.votes || a.name.localeCompare(b.name));
   const units = await prisma.studyVoteUnit.findMany({ include: { member: true, choices: { include: { item: true } } }, orderBy: { id: 'desc' }, take: 300 });
   return {
     options: rows.filter((r) => r.kind === 'OPTION'),
     topics: rows.filter((r) => r.kind === 'TOPIC'),
-    units: units.map((u) => ({ id: u.id, memberName: fullName(u.member), date: u.createdAt.toISOString(), options: u.choices.filter((c) => c.item.kind === 'OPTION').map((c) => c.item.name), topics: u.choices.filter((c) => c.item.kind === 'TOPIC').map((c) => c.item.name), freeTitle: u.freeTitle, freeText: u.freeText })),
+    ideas: rows.filter((r) => r.kind === 'IDEA'),
+    units: units.map((u) => ({ id: u.id, memberName: fullName(u.member), date: u.createdAt.toISOString(), options: u.choices.filter((c) => c.item.kind === 'OPTION').map((c) => c.item.name), topics: u.choices.filter((c) => c.item.kind === 'TOPIC').map((c) => c.item.name), ideas: u.choices.filter((c) => c.item.kind === 'IDEA').map((c) => c.item.name), freeTitle: u.freeTitle, freeText: u.freeText })),
     freeTexts: units.filter((u) => u.freeText).map((u) => ({ unitId: u.id, date: u.createdAt.toISOString(), title: u.freeTitle, text: u.freeText })),
   };
 }
 
 export async function addVoteItem(input: z.infer<typeof voteItemSchema>) {
-  if (input.kind === 'OPTION') throw new AppError(400, 'VALIDATION', 'אפשרויות נוצרות לבד מסדרות שהסתיימו. כאן מוסיפים נושאים בלבד', { fields: { kind: 'אפשר להוסיף נושא בלבד' } });
+  if (input.kind === 'OPTION') throw new AppError(400, 'VALIDATION', 'אפשרויות נוצרות לבד מסדרות שהסתיימו. כאן מוסיפים נושאים ורעיונות בלבד', { fields: { kind: 'אפשר להוסיף נושא או רעיון בלבד' } });
   if (await prisma.studyVoteItem.findFirst({ where: { kind: input.kind, name: input.name } })) throw new AppError(409, 'DUPLICATE', 'פריט בשם הזה כבר קיים');
-  await prisma.studyVoteItem.create({ data: { kind: input.kind, name: input.name } });
+  await prisma.studyVoteItem.create({ data: { kind: input.kind, name: input.name, description: input.kind === 'IDEA' ? input.description ?? null : null, raisedBy: input.kind === 'IDEA' ? input.raisedBy ?? null : null } });
   return voteOverview();
 }
 
 export async function updateVoteItem(id: number, input: z.infer<typeof voteItemUpdateSchema>) {
   const item = await prisma.studyVoteItem.findUnique({ where: { id }, include: { _count: { select: { choices: true } } } });
   if (!item) throw notFound('הפריט');
-  const data: { name?: string; openNow?: boolean } = {};
+  const data: { name?: string; openNow?: boolean; description?: string | null; raisedBy?: string | null } = {};
+  if (item.kind === 'IDEA') {
+    if (input.description !== undefined) data.description = input.description;
+    if (input.raisedBy !== undefined) data.raisedBy = input.raisedBy;
+  }
   if (input.name !== undefined && input.name !== item.name) {
     // אפשרויות לא ניתנות לעריכה חופשית (הן לפי ארכיון הסדרות), ונושא שצבר 5 הצבעות ומעלה נעול
-    if (item.kind !== 'TOPIC') throw new AppError(409, 'LOCKED', 'שם של אפשרות לא נערך כאן');
+    if (!MANUAL_KINDS.includes(item.kind)) throw new AppError(409, 'LOCKED', 'שם של אפשרות לא נערך כאן');
     if (item._count.choices >= RENAME_LIMIT) throw new AppError(409, 'LOCKED', `נושא שצבר ${RENAME_LIMIT} הצבעות ומעלה לא נערך`);
     data.name = input.name;
   }
@@ -579,7 +585,7 @@ export async function deleteVoteItem(id: number) {
 export async function openVoteItems() {
   await syncArchiveOptions();
   const items = await prisma.studyVoteItem.findMany({ where: { openNow: true }, orderBy: { id: 'asc' } });
-  return { options: items.filter((i) => i.kind === 'OPTION').map((i) => ({ id: i.id, name: i.name })), topics: items.filter((i) => i.kind === 'TOPIC').map((i) => ({ id: i.id, name: i.name })) };
+  return { options: items.filter((i) => i.kind === 'OPTION').map((i) => ({ id: i.id, name: i.name })), topics: items.filter((i) => i.kind === 'TOPIC').map((i) => ({ id: i.id, name: i.name })), ideas: items.filter((i) => i.kind === 'IDEA').map((i) => ({ id: i.id, name: i.name, description: i.description })) };
 }
 
 export async function castVote(input: z.infer<typeof castVoteSchema>) {
