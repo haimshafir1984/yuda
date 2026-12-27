@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import {
@@ -181,13 +181,15 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
     }
   }, [open]);
 
+  const registeredName = useRef('');
   const register = useAction(
-    () => {
+    (m: MemberRow) => {
       const payload: AnswerInput[] = (questions.data ?? []).map((qq) => toAnswerInput(qq as QuestionDef, answers[qq.id]));
-      return api.post(`/workshops/${workshop.id}/registrations`, { memberId: member!.id, answers: payload, ...(isEvening ? { familyChoice } : {}) });
+      registeredName.current = m.fullName;
+      return api.post(`/workshops/${workshop.id}/registrations`, { memberId: m.id, answers: payload, ...(isEvening ? { familyChoice } : {}) });
     },
     {
-      success: () => `${member?.fullName} נרשם בהצלחה`,
+      success: () => `${registeredName.current} נרשם בהצלחה`,
       silentCodes: ['ANSWERS_INVALID', 'RESTRICTED', 'NOT_ELIGIBLE', 'ALREADY_REGISTERED', 'REGISTRATION_CLOSED'],
       onSuccess: onClose,
       onError: (e: ApiError) => {
@@ -202,7 +204,9 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
     setBlocked(null);
     try {
       await api.post(`/workshops/${workshop.id}/registrations/check`, { memberId: m.id });
-      setMember(m);
+      // כשאין מה למלא, הבחירה בחבר היא ההרשמה: בלי מסך אישור ריק
+      if (!isEvening && questions.data?.length === 0) await register.mutateAsync(m).catch(() => setMember(m));
+      else setMember(m);
     } catch (e) {
       setBlocked(e instanceof ApiError ? `לא ניתן לרשום את ${m.fullName}: ${e.message}` : 'אירעה שגיאה בבדיקת ההרשמה');
     } finally {
@@ -220,14 +224,14 @@ function AddRegistrantDialog({ workshop, open, onClose }: { workshop: Workshop; 
     setQErrors(errs);
     setSubmitError(null);
     if (Object.keys(errs).length) return;
-    register.mutate(undefined);
+    register.mutate(member!);
   };
 
   const cols: Column<MemberRow>[] = [
     { key: 'n', header: 'שם', cell: (m) => <span className="font-medium">{m.fullName}</span> },
     { key: 'p', header: 'טלפון', cell: (m) => <Ltr>{m.phone}</Ltr> },
     { key: 'a', header: 'גיל', cell: (m) => m.age ?? '—' },
-    { key: 'c', header: '', cell: (m) => <Button size="sm" variant="primary" loading={checking} onClick={() => void choose(m)} aria-label={`בחירת ${m.fullName}`}>בחר</Button> },
+    { key: 'c', header: '', cell: (m) => <Button size="sm" variant="primary" loading={checking || questions.isLoading} onClick={() => void choose(m)} aria-label={`בחירת ${m.fullName}`}>בחר</Button> },
   ];
 
   return (
@@ -322,10 +326,10 @@ export function RegistrantsTab({ workshop }: { workshop: Workshop }) {
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">
+        <Checkbox label="הצג גם הרשמות שבוטלו" checked={showCancelled} onChange={setShowCancelled} />
         <Button variant="primary" onClick={() => setAdding(true)}>
           <Plus className="size-4" aria-hidden /> הוסף נרשם
         </Button>
-        <Checkbox label="הצג גם הרשמות שבוטלו" checked={showCancelled} onChange={setShowCancelled} />
       </div>
       {regs.isLoading ? <Spinner /> : regs.error ? <ErrorBlock error={regs.error} onRetry={() => regs.refetch()} /> : (
         <DataTable caption="נרשמים" columns={columns} rows={regs.data!} rowKey={(r) => r.id} empty={<EmptyState title="אין נרשמים עדיין" text="לחצו על 'הוסף נרשם' כדי לרשום חבר." />} />

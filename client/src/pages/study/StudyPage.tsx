@@ -390,7 +390,7 @@ export function SeriesCardPage() {
                 <td className="text-end">{canEdit && r.status === 'PENDING' && <><Button variant="primary" onClick={() => decide.mutate({ rid: r.id, decision: 'APPROVE' })}>אישור</Button> <Button onClick={() => decide.mutate({ rid: r.id, decision: 'REJECT' })}>דחייה</Button></>}</td></tr>
             </Fragment>))}</tbody></table>
             {!s.registrations.length && <p className="text-slate-500">עוד אין נרשמים.</p>}
-            {canEdit && s.status !== 'FINISHED' && <div className="mt-3"><Button onClick={() => setAddOpen(true)}>הוסף נרשם</Button></div>}
+            {canEdit && s.status !== 'FINISHED' && <div className="mt-3 flex justify-end"><Button onClick={() => setAddOpen(true)}>הוסף נרשם</Button></div>}
             {addOpen && <Dialog open onOpenChange={(o) => { if (!o) { setAddOpen(false); setAdding(null); } }} title="הוספת נרשם" footer={<><Button onClick={() => { setAddOpen(false); setAdding(null); }}>ביטול</Button><Button variant="primary" disabled={!adding} loading={addReg.isPending} onClick={() => addReg.mutate(undefined)}>הוספה</Button></>}><MemberPicker value={adding} onChange={setAdding} selectable /></Dialog>}
           </section>
             </TabsContent>
@@ -518,8 +518,8 @@ function SeriesTab({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
-        {canEdit && <Button variant="primary" onClick={() => setCreating(true)}>סדרה חדשה</Button>}
         <Field label="סינון לפי סטטוס"><Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">כל הסטטוסים</option>{Object.entries(seriesStatus).map(([k, st]) => <option key={k} value={k}>{st.text}</option>)}</Select></Field>
+        {canEdit && <Button variant="primary" className="ms-auto" onClick={() => setCreating(true)}>סדרה חדשה</Button>}
       </div>
       <DataTable caption="סדרות צא ולמד" columns={cols} rows={statusFilter ? q.data.filter((s) => s.status === statusFilter) : q.data} rowKey={(s) => s.id} empty={<EmptyState title="עוד אין סדרות" text="סדרה נפתחת להרשמה לחברי המועדון אחרי פרסום." />} />
       {creating && <NewSeriesDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); qc.invalidateQueries({ queryKey: ['study'] }); setOpen(id); }} />}

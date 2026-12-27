@@ -209,8 +209,8 @@ describe('יצירת קשר', () => {
     const list = (await api().get('/api/contact-messages').expect(200)).body;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ name: 'פונה בדוי', status: 'NEW', message: 'הודעה בדויה' });
-    const updated = (await api().patch(`/api/contact-messages/${list[0].id}`).send({ status: 'HANDLED' }).expect(200)).body;
-    expect(updated[0].status).toBe('HANDLED');
+    const updated = (await api().patch(`/api/contact-messages/${list[0].id}`).send({ status: 'HANDLED_EMAIL' }).expect(200)).body;
+    expect(updated[0].status).toBe('HANDLED_EMAIL');
   });
 
   it('חובה: שם, הודעה, אישור, וטלפון או מייל', async () => {

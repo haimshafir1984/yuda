@@ -32,7 +32,7 @@ export function RecurringTab({ meta }: { meta: FinanceMeta }) {
   return (
     <div className="space-y-3">
       <InlineAlert tone="blue">היצירה מוסיפה שורות מהחודש הנוכחי עד סוף השנה. כל שורה מחכה למעבר ולאישור, ושינוי כאן לא משנה שורות שכבר נוצרו.</InlineAlert>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="primary" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> הוצאה קבועה חדשה</Button>
         {[year, year + 1].map((y) => <Button key={y} loading={generate.isPending && generate.variables === y} onClick={() => generate.mutate(y)}>יצירת השורות ל-{y}</Button>)}
       </div>

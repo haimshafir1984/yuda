@@ -8,9 +8,12 @@ import { fmtDateTime } from '../lib/format';
 
 interface ContactMessage {
   id: number; name: string; phone: string | null; email: string | null; message: string;
-  status: 'NEW' | 'IN_PROGRESS' | 'HANDLED'; handledBy: string | null; createdAt: string;
+  status: keyof typeof STATUS; handledBy: string | null; createdAt: string;
 }
-const STATUS = { NEW: 'חדש', IN_PROGRESS: 'בטיפול', HANDLED: 'טופל' } as const;
+const STATUS = {
+  NEW: 'חדש', IN_PROGRESS: 'בטיפול', HANDLED_EMAIL: 'טופל - בהתכתבות במייל', HANDLED_PHONE: 'טופל - בשיחת טלפון',
+  HANDLED: 'טופל', // פניות שסומנו לפני הפיצול. לא מוצע לבחירה חדשה
+} as const;
 
 /** פניות מטופס "יצירת קשר" באתר */
 export default function ContactMessagesPage() {
@@ -25,9 +28,14 @@ export default function ContactMessagesPage() {
   return (
     <>
       <PageHeader title="יצירת קשר" subtitle="פניות שנשלחו מהטופס באתר" breadcrumbs={[{ label: 'יצירת קשר' }]} />
+      <p className="mb-4 max-w-2xl text-sm text-slate-600">
+        הפניות מגיעות גם למייל <Ltr>office@hachatzer.org</Ltr>
+        <br />
+        הטיפול בפניות נעשה מחוץ למערכת, במייל, בטלפון ובכל דרך שנראית לכם לנכון. כאן רק מתועדות הפניות, ואפשר לעדכן כאן גם סטטוסים לצורכי מעקב.
+      </p>
       <Select aria-label="סינון לפי סטטוס" value={filter} onChange={(e) => setFilter(e.target.value)} className="mb-3 max-w-xs">
         <option value="">כל הסטטוסים</option>
-        {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        {Object.entries(STATUS).filter(([k]) => k !== 'HANDLED' || q.data.some((m) => m.status === k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </Select>
       {!items.length && <Card><EmptyState title={filter ? 'אין פניות בסטטוס הזה' : 'עדיין לא התקבלו פניות'} /></Card>}
       <div className="space-y-3">
@@ -43,8 +51,8 @@ export default function ContactMessagesPage() {
                   {m.handledBy ? ` · עודכן על ידי ${m.handledBy}` : ''}
                 </p>
               </div>
-              <Select aria-label={`סטטוס הפנייה של ${m.name}`} value={m.status} disabled={readOnly || change.isPending} onChange={(e) => change.mutate({ id: m.id, status: e.target.value })} className="w-36">
-                {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              <Select aria-label={`סטטוס הפנייה של ${m.name}`} value={m.status} disabled={readOnly || change.isPending} onChange={(e) => change.mutate({ id: m.id, status: e.target.value })} className="w-60">
+                {Object.entries(STATUS).filter(([k]) => k !== 'HANDLED' || m.status === k).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </div>
             <p className="mt-2 whitespace-pre-line break-words text-slate-800">{m.message}</p>

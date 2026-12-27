@@ -109,7 +109,7 @@ function Bank({ meta, readOnly }: { meta: FormsMeta; readOnly: boolean }) {
 
   return (
     <div className="space-y-3">
-      {!readOnly && <Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden /> שאלה חדשה למאגר</Button>}
+      {!readOnly && <div className="flex justify-end"><Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden /> שאלה חדשה למאגר</Button></div>}
       {!bank.data!.length && <Card><EmptyState title="המאגר ריק" text="שאלה מוכנה מאפשרת להשוות תשובות בין משובים של אירועים שונים." /></Card>}
       {categories.map((c) => (
         <Card key={c} className="p-4">

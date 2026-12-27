@@ -192,7 +192,7 @@ export default function VouchersTab({ canEdit }: { canEdit: boolean }) {
   ];
   return (
     <div className="space-y-4">
-      {canEdit && <Button variant="primary" onClick={() => setEditing('new')}>שובר חדש</Button>}
+      {canEdit && <div className="flex justify-end"><Button variant="primary" onClick={() => setEditing('new')}>שובר חדש</Button></div>}
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">קטלוג השוברים</h3><DataTable caption="קטלוג השוברים" columns={cols} rows={catalog.vouchers} rowKey={(v) => v.id} empty={<EmptyState title="עוד אין שוברים" />} /></Card>
       <Card className="p-4"><h3 className="mb-3 text-sm font-semibold">שוברים שהונפקו</h3><DataTable caption="שוברים שהונפקו" columns={issueCols} rows={catalog.issues} rowKey={(i) => i.id} empty={<EmptyState title="עוד לא הומרו נקודות" />} /></Card>
       {seesFinance && catalog.vouchers.some((v) => v.type === 'LOCAL') && <SettlementSection canPay={canPay} />}

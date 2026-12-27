@@ -25,7 +25,7 @@ export const contactSchema = z
     else if (v.phone && normalizePhone(v.phone).length < 9) ctx.addIssue({ code: 'custom', path: ['phone'], message: 'מספר טלפון לא תקין' });
   });
 
-export const contactStatusSchema = z.object({ status: z.enum(['NEW', 'IN_PROGRESS', 'HANDLED'], { errorMap: () => ({ message: 'סטטוס לא תקין' }) }) });
+export const contactStatusSchema = z.object({ status: z.enum(['NEW', 'IN_PROGRESS', 'HANDLED_EMAIL', 'HANDLED_PHONE'], { errorMap: () => ({ message: 'סטטוס לא תקין' }) }) });
 
 export async function submitContact(input: z.infer<typeof contactSchema>) {
   if (input.website) return;

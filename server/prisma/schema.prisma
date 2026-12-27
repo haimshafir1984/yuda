@@ -1444,7 +1444,7 @@ model ContactMessage {
   phone     String?
   email     String?
   message   String
-  status    String   @default("NEW") // NEW | IN_PROGRESS | HANDLED
+  status    String   @default("NEW") // NEW | IN_PROGRESS | HANDLED_EMAIL | HANDLED_PHONE (HANDLED: ישן)
   handledBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

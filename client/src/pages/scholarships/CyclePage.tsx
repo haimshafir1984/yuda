@@ -438,7 +438,7 @@ function TasksTab({ c, canEdit }: Props) {
   ];
   return (
     <Card>
-      {canEdit && <div className="border-b border-slate-200 p-3"><Button onClick={() => setAdding(true)}>משימה חדשה</Button></div>}
+      {canEdit && <div className="flex justify-end border-b border-slate-200 p-3"><Button onClick={() => setAdding(true)}>משימה חדשה</Button></div>}
       <DataTable caption="משימות ותוצרים" columns={columns} rows={c.tasks} rowKey={(t) => t.id} empty={<EmptyState title="אין משימות" />} />
       {adding && <TaskDialog cycleId={c.id} onClose={() => setAdding(false)} />}
       {marking && <SubmissionsDialog task={marking} participants={c.participants} onClose={() => setMarking(null)} />}
