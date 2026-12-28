@@ -14,6 +14,7 @@ import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Dialog, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { fmtDate, fmtDateRange, fmtMoney, genderLabel, kindLabel, priceTypeLabel, registrationModeLabel, statusLabel, activityText } from '../../lib/format';
+import { siteEventUrl } from '../../lib/siteLinks';
 import type { RegistrantRow, Workshop } from '../../lib/types';
 import { statusTone } from './WorkshopsList';
 import { AttendanceTab, QuestionsTab, RegistrantsTab, SessionDates } from './WorkshopTabs';
@@ -328,6 +329,11 @@ export default function WorkshopCard() {
             <Button disabled={readOnly || !(regs.data ?? []).length} title={(regs.data ?? []).length ? undefined : 'אין נרשמים פעילים'} onClick={() => setSending(true)}>
               <MessageSquare className="size-4" aria-hidden /> שליחת הודעה לנרשמים
             </Button>
+            {!w.isInternal && LIVE_STATUSES.includes(w.status) && (
+              <Button onClick={() => window.open(siteEventUrl(w.id), '_blank', 'noopener')}>
+                <ExternalLink className="size-4" aria-hidden /> לעמוד באתר
+              </Button>
+            )}
             {!w.isInternal && (
               <Button onClick={() => window.open(`/register/${w.id}`, '_blank')}>
                 <ExternalLink className="size-4" aria-hidden /> פתח דף רישום לדוגמה

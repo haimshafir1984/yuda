@@ -5,6 +5,7 @@ import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Checkbox, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
 import { api } from '../../lib/api';
+import { siteSeriesUrl } from '../../lib/siteLinks';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, weekdayMismatch } from '../../lib/format';
 import { ExpenseEditor } from '../finance/ExpenseDialogs';
@@ -233,7 +234,7 @@ const seriesPayload = (v: SeriesForm) => ({
 });
 
 /** כל נתוני הסדרה, כולל מה שמוצג בכרטיס באתר */
-function SeriesFields({ v, setV, grant = null, showGrant = false, published = false }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean; published?: boolean }) {
+function SeriesFields({ v, setV, grant = null, showGrant = false, siteUrl }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean; siteUrl?: string }) {
   const lecturers = useQuery({ queryKey: ['study', 'lecturers'], queryFn: () => api.get<{ id: number; name: string }[]>('/study/lecturers') });
   const grants = useQuery({ queryKey: ['study', 'grants'], queryFn: () => api.get<{ sessions: number; rows: { attended: number; grant: number }[] }[]>('/study/grants') });
   const [criterion, setCriterion] = useState(false);
@@ -269,7 +270,7 @@ function SeriesFields({ v, setV, grant = null, showGrant = false, published = fa
           </Dialog>
         )}
       </div>
-      {published && <Field label="קישור לעמוד הסדרה" hint="הכפתור &quot;לעמוד הסדרה&quot; באתר"><Input value={v.pageUrl} onChange={set('pageUrl')} placeholder="https://" /></Field>}
+      {siteUrl && <Field label="קישור לעמוד הסדרה" hint={v.pageUrl ? 'קישור שהוזן ידנית. מחיקה שלו מחזירה את הקישור האוטומטי' : 'נוצר אוטומטית עם הפרסום באתר'}><Input ltr readOnly={!v.pageUrl} value={v.pageUrl || siteUrl} onChange={set('pageUrl')} /></Field>}
       <Field label="תיאור לאתר" hint="פסקאות נפרדות בשורה ריקה ביניהן"><Textarea rows={6} value={v.description} onChange={set('description')} /></Field>
     </div>
   );
@@ -292,7 +293,7 @@ function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void })
   const save = useAction(() => api.put(`/study/series/${s.id}`, seriesPayload(v)), { success: 'נשמר', onSuccess: onSaved });
   return (
     <div className="rounded-md border border-slate-200 p-3">
-      <div className="space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant published={s.published} />
+      <div className="space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant siteUrl={s.published ? siteSeriesUrl(s.id) : undefined} />
         <Button variant="primary" disabled={!v.name.trim() || !!weekdayMismatch(v.weekday, v.startDate)} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
     </div>
   );
@@ -362,7 +363,7 @@ export function SeriesCardPage() {
   return (
     <div>
       <PageHeader title={s ? `${s.name} (${s.seasonLabel} ${s.year})` : 'סדרה'} breadcrumbs={[{ label: 'צא ולמד', to: '/study?tab=series' }, { label: s?.name ?? 'סדרה' }]}
-        actions={<Button onClick={() => nav('/study?tab=series')}>חזרה לרשימת הסדרות</Button>} />
+        actions={<>{s?.published && <Button onClick={() => window.open(siteSeriesUrl(s.id), '_blank', 'noopener')}>לעמוד באתר ↗</Button>}<Button onClick={() => nav('/study?tab=series')}>חזרה לרשימת הסדרות</Button></>} />
       {!s ? (q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : <Spinner />) : (
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center gap-2"><Badge tone={seriesStatus[s.status].tone}>{seriesStatus[s.status].text}</Badge>
