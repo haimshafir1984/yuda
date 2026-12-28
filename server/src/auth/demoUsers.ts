@@ -34,7 +34,7 @@ export async function quickCreate(input: z.infer<typeof quickCreateSchema>) {
 
 export async function quickUpdate(id: number, input: z.infer<typeof quickUpdateSchema>, by: AuthUser) {
   const u = await prisma.appUser.findUnique({ where: { id }, include: withRoles });
-  if (!u || u.role === 'DEMO_ADMIN') throw notFound('המשתמש');
+  if (!u || u.role === 'DEMO_ADMIN' || !u.systemAccess) throw notFound('המשתמש');
   if (id === by.id) throw new AppError(409, 'SELF_CHANGE', 'אי אפשר לשנות את התפקיד או להשבית את המשתמש של עצמך');
   const role = input.role ?? (u.role as Role);
   const extras = extrasOf(role, input.extraRoles ?? u.extraRoles.map((x) => x.role as Role));

@@ -151,6 +151,7 @@ export const areaOfPath = (path: string): Area | 'staff' | 'familyFinance' | nul
 const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'PATCH', re: /^\/treatment-reports\/\d+\/payment$/ },
   { method: 'POST', re: /^\/therapists$/ },
+  { method: 'POST', re: /^\/staff$/ },
   { method: 'PUT', re: /^\/therapists\/\d+$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/publish$/ },
   { method: 'POST', re: /^\/members\/import(\/preview)?$/ },

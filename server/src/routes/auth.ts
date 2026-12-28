@@ -66,7 +66,7 @@ authRouter.post(
     }
     const { userId } = z.object({ userId: z.number({ required_error: 'יש לבחור משתמש' }).int() }).parse(req.body);
     const user = await prisma.appUser.findUnique({ where: { id: userId }, include: withRoles });
-    if (!user || !user.active) throw new AppError(404, 'USER_NOT_FOUND', 'המשתמש לא נמצא');
+    if (!user || !user.active || !user.systemAccess) throw new AppError(404, 'USER_NOT_FOUND', 'המשתמש לא נמצא');
     res.cookie(COOKIE_NAME, String(user.id), { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 30 * 24 * 3600 * 1000 });
     res.clearCookie(ROLE_COOKIE, { path: '/' });
     const roles = rolesOf(user);

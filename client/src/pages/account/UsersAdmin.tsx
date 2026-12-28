@@ -80,7 +80,7 @@ export function UsersAdmin({ demo = false }: { demo?: boolean }) {
 interface RoleChoice { role: string; extraRoles: string[] }
 
 /** תפקיד ראשי, ותפקידים נוספים למי שממלא יותר מאחד */
-function RoleFields({ roles, value, onChange, error }: { roles: Roles['roles']; value: RoleChoice; onChange: (v: RoleChoice) => void; error?: string }) {
+export function RoleFields({ roles, value, onChange, error }: { roles: Roles['roles']; value: RoleChoice; onChange: (v: RoleChoice) => void; error?: string }) {
   const toggle = (role: string, on: boolean) => onChange({ role: value.role, extraRoles: on ? [...value.extraRoles, role] : value.extraRoles.filter((r) => r !== role) });
   return (
     <>

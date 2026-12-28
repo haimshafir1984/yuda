@@ -51,7 +51,7 @@ export const userDto = (u: UserRoles & { id: number; name: string; active: boole
 });
 
 export async function listDemoUsers() {
-  const rows = await prisma.appUser.findMany({ where: { active: true }, include: withRoles, orderBy: { id: 'asc' } });
+  const rows = await prisma.appUser.findMany({ where: { active: true, systemAccess: true }, include: withRoles, orderBy: { id: 'asc' } });
   return rows.map(userDto);
 }
 

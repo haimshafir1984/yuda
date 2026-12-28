@@ -81,7 +81,7 @@ export const updateUserSchema = z.object({
 /** בלי כפילות, ובלי התפקיד הראשי */
 const extrasOf = (role: string, list: Role[]) => [...new Set(list)].filter((r) => r !== role).map((r) => ({ role: r }));
 
-export const listAccounts = async () => (await prisma.appUser.findMany({ where: { role: { not: 'DEMO_ADMIN' } }, include: withRoles, orderBy: { id: 'asc' } })).map(accountDto);
+export const listAccounts = async () => (await prisma.appUser.findMany({ where: { role: { not: 'DEMO_ADMIN' }, systemAccess: true }, include: withRoles, orderBy: { id: 'asc' } })).map(accountDto);
 
 export async function createAccount(input: z.infer<typeof createUserSchema>, by: AuthUser | null) {
   // השם משמש לשיוך רשומות, ולכן חייב להיות ייחודי ולא משתנה
@@ -96,7 +96,7 @@ export async function createAccount(input: z.infer<typeof createUserSchema>, by:
 
 async function managed(id: number) {
   const user = await prisma.appUser.findUnique({ where: { id }, include: withRoles });
-  if (!user || user.role === 'DEMO_ADMIN') throw notFound('המשתמש');
+  if (!user || user.role === 'DEMO_ADMIN' || !user.systemAccess) throw notFound('המשתמש');
   return user;
 }
 
@@ -241,7 +241,7 @@ export async function login(input: z.infer<typeof testLoginSchema> & { code?: st
     }
   }
 
-  if (!user || !(isTest() ? testOk && user.active : step !== null || recovery)) {
+  if (!user || !user.systemAccess || !(isTest() ? testOk && user.active : step !== null || recovery)) {
     const count = (seen && seen.until > now ? seen.count : 0) + 1;
     failures.set(input.email, { count, until: now + LOCK_MINUTES * 60_000 });
     if (user) {
@@ -278,7 +278,7 @@ export async function resolveSession(token: string, now = new Date()): Promise<(
     return null;
   }
   const u = s.user;
-  if (!u.active || !canSignIn(u) || !isRole(u.role) || u.role === 'DEMO_ADMIN') return null;
+  if (!u.active || !u.systemAccess || !canSignIn(u) || !isRole(u.role) || u.role === 'DEMO_ADMIN') return null;
   if (now.getTime() - s.lastSeenAt.getTime() > 30_000) await prisma.session.update({ where: { id }, data: { lastSeenAt: now } });
   const roles = sessionRoles(u);
   return { id: u.id, name: u.name, roles, ...activeRole(roles, s.activeRole), sessionId: id };

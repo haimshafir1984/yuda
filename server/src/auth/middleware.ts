@@ -30,7 +30,7 @@ async function demoUser(req: Request): Promise<AuthUser | null> {
   const id = raw ? Number(raw) : NaN;
   if (Number.isInteger(id) && id > 0) {
     const row = await prisma.appUser.findUnique({ where: { id }, include: withRoles });
-    const roles = row?.active ? rolesOf(row) : [];
+    const roles = row?.active && row.systemAccess ? rolesOf(row) : [];
     if (row && roles.length) {
       const [owner, picked] = (readCookie(req, ROLE_COOKIE) ?? '').split(':');
       const chosen = (req.headers['x-demo-role'] as string | undefined) ?? (owner === String(row.id) ? picked : undefined);

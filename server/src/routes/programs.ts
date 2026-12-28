@@ -135,6 +135,7 @@ r.get('/members/:id/study', asyncHandler(async (rq, res) => res.json(await study
 
 /** אנשי צוות: כרטיס, תעודות והכשרות */
 r.get('/staff', asyncHandler(async (_rq, res) => res.json(await staff.listStaff())));
+r.post('/staff', asyncHandler(async (rq, res) => res.status(201).json(await staff.createStaff(staff.staffCreateSchema.parse(rq.body)))));
 r.get('/staff/:id', asyncHandler(async (rq, res) => res.json(await staff.staffCard(idParam(rq)))));
 r.put('/staff/:id', asyncHandler(async (rq, res) => res.json(await staff.updateStaff(idParam(rq), staff.staffUpdateSchema.parse(rq.body)))));
 r.post('/staff/:id/files', rawFile, asyncHandler(async (rq, res) => res.status(201).json(await staff.addStaffFile(idParam(rq), rq.body, fileName(rq.query.name)))));

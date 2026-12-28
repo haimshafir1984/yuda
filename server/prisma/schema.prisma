@@ -729,6 +729,8 @@ model AppUser {
   lastLoginAt     DateTime?
 
   staffNotes      String? // הערות בכרטיס איש הצוות
+  jobTitle        String? // תפקיד בארגון (למשל מבשלת), בנפרד מההרשאות
+  systemAccess    Boolean @default(true) // false: איש צוות שאינו משתמש במערכת, ואינו יכול להיכנס
   staffMemberId   Int? // אם איש הצוות הוא גם חבר: קישור לכרטיס החבר
 
   extraRoles UserRole[] // תפקידים נוספים מעבר ל-role
