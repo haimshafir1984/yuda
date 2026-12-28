@@ -42,9 +42,12 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
     <ul className="divide-y divide-slate-100">
       {items.map((v) => (
         <li key={v.id}>
-          <button type="button" className="w-full p-3 text-start hover:bg-slate-50" onClick={() => { close(); setOpenId(v.id); }}>
-            <span className="block font-medium text-slate-900">{v.name}</span>
-            <span className="text-sm text-slate-600">{v.vendorName ? `${v.vendorName} · ` : ''}{fmtDate(v.date)}{v.status === 'REDEEMED' ? ' · מומש' : v.status === 'EXPIRED' ? ' · פג תוקף' : v.type === 'MANUAL' ? ' · ממתין לתיאום מול הצוות' : ''}</span>
+          <button type="button" className="flex w-full items-center gap-3 p-3 text-start hover:bg-slate-50" onClick={() => { close(); setOpenId(v.id); }}>
+            {v.image && <img src={v.image} alt="" className="h-12 w-12 shrink-0 rounded-md object-contain" />}
+            <span className="min-w-0">
+              <span className="block font-medium text-slate-900">{v.name}</span>
+              <span className="text-sm text-slate-600">{v.vendorName ? `${v.vendorName} · ` : ''}{fmtDate(v.date)}{v.status === 'REDEEMED' ? ' · מומש' : v.status === 'EXPIRED' ? ' · פג תוקף' : v.type === 'MANUAL' ? ' · ממתין לתיאום מול הצוות' : ''}</span>
+            </span>
           </button>
         </li>
       ))}
@@ -65,7 +68,7 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
           </div>
         )}
         <div role="tablist" aria-label="שוברים" className="flex gap-2">
-          {([['mine', 'השוברים שלי'], ['catalog', 'קטלוג השוברים']] as const).map(([k, l]) => (
+          {([['catalog', 'קטלוג השוברים'], ['mine', 'השוברים שלי']] as const).map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full border px-4 py-1.5 text-sm font-medium ${view === k ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
           ))}
         </div>
@@ -74,14 +77,16 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
             <h3 className="mb-2 font-semibold text-slate-900">קטלוג השוברים</h3>
             <ul className="space-y-2">
               {area.catalog.map((v) => (
-                <li key={v.id} className="rounded-md border border-slate-200 p-3 text-sm">
-                  {v.image && <img src={v.image} alt="" className="mb-2 max-h-32 rounded-md object-contain" />}
+                <li key={v.id} className="flex items-start gap-3 rounded-md border border-slate-200 p-3 text-sm">
+                  {v.image && <img src={v.image} alt="" className="max-h-24 w-24 shrink-0 rounded-md object-contain" />}
+                  <div className="min-w-0 flex-1">
                   <span className="block font-medium text-slate-900">{v.name}</span>
                   <span className="block text-slate-600">{v.vendorName ? `${v.vendorName} · ` : ''}{v.points} נקודות</span>
                   {v.details && <span className="block whitespace-pre-line text-slate-600">{v.details}</span>}
                   {v.infoUrl && <a className="block text-teal-700 underline" href={v.infoUrl} target="_blank" rel="noreferrer">לכל הפרטים והסניפים המכבדים ↗</a>}
                   <Button size="sm" variant="primary" className="mt-2" disabled={!!v.blocked} aria-label={`בחירת ${v.name}`} onClick={() => { close(); setChoosing(v); }}>בחירה</Button>
                   {v.blocked && <span className="ms-2 text-xs text-slate-500">{v.blocked}</span>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -102,11 +107,15 @@ export default function MyStudy({ area, phone, demoCode, onChange }: { area: Stu
       <Dialog open={!!open} onOpenChange={(o) => !o && !busy && close()} title={open?.name ?? ''} footer={<Button onClick={close} disabled={busy}>סגירה</Button>}>
         {open && (
           <div className="space-y-3 text-sm">
-            {open.image && <img src={open.image} alt="" className="max-h-40 rounded-md object-contain" />}
+            <div className="flex items-start gap-3">
+            {open.image && <img src={open.image} alt="" className="max-h-32 w-28 shrink-0 rounded-md object-contain" />}
+            <div className="min-w-0 flex-1 space-y-2">
             {open.vendorName && <p className="font-semibold">{open.vendorName}</p>}
             {open.details && <p className="whitespace-pre-line">{open.details}</p>}
             {open.validUntil && <p>בתוקף עד {fmtDate(open.validUntil)}</p>}
             {open.maxPerMember !== null && <p>כמות מקסימלית לחבר: {open.maxPerMember}</p>}
+            </div>
+            </div>
             {open.status === 'REDEEMED' && open.type === 'LOCAL' ? (
               <div className="rounded-lg bg-green-600 p-6 text-center text-white">
                 <p className="text-2xl font-bold">השובר מומש בהצלחה!</p>

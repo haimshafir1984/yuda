@@ -233,7 +233,7 @@ const seriesPayload = (v: SeriesForm) => ({
 });
 
 /** כל נתוני הסדרה, כולל מה שמוצג בכרטיס באתר */
-function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean }) {
+function SeriesFields({ v, setV, grant = null, showGrant = false, published = false }: { v: SeriesForm; setV: (v: SeriesForm) => void; grant?: number | null; showGrant?: boolean; published?: boolean }) {
   const lecturers = useQuery({ queryKey: ['study', 'lecturers'], queryFn: () => api.get<{ id: number; name: string }[]>('/study/lecturers') });
   const grants = useQuery({ queryKey: ['study', 'grants'], queryFn: () => api.get<{ sessions: number; rows: { attended: number; grant: number }[] }[]>('/study/grants') });
   const [criterion, setCriterion] = useState(false);
@@ -269,7 +269,7 @@ function SeriesFields({ v, setV, grant = null, showGrant = false }: { v: SeriesF
           </Dialog>
         )}
       </div>
-      <Field label="קישור לעמוד הסדרה" hint="הכפתור &quot;לעמוד הסדרה&quot; באתר"><Input value={v.pageUrl} onChange={set('pageUrl')} placeholder="https://" /></Field>
+      {published && <Field label="קישור לעמוד הסדרה" hint="הכפתור &quot;לעמוד הסדרה&quot; באתר"><Input value={v.pageUrl} onChange={set('pageUrl')} placeholder="https://" /></Field>}
       <Field label="תיאור לאתר" hint="פסקאות נפרדות בשורה ריקה ביניהן"><Textarea rows={6} value={v.description} onChange={set('description')} /></Field>
     </div>
   );
@@ -292,7 +292,7 @@ function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void })
   const save = useAction(() => api.put(`/study/series/${s.id}`, seriesPayload(v)), { success: 'נשמר', onSuccess: onSaved });
   return (
     <div className="rounded-md border border-slate-200 p-3">
-      <div className="space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant />
+      <div className="space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant published={s.published} />
         <Button variant="primary" disabled={!v.name.trim() || !!weekdayMismatch(v.weekday, v.startDate)} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
     </div>
   );

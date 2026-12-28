@@ -217,7 +217,7 @@ export function MutualCyclePage() {
         actions={canEdit && c.status !== 'FINISHED' ? (c.sitePublished ? <Button loading={publish.isPending} onClick={() => publish.mutate(false)}>הסר מהאתר</Button> : <Button variant="primary" loading={publish.isPending} onClick={() => publish.mutate(true)}>פרסם באתר</Button>) : undefined}
       />
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList tabs={[{ value: 'details', label: 'פרטי התכנית' }, { value: 'participants', label: 'משתתפים' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }, { value: 'content', label: 'תוכן לאתר' }, { value: 'questions', label: 'שאלות מועמדות' }]} />
+        <TabsList tabs={[{ value: 'details', label: 'פרטי התכנית' }, { value: 'content', label: 'תוכן לאתר' }, { value: 'questions', label: 'שאלות מועמדות' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'participants', label: 'משתתפים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }]} />
         <TabsContent value="participants"><ParticipantsTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="candidates"><CandidatesTab c={c} canEdit={canEdit} /></TabsContent>
         <TabsContent value="sessions"><SessionsTab c={c} canEdit={canEdit} /></TabsContent>
