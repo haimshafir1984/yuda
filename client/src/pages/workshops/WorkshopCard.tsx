@@ -375,8 +375,8 @@ export default function WorkshopCard() {
       <Dialog
         open={publishing}
         onOpenChange={setPublishing}
-        title="פרסום באתר (הדגמה)"
-        description='הפעולה משנה את הסטטוס ל"מפורסם באתר" בתוך המערכת בלבד. מדובר בפרסום מדומה לצורך ה-POC, ולא יפורסם דבר באתר חיצוני.'
+        title="פרסום באתר"
+        description='הפעילות תעבור לסטטוס "מפורסם באתר" ותוצג לגולשים באתר. אפשר לבטל את הפרסום בכל שלב.'
         footer={
           <>
             <Button variant="primary" loading={publish.isPending} onClick={() => publish.mutate(undefined)}>פרסם</Button>
