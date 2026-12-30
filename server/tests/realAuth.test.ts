@@ -103,6 +103,8 @@ describe('אין עקיפה של ההתחברות', () => {
     expect(r.headers['x-frame-options']).toBe('DENY');
     expect(r.headers['referrer-policy']).toBe('no-referrer');
     expect(r.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    // חלון חיתוך התמונות מציג את הקובץ שנבחר ככתובת blob:
+    expect(r.headers['content-security-policy']).toMatch(/img-src [^;]*\bblob:/);
     expect(r.headers['strict-transport-security']).toBeDefined();
     expect(r.headers['x-powered-by']).toBeUndefined();
     const u = await mkUser();
