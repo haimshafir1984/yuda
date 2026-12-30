@@ -112,8 +112,8 @@ export async function expenseDtos(rows: Row[]) {
     prisma.workshop.findMany({ where: { id: { in: ids((r) => r.workshopId) } }, select: { id: true, name: true } }),
     prisma.member.findMany({ where: { id: { in: ids((r) => r.memberId) } }, select: { id: true, firstName: true, lastName: true } }),
     prisma.fileAsset.findMany({ where: { orderId: { in: ids((r) => r.orderId) } }, orderBy: { id: 'asc' } }),
-    prisma.scholarshipCycle.findMany({ where: { id: { in: ids((r) => r.cycleId) } }, select: { id: true, name: true } }),
-    prisma.studySeries.findMany({ where: { id: { in: ids((r) => r.seriesId) } }, select: { id: true, name: true, year: true } }),
+    prisma.scholarshipCycle.findMany({ where: { id: { in: ids((r) => r.cycleId) }, hiddenAt: undefined }, select: { id: true, name: true } }),
+    prisma.studySeries.findMany({ where: { id: { in: ids((r) => r.seriesId) }, hiddenAt: undefined }, select: { id: true, name: true, year: true } }),
   ]);
   const seriesName = new Map(seriesList.map((x) => [x.id, `${x.name} ${x.year}`]));
   const cycle = new Map(cycles.map((c) => [c.id, c.name]));

@@ -7,6 +7,7 @@ import { Badge, Button, Card, Dialog, EmptyState, ErrorBlock, Field, InlineAlert
 import { api, ApiError } from '../../lib/api';
 import { useEditState } from '../../lib/auth';
 import { fmtDateTime } from '../../lib/format';
+import { RemoveButton, RemovedList } from '../../components/Removed';
 
 interface SoonCard {
   id: number; name: string; line2: string | null; line3: string | null; imageFileId: number | null; hasOriginal?: boolean; published: boolean; sentAt: string | null; sentChannel: string | null; sentText: string | null;
@@ -50,6 +51,7 @@ export default function SoonPage() {
                   <Button size="sm" onClick={() => setEditing(c)}>עריכה</Button>
                   {!c.sentAt && <Button size="sm" onClick={() => publish.mutate({ id: c.id, published: !c.published })}>{c.published ? 'הסרת פרסום' : 'פרסום'}</Button>}
                   {!c.sentAt && <Button size="sm" variant="primary" disabled={!c.interested.length} onClick={() => setSending(c)}>שליחת הודעה למתעניינים</Button>}
+                  <RemoveButton kind="soon" id={c.id} name={c.name} size="sm" />
                 </div>
               )}
             </div>
@@ -60,6 +62,7 @@ export default function SoonPage() {
           </Card>
         ))}
       </div>
+      <RemovedList kind="soon" />
       {editing && <Editor card={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {sending && <SendDialog card={sending} onClose={() => setSending(null)} />}
     </>

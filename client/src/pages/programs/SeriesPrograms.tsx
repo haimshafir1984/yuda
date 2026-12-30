@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, statusLabel } from '../../lib/format';
 import type { WorkshopStatus } from '../../lib/types';
+import { RemoveButton, RemovedList } from '../../components/Removed';
 
 /** תכנית סדרה (למשל "החצר של יודית"): תכנית גג שהאירועים שלה מסומנים כשייכים אליה, ומנוהלת ע"י אחד מחברי החצר */
 interface Program { id: number; name: string; active: boolean; coordinator: { id: number; fullName: string; phone: string } | null }
@@ -68,6 +69,7 @@ export function SeriesProgramsPage() {
           <DataTable caption="תכניות סדרה" columns={columns} rows={list.data ?? []} rowKey={(p) => p.id} onRowClick={(p) => nav(`/series-programs/${p.id}`)} empty={<EmptyState title="אין תכניות סדרה" />} />
         )}
       </Card>
+      <RemovedList kind="programs" />
       {creating && <ProgramDialog program="new" onClose={() => setCreating(false)} />}
     </>
   );
@@ -100,6 +102,7 @@ export function SeriesProgramPage() {
         actions={<>
           <Button disabled={!canEdit} onClick={() => setEditing(true)}>עריכה</Button>
           <Button disabled={!canEdit} loading={toggle.isPending} onClick={() => toggle.mutate(!p.active)}>{p.active ? 'סימון כלא פעילה' : 'החזרה לפעילות'}</Button>
+          <RemoveButton kind="programs" id={p.id} name={p.name} onDone={() => nav('/series-programs')} />
         </>}
       />
       <Card>

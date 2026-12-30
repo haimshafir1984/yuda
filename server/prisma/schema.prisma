@@ -1391,6 +1391,7 @@ model WaitlistEntry {
 // כרטיס סדנת "בקרוב"
 model SoonCard {
   id          Int       @id @default(autoincrement())
+  hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   name        String
   line2       String?
   line3       String?
@@ -1799,6 +1800,7 @@ model UserRole {
 /// סעודת שבת: סוג אירוע נפרד מסדנה ומאירוע רגיל. הזמנות בגלים, אישור בקישור אישי, סימון נוכחות אחרי האירוע
 model ShabbatMeal {
   id              Int      @id @default(autoincrement())
+  hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   date            DateTime
   status          String   @default("PLANNED") // PLANNED | HELD | CANCELLED
   invitationText  String? // ריק = נוסח ברירת המחדל מהתבנית
@@ -1837,6 +1839,7 @@ model ShabbatInvitation {
 /// תכנית סדרה (למשל "החצר של יודית"). האירועים משויכים אליה לפי Workshop.seriesName
 model SeriesProgram {
   id                  Int      @id @default(autoincrement())
+  hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   name                String   @unique
   coordinatorMemberId Int? // החבר שמנהל את התכנית
   active              Boolean  @default(true)
@@ -1849,6 +1852,7 @@ model SeriesProgram {
 /// מחזור בתכנית המלגות לסטודנטים. תאריכים נשמרים כ-YYYY-MM-DD
 model ScholarshipCycle {
   id                Int      @id @default(autoincrement())
+  hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   name              String
   year              Int
   weekday           Int? // 0 = ראשון
@@ -2197,6 +2201,7 @@ model StudyClubCandidate {
 
 model StudySeries {
   id            Int      @id @default(autoincrement())
+  hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   name          String
   year          Int
   season        String // SUMMER | WINTER | ELUL
@@ -2360,6 +2365,7 @@ model StudyVoteChoice {
 /// מחזור. תאריכים נשמרים כ-YYYY-MM-DD. המלגה = המלגה השנתית פחות ניכוי על כל היעדרות
 model MutualCycle {
   id                  Int      @id @default(autoincrement())
+  hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   name                String
   year                Int
   status              String   @default("UPCOMING") // UPCOMING | RUNNING | FINISHED

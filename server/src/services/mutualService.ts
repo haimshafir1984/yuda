@@ -291,7 +291,7 @@ export async function publicCycles() {
 /** האם המחזור מקבל כרגע מועמדויות. זורק אם לא */
 export async function assertTakesApplications(cycleId: number) {
   const c = await prisma.mutualCycle.findUnique({ where: { id: cycleId } });
-  if (!c) throw notFound('המחזור');
+  if (!c || c.hiddenAt) throw notFound('המחזור');
   if (!takesApplications(c)) throw new AppError(409, 'REGISTRATION_CLOSED', 'ההרשמה למחזור זה סגורה');
   return c;
 }

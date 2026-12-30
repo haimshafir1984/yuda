@@ -13,6 +13,7 @@ import { ExpenseLine, FinanceMeta } from '../finance/financeShared';
 import QuestionsTab from '../scholarships/QuestionsTab';
 import PointsControls from './PointsControls';
 import VouchersTab from './VouchersTab';
+import { RemoveButton, RemovedList } from '../../components/Removed';
 
 const weekdayLabel = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const seriesStatus: Record<string, { text: string; tone: 'gray' | 'green' | 'blue' | 'amber' }> = {
@@ -363,7 +364,7 @@ export function SeriesCardPage() {
   return (
     <div>
       <PageHeader title={s ? `${s.name} (${s.seasonLabel} ${s.year})` : 'סדרה'} breadcrumbs={[{ label: 'צא ולמד', to: '/study?tab=series' }, { label: s?.name ?? 'סדרה' }]}
-        actions={<>{s?.published && <Button onClick={() => window.open(siteSeriesUrl(s.id), '_blank', 'noopener')}>לעמוד באתר ↗</Button>}<Button onClick={() => nav('/study?tab=series')}>חזרה לרשימת הסדרות</Button></>} />
+        actions={<>{s?.published && <Button onClick={() => window.open(siteSeriesUrl(s.id), '_blank', 'noopener')}>לעמוד באתר ↗</Button>}<Button onClick={() => nav('/study?tab=series')}>חזרה לרשימת הסדרות</Button>{s && <RemoveButton kind="series" id={s.id} name={s.name} onDone={() => nav('/study?tab=series')} />}</>} />
       {!s ? (q.error ? <ErrorBlock error={q.error} onRetry={() => q.refetch()} /> : <Spinner />) : (
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center gap-2"><Badge tone={seriesStatus[s.status].tone}>{seriesStatus[s.status].text}</Badge>
@@ -523,6 +524,7 @@ function SeriesTab({ canEdit }: { canEdit: boolean }) {
         {canEdit && <Button variant="primary" className="ms-auto" onClick={() => setCreating(true)}>סדרה חדשה</Button>}
       </div>
       <DataTable caption="סדרות צא ולמד" columns={cols} rows={statusFilter ? q.data.filter((s) => s.status === statusFilter) : q.data} rowKey={(s) => s.id} empty={<EmptyState title="עוד אין סדרות" text="סדרה נפתחת להרשמה לחברי המועדון אחרי פרסום." />} />
+      <RemovedList kind="series" />
       {creating && <NewSeriesDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); qc.invalidateQueries({ queryKey: ['study'] }); setOpen(id); }} />}
     </div>
   );

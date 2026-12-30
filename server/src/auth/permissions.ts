@@ -115,6 +115,7 @@ const AREA_RULES: [RegExp, Area | 'staff' | 'familyFinance'][] = [
   // רשימה מפורשת: תת-נתיב חדש בכרטיס חבר בלי כלל משלו נחסם, ולא יורש את הרשאת אזור החברים
   [/^\/members(\/reports\/inactive|\/import(\/preview)?|\/\d+(\/(preferences|activity|shabbat|workshop-payments|session-attendance|exceptions|restrictions(\/\d+)?|status|activity-confirmed|hide|unhide|removals(\/\d+\/return)?|staff-notes|manual-exceptions|intake|probations(\/\d+\/(notes|end))?))?)?$/, 'members'],
   [/^\/(workshops|sessions|questions|registrations)(\/|$)/, 'workshops'],
+  [/^\/removed\//, 'workshops'],
   // התחשבנות עם בתי עסק היא כסף ויוצרת הוצאה: לפי הרשאת הכספים
   [/^\/study\/voucher-payments$/, 'finance'],
   [/^\/(soon|proposals|workshop-settings|shabbat-meals|series-programs|scholarships|mutual|study)(\/|$)/, 'workshops'],
@@ -157,6 +158,9 @@ const MANAGE_ROUTES: { method: string; re: RegExp }[] = [
   { method: 'POST', re: /^\/members\/import(\/preview)?$/ },
   { method: 'POST', re: /^\/workshops\/\d+\/unpublish$/ },
   { method: 'POST', re: /^\/(members|workshops)\/\d+\/(hide|unhide)$/ },
+  // תכניות שהוסרו: גם צפייה ברשימה דורשת ניהול
+  { method: 'GET', re: /^\/removed\/[a-z]+$/ },
+  { method: 'POST', re: /^\/removed\/[a-z]+\/\d+\/(hide|unhide)$/ },
   { method: 'PUT', re: /^\/care-meta\/quota$/ },
   { method: 'PUT', re: /^\/home\/bureaucracy-threshold$/ },
   // ניהול משתמשים ויומן הגישה: גם צפייה דורשת ניהול

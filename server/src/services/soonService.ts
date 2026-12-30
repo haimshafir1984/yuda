@@ -122,6 +122,7 @@ export async function readImage(id: number, forSite: boolean) {
 
 export async function addInterest(cardId: number, memberId: number) {
   const c = await load(cardId);
+  if (c.hiddenAt) throw notFound('הכרטיס');
   if (!c.published || c.sentAt) throw new AppError(409, 'NOT_AVAILABLE', 'אי אפשר להצטרף לרשימת המתעניינים של סדנה זו');
   const key = { cardId, memberId };
   await prisma.soonInterest.upsert({ where: { cardId_memberId: key }, create: key, update: {} });

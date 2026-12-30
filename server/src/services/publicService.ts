@@ -34,7 +34,7 @@ export async function getPublicWorkshop(id: number) {
       questions: { orderBy: { sortOrder: 'asc' }, include: { options: { orderBy: { sortOrder: 'asc' } } } },
     },
   });
-  if (!w || w.isInternal) throw notFound('הסדנה');
+  if (!w || w.isInternal || w.hiddenAt) throw notFound('הסדנה');
   const open = w.registrationOpen && (w.status === 'PUBLISHED' || w.status === 'ONGOING');
   let closedReason: string | null = null;
   const settings = await workshopSettings();

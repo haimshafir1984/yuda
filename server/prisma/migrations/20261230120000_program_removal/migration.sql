@@ -1,0 +1,6 @@
+ALTER TABLE "StudySeries" ADD COLUMN "hiddenAt" DATETIME;
+ALTER TABLE "SeriesProgram" ADD COLUMN "hiddenAt" DATETIME;
+ALTER TABLE "SoonCard" ADD COLUMN "hiddenAt" DATETIME;
+ALTER TABLE "ScholarshipCycle" ADD COLUMN "hiddenAt" DATETIME;
+ALTER TABLE "MutualCycle" ADD COLUMN "hiddenAt" DATETIME;
+ALTER TABLE "ShabbatMeal" ADD COLUMN "hiddenAt" DATETIME;

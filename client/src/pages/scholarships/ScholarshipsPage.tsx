@@ -9,6 +9,7 @@ import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney, todayStr } from '../../lib/format';
 import { ReminderNotice } from './Reminders';
 import { CycleBasics, CycleDetail, MonthState, ProgramMain, cycleStatusLabel, fmtMonth, monthStateLabel } from './types';
+import { RemovedList } from '../../components/Removed';
 
 /** מחזור חדש: רק שם ושנה. אחר כך נפתח כרטיס המחזור הריק, ושם משלימים את היתר */
 function NewCycleDialog({ onClose }: { onClose: () => void }) {
@@ -78,6 +79,7 @@ export default function ScholarshipsPage() {
         <h2 className="border-b border-slate-200 p-3 font-semibold text-slate-900">מחזורים</h2>
         <DataTable caption="מחזורי תכנית המלגות" columns={columns} rows={main.cycles} rowKey={(c) => c.id} onRowClick={(c) => nav(`/scholarships/${c.id}`)} empty={<EmptyState title="עוד לא הוגדרו מחזורים" />} />
       </Card>
+      <RemovedList kind="scholarships" />
       {creating && <NewCycleDialog onClose={() => setCreating(false)} />}
       {settings && <SettingsDialog main={main} onClose={() => setSettings(false)} />}
     </>

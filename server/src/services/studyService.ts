@@ -419,6 +419,7 @@ export async function registrationBlock(seriesId: number, memberId: number, admi
 }
 
 export async function register(seriesId: number, memberId: number, opts: { admin?: boolean; answers?: string | null } = {}) {
+  if ((await prisma.studySeries.findUnique({ where: { id: seriesId }, select: { hiddenAt: true } }))?.hiddenAt) throw notFound('הסדרה');
   const block = await registrationBlock(seriesId, memberId, opts.admin);
   if (block) throw new AppError(409, block === NOT_CLUB_MEMBER ? 'NOT_CLUB_MEMBER' : 'REGISTRATION_BLOCKED', block);
   const s = await prisma.studySeries.findUniqueOrThrow({ where: { id: seriesId } });

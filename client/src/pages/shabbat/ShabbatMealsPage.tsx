@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, todayStr } from '../../lib/format';
 import { MealDetail, MealSummary, mealStatusLabel } from './shabbat';
+import { RemovedList } from '../../components/Removed';
 
 /** סעודות שבת: סוג אירוע נפרד. רשימת הסעודות והקמת סעודה חדשה */
 export default function ShabbatMealsPage() {
@@ -62,6 +63,7 @@ export default function ShabbatMealsPage() {
           />
         )}
       </Card>
+      <RemovedList kind="shabbat" />
       <Dialog
         open={editingDefault} onOpenChange={setEditingDefault} title="נוסח ברירת מחדל להזמנה" wide
         description="הנוסח שמוצג בכל סעודה חדשה. בכל סעודה אפשר לשנות אותו, ושינוי כאן לא משנה הזמנות שכבר נשלחו."

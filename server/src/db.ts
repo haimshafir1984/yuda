@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 
 /**
  * חברים וסדנאות ש"הוסרו" (hiddenAt) לא מופיעים בשום רשימה או ספירה, וגם לא ההרשמות שלהם.
+ * תכניות שהוסרו (סדרות, מחזורים, "בקרוב", סעודות שבת) יוצאות מהרשימות שלהן בלבד; הנתונים שמתחתן נספרים כרגיל.
  * מסננים במקום אחד כדי שלא יישכח מסך. שליפה לפי מזהה (findUnique) לא מסוננת, ומי שמציין hiddenAt בתנאי מקבל אותם.
  */
 type Args = { where?: Record<string, unknown> };
@@ -20,5 +21,8 @@ const filter = (change: (args: Args) => Args) => ({
 
 // הטיפוס נשאר PrismaClient: ההרחבה לא משנה את מה שמוחזר, רק את התנאים
 export const prisma = new PrismaClient().$extends({
-  query: { member: filter(own), workshop: filter(own), registration: filter(ofRegistration) },
+  query: {
+    member: filter(own), workshop: filter(own), registration: filter(ofRegistration),
+    studySeries: filter(own), seriesProgram: filter(own), soonCard: filter(own), scholarshipCycle: filter(own), mutualCycle: filter(own), shabbatMeal: filter(own),
+  },
 }) as unknown as PrismaClient;

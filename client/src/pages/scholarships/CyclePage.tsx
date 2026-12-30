@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useNavigate, Link, useParams } from 'react-router-dom';
 import MemberPicker, { PickedMember } from '../../components/MemberPicker';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Checkbox, Column, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Select, Spinner, Tabs, TabsContent, TabsList, Textarea, MemberCardLink } from '../../components/ui';
@@ -18,6 +18,7 @@ import {
 import { LecturersEditor } from './util';
 import { ExpenseEditor } from '../finance/ExpenseDialogs';
 import { FinanceMeta } from '../finance/financeShared';
+import { RemoveButton } from '../../components/Removed';
 
 type Props = { c: CycleDetail; canEdit: boolean };
 
@@ -475,6 +476,7 @@ function SubmissionsDialog({ task, participants, onClose }: { task: Task; partic
 /* ---------- הדף ---------- */
 
 export default function CyclePage() {
+  const nav = useNavigate();
   const { id } = useParams();
   const canEdit = useCan('workshops');
   const [tab, setTab] = useState('details');
@@ -508,6 +510,7 @@ export default function CyclePage() {
             {c.status === 'UPCOMING' && <Button onClick={() => setStatus.mutate('RUNNING')}>סימון כ"מתקיים כעת"</Button>}
             {c.status === 'RUNNING' && <Button onClick={() => window.confirm('לסמן שהמחזור הסתיים? הרישום ייסגר והבונוס המיוחד יחושב.') && setStatus.mutate('FINISHED')}>סימון כ"הסתיים"</Button>}
             {c.status === 'FINISHED' && <Button onClick={() => setStatus.mutate('RUNNING')}>החזרה ל"מתקיים כעת"</Button>}
+            <RemoveButton kind="scholarships" id={c.id} name={`${c.name} ${c.year}`} onDone={() => nav('/scholarships')} />
           </>
         )}
       />

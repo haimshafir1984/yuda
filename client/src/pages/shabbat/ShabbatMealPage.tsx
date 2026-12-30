@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useNavigate, Link, useParams } from 'react-router-dom';
 import { useAction } from '../../components/toast';
 import { Badge, Button, Card, Column, ConfirmDialog, DataTable, Dialog, EmptyState, ErrorBlock, Field, InlineAlert, Input, PageHeader, Spinner, Tabs, TabsContent, TabsList, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/auth';
 import { fmtDate, fmtDateTime } from '../../lib/format';
 import { Candidate, InvitationRow, MealDetail, invitationLabel, mealStatusLabel } from './shabbat';
+import { RemoveButton } from '../../components/Removed';
 
 function Stat({ label, value }: { label: string; value: number | string }) {
   return (
@@ -22,6 +23,7 @@ const skipText: Record<string, string> = { ALREADY_INVITED: 'כבר הוזמן',
 
 /** כרטיס סעודת שבת: פרטים והוצאות, הזמנות ורשימה סופית, וסימון נוכחות אחרי הסעודה */
 export default function ShabbatMealPage() {
+  const nav = useNavigate();
   const id = Number(useParams().id);
   const canEdit = useCan('workshops');
   const q = useQuery({ queryKey: ['shabbat-meal', id], queryFn: () => api.get<MealDetail>(`/shabbat-meals/${id}`) });
@@ -39,7 +41,7 @@ export default function ShabbatMealPage() {
       <PageHeader
         breadcrumbs={[{ label: 'סעודות שבת', to: '/shabbat-meals' }, { label: fmtDate(m.date) }]}
         title={<span className="flex flex-wrap items-center gap-3">סעודת שבת, {fmtDate(m.date)} <Badge tone={mealStatusLabel[m.status].tone}>{mealStatusLabel[m.status].text}</Badge></span>}
-        actions={m.status === 'PLANNED' && <Button variant="danger" disabled={!canEdit} onClick={() => setCancelling(true)}>ביטול הסעודה</Button>}
+        actions={<>{m.status === 'PLANNED' && <Button variant="danger" disabled={!canEdit} onClick={() => setCancelling(true)}>ביטול הסעודה</Button>}<RemoveButton kind="shabbat" id={m.id} name={`סעודת שבת ${fmtDate(m.date)}`} onDone={() => nav('/shabbat-meals')} /></>}
       />
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="הוזמנו" value={m.counts.invited} />

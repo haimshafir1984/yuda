@@ -10,6 +10,7 @@ import { useCan } from '../../lib/auth';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import QuestionsTab from '../scholarships/QuestionsTab';
 import MutualContentTab from './MutualContentTab';
+import { RemoveButton, RemovedList } from '../../components/Removed';
 
 /** תכנית "אלו לאלו": תכנית גג ומחזורים שנתיים, דומה לתכנית המלגות וקצרה ממנה */
 
@@ -69,6 +70,7 @@ export default function MutualPage() {
     <>
       <PageHeader title="אלו לאלו" breadcrumbs={[{ label: 'אלו לאלו' }]} subtitle="תכנית מלגות שנתית: הגשת מועמדות, עד 40 משתתפים, ומלגה שיורדת על כל היעדרות." actions={canEdit ? <Button variant="primary" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden /> מחזור חדש</Button> : undefined} />
       <Card><DataTable caption="מחזורי אלו לאלו" columns={columns} rows={q.data.cycles} rowKey={(c) => c.id} onRowClick={(c) => nav(`/mutual/${c.id}`)} empty={<EmptyState title="עוד אין מחזורים" text="מחזור חדש מגדירים עם גובה המלגה, הניכוי על היעדרות ומספר המפגשים." />} /></Card>
+      <RemovedList kind="mutual" />
       {creating && <NewCycleDialog main={q.data} onClose={() => setCreating(false)} />}
     </>
   );
@@ -200,6 +202,7 @@ function ParticipantsTab({ c, canEdit }: { c: Cycle; canEdit: boolean }) {
 }
 
 export function MutualCyclePage() {
+  const nav = useNavigate();
   const id = Number(useParams().id);
   const canEdit = useCan('workshops');
   const [tab, setTab] = useState('details');
@@ -214,7 +217,7 @@ export function MutualCyclePage() {
       <PageHeader
         title={`${c.name} ${c.year}`} breadcrumbs={[{ label: 'אלו לאלו', to: '/mutual' }, { label: `${c.name} ${c.year}` }]}
         subtitle={<span className="flex flex-wrap items-center gap-x-3"><Badge tone={statusLabel[c.status].tone}>{statusLabel[c.status].text}</Badge><span>מלגה {fmtMoney(c.scholarshipAmount)}, ניכוי {fmtMoney(c.deductionPerAbsence)} להיעדרות</span><span>{c.activeParticipants} מתוך {c.capacity} משתתפים</span>{c.registrationOpen && <Badge tone="green">ההרשמה פתוחה</Badge>}<Badge tone={c.sitePublished ? 'green' : 'gray'}>{c.sitePublished ? 'מפורסם באתר' : 'לא מפורסם באתר'}</Badge></span>}
-        actions={canEdit && c.status !== 'FINISHED' ? (c.sitePublished ? <Button loading={publish.isPending} onClick={() => publish.mutate(false)}>הסר מהאתר</Button> : <Button variant="primary" loading={publish.isPending} onClick={() => publish.mutate(true)}>פרסם באתר</Button>) : undefined}
+        actions={<>{canEdit && c.status !== 'FINISHED' && (c.sitePublished ? <Button loading={publish.isPending} onClick={() => publish.mutate(false)}>הסר מהאתר</Button> : <Button variant="primary" loading={publish.isPending} onClick={() => publish.mutate(true)}>פרסם באתר</Button>)}<RemoveButton kind="mutual" id={c.id} name={`${c.name} ${c.year}`} onDone={() => nav('/mutual')} /></>}
       />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList tabs={[{ value: 'details', label: 'פרטי התכנית' }, { value: 'content', label: 'תוכן לאתר' }, { value: 'questions', label: 'שאלות מועמדות' }, { value: 'candidates', label: waiting ? `מועמדים (${waiting} ממתינים)` : 'מועמדים' }, { value: 'participants', label: 'משתתפים' }, { value: 'sessions', label: 'מפגשים ונוכחות' }, { value: 'finance', label: 'כספים' }]} />

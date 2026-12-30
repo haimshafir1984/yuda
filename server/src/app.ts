@@ -27,6 +27,7 @@ import { familyRouter } from './routes/family';
 import { financeRouter } from './routes/finance';
 import { formsRouter } from './routes/forms';
 import { messagesRouter } from './routes/messages';
+import { removedRouter } from './routes/removed';
 import { treatmentExtrasRouter } from './routes/treatmentExtras';
 import { treatmentsRouter } from './routes/treatments';
 import { vendorsRouter } from './routes/vendors';
@@ -68,6 +69,7 @@ export function createApp() {
   app.use('/api/site/v1', rateLimit('site', 600), siteAccess, siteRouter, (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'הנתיב לא נמצא' } }));
   app.use('/api', requireAccess);
   app.use('/api', adminRouter);
+  app.use('/api', removedRouter);
   app.use('/api', contactStaffRouter);
   app.use('/api', homeRouter);
   app.use('/api', careRouter);
