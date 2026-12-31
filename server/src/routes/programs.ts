@@ -12,6 +12,7 @@ import * as points from '../services/studyPointsService';
 import * as clubAdmin from '../services/studyClubAdmin';
 import * as vouchers from '../services/studyVoucherService';
 import { grantTable } from '../services/studyGrant';
+import * as seriesImages from '../services/seriesImages';
 import { fileName, rawFile } from './treatmentExtras';
 
 export const programsRouter = Router();
@@ -118,6 +119,25 @@ r.delete('/study/series-questions/:id', asyncHandler(async (rq, res) => res.json
 r.get('/study/series/:id/finance', asyncHandler(async (rq, res) => res.json(await study.seriesFinance(idParam(rq)))));
 r.get('/study/series/:id/feedback', asyncHandler(async (rq, res) => res.json(await study.seriesFeedback(idParam(rq)))));
 r.get('/study/series/:id', asyncHandler(async (rq, res) => res.json(await study.seriesDetail(idParam(rq)))));
+// תמונות הסדרה לאתר. נתיב מפורש לכל תמונה, כדי שכלל ההרשאה יחול על כתובות קבועות
+for (const kind of ['card', 'main'] as const) {
+  const path = `/study/series/:id/images/${kind}`;
+  const send = (res: Parameters<Parameters<typeof asyncHandler>[0]>[1], f: { mime: string; content: unknown }) => res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store' }).send(f.content);
+  r.get(path, asyncHandler(async (rq, res) => { send(res, await seriesImages.readImage(idParam(rq), kind)); }));
+  r.get(`${path}/original`, asyncHandler(async (rq, res) => { send(res, await seriesImages.readOriginal(idParam(rq), kind)); }));
+  r.post(path, rawFile, asyncHandler(async (rq, res) => {
+    await seriesImages.setImage(idParam(rq), kind, rq.body, fileName(rq.query.name));
+    res.status(201).json(await study.seriesDetail(idParam(rq)));
+  }));
+  r.post(`${path}/original`, rawFile, asyncHandler(async (rq, res) => {
+    await seriesImages.setOriginal(idParam(rq), kind, rq.body, fileName(rq.query.name));
+    res.status(201).json(await study.seriesDetail(idParam(rq)));
+  }));
+  r.delete(path, asyncHandler(async (rq, res) => {
+    await seriesImages.removeImage(idParam(rq), kind);
+    res.json(await study.seriesDetail(idParam(rq)));
+  }));
+}
 r.put('/study/series/:id', asyncHandler(async (rq, res) => res.json(await study.updateSeries(idParam(rq), study.seriesUpdateSchema.parse(rq.body)))));
 r.post('/study/series/:id/sessions', asyncHandler(async (rq, res) => res.json(await study.addSession(idParam(rq), study.sessionSchema.parse(rq.body)))));
 r.put('/study/sessions/:id', asyncHandler(async (rq, res) => res.json(await study.updateSession(idParam(rq), study.sessionSchema.parse(rq.body)))));

@@ -10,6 +10,7 @@ import * as pub from '../services/publicService';
 import * as scholarships from '../services/scholarshipService';
 import * as mutualSvc from '../services/mutualService';
 import * as study from '../services/studyService';
+import * as seriesImages from '../services/seriesImages';
 import * as site from '../services/siteService';
 import * as soon from '../services/soonService';
 import * as vote from '../services/voteService';
@@ -67,6 +68,10 @@ r.post('/scholarships/reminder', asyncHandler(async (req, res) => res.status(201
 
 // ---------- צא ולמד: מועדון, סדרות והצבעות ----------
 r.get('/study/series', asyncHandler(async (_req, res) => res.json({ items: (await study.openSeries()).map((x) => ({ ...x, editUrl: crmUrl(`/study?tab=series&series=${x.id}`) })) })));
+r.get('/study/series/:id/images/:kind', asyncHandler(async (req, res) => {
+  const f = await seriesImages.readImage(idParam(req), seriesImages.seriesImageKind(String(req.params.kind)), true);
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=3600' }).send(f.content);
+}));
 r.post('/study/club/apply', asyncHandler(async (req, res) => res.status(201).json(await site.applyToStudyClub(site.studyApplySchema.parse(req.body)))));
 r.post('/study/series/:id/register', asyncHandler(async (req, res) => res.status(201).json(await site.registerToStudySeries(idParam(req), site.studyRegisterSchema.parse(req.body)))));
 r.get('/study/votes', asyncHandler(async (_req, res) => {

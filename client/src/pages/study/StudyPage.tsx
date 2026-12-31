@@ -13,6 +13,7 @@ import { ExpenseLine, FinanceMeta } from '../finance/financeShared';
 import QuestionsTab from '../scholarships/QuestionsTab';
 import PointsControls from './PointsControls';
 import VouchersTab from './VouchersTab';
+import { IMAGE_SPECS, ImageCropField } from '../../components/ImageCrop';
 import { RemoveButton, RemovedList } from '../../components/Removed';
 
 const weekdayLabel = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -35,6 +36,7 @@ interface SeriesDetail extends SeriesRow {
   season: string; weekday: number | null; minAge: number | null; maxAge: number | null; pageUrl: string | null; vendorId: number | null;
   startTime: string | null; endTime: string | null; description: string | null; participationGrant: number | null;
   excludeSeriesId: number | null; excludeSeriesName: string | null; lecturerFee: number | null;
+  imageFileId: number | null; cardImageFileId: number | null; originalImages: { card: boolean; main: boolean };
   pointsClosedAt: string | null;
   sessions: { id: number; n: number; date: string; held: boolean | null; presentIds: number[]; onTimeIds: number[]; backOnTimeIds: number[]; lecturerFee: number | null }[];
   registrations: { answers: string | null; id: number; memberId: number; name: string; phone: string; status: string; attended: number; rejectionReason: string | null; bonusPoints: number | null; scholarship: number | null; points: number }[];
@@ -288,6 +290,20 @@ function NewSeriesDialog({ onClose, onCreated }: { onClose: () => void; onCreate
   );
 }
 
+/** תמונות הסדרה לאתר: כמו בסדנה, עם חיתוך. השמירה מיידית */
+function SeriesImages({ s, onChanged }: { s: SeriesDetail; onChanged: () => void }) {
+  const remove = useAction((kind: 'card' | 'main') => api.del(`/study/series/${s.id}/images/${kind}`), { success: 'התמונה הוסרה', onSuccess: onChanged });
+  return (
+    <div className="mt-4 grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
+      {(['card', 'main'] as const).map((kind) => {
+        const path = `/study/series/${s.id}/images/${kind}`;
+        const fileId = kind === 'card' ? s.cardImageFileId : s.imageFileId;
+        return <ImageCropField key={kind} spec={IMAGE_SPECS[kind]} path={path} imageUrl={fileId ? `/api${path}?v=${fileId}` : null} hasOriginal={s.originalImages[kind]} onChanged={onChanged} onRemove={() => remove.mutate(kind)} removing={remove.isPending} />;
+      })}
+    </div>
+  );
+}
+
 /** עריכת פרטי הסדרה. מפגשים שכבר נוצרו לא משתנים */
 function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void }) {
   const [v, setV] = useState<SeriesForm>(() => seriesFormOf(s));
@@ -296,6 +312,7 @@ function SeriesDetails({ s, onSaved }: { s: SeriesDetail; onSaved: () => void })
     <div className="rounded-md border border-slate-200 p-3">
       <div className="space-y-3"><SeriesFields v={v} setV={setV} grant={s.participationGrant} showGrant siteUrl={s.published ? siteSeriesUrl(s.id) : undefined} />
         <Button variant="primary" disabled={!v.name.trim() || !!weekdayMismatch(v.weekday, v.startDate)} loading={save.isPending} onClick={() => save.mutate(undefined)}>שמירה</Button></div>
+      <SeriesImages s={s} onChanged={onSaved} />
     </div>
   );
 }

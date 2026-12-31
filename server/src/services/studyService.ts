@@ -2,6 +2,7 @@
  * צא ולמד: מועדון חברים סגור, סדרות שמוצעות לחברי המועדון בלבד (עם אישור ידני), והצבעות על תכני סדרות עתידיות.
  * הנקודות ב-studyPointsService. מחוץ לתחום כאן: המלגה האוטומטית של הסדרה (מחכה לקובץ החישוב).
  */
+import { seriesImagePath } from './seriesImages';
 import { assertNotOnProbation, openProbation } from './probationService';
 import { z } from 'zod';
 import { currentActorName } from '../auth/context';
@@ -222,6 +223,7 @@ async function seriesDto(s: SeriesRow) {
     id: s.id, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, sessionsCount: s.sessionsCount,
     vendorId: s.vendorId, lecturerName: await vendorName(s.vendorId), startDate: s.startDate, endDate: s.endDate, pageUrl: s.pageUrl,
     minAge: s.minAge, maxAge: s.maxAge, status,
+    imageFileId: s.imageFileId, cardImageFileId: s.cardImageFileId, originalImages: { card: !!s.cardImageOriginalFileId, main: !!s.imageOriginalFileId },
     published: s.status !== 'DRAFT', registrationFlag: s.registrationOpen, registrationOpen: status === 'OPEN' && s.registrationOpen,
     excludeSeriesId: s.excludeSeriesId, excludeSeriesName: s.excludeSeriesId ? (await prisma.studySeries.findUnique({ where: { id: s.excludeSeriesId }, select: { name: true, year: true } }).then((x) => (x ? `${x.name} ${x.year}` : null))) : null, lecturerFee: s.lecturerFee,
     startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: maxGrant(total),
@@ -462,6 +464,7 @@ export async function openSeries() {
   return Promise.all(rows.map(async (s) => ({
     id: s.id, status: statusOf(s) as 'OPEN' | 'RUNNING' | 'FINISHED', registrationOpen: statusOf(s) === 'OPEN' && s.registrationOpen, endDate: s.endDate, name: s.name, year: s.year, season: s.season, seasonLabel: seasonLabel(s.season), weekday: s.weekday, startDate: s.sessions[0]?.date ?? s.startDate,
     sessionsCount: s.sessions.length || s.sessionsCount, lecturerName: await vendorName(s.vendorId), pageUrl: s.pageUrl,
+    cardImage: seriesImagePath(s.id, 'card', s.cardImageFileId), image: seriesImagePath(s.id, 'main', s.imageFileId),
     startTime: s.startTime, endTime: s.endTime, description: s.description, participationGrant: maxGrant(courseTotal({ status: statusOf(s), sessionsCount: s.sessionsCount, sessions: s.sessions })), minAge: s.minAge, maxAge: s.maxAge,
     questions: (qBySeries.get(s.id) ?? []).map(questionDto),
   })));

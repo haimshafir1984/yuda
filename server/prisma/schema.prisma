@@ -2201,6 +2201,10 @@ model StudyClubCandidate {
 
 model StudySeries {
   id            Int      @id @default(autoincrement())
+  cardImageFileId         Int? // תמונות הסדרה באתר
+  imageFileId             Int?
+  cardImageOriginalFileId Int? // המקור לחיתוך מחדש
+  imageOriginalFileId     Int?
   hiddenAt DateTime? // "הסרה": לא מוצגת ברשימות
   name          String
   year          Int
